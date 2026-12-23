@@ -6,23 +6,26 @@ import Postbox
 import TelegramCore
 
 final class ClientEvents {
-    private let shared, own, calls: LoomDocumentEvaluator
+    private let shared, own, calls, structure: LoomDocumentEvaluator
     private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
     let fractions: [String: Int]
 
     init(_ strings: Environment, folder: URL) throws {
         func evaluator(_ id: String) throws -> LoomDocumentEvaluator {
-            let source = try String(contentsOf: folder.appendingPathComponent(id + ".loom"), encoding: .utf8)
-            return LoomDocumentEvaluator(id: id, document: try LoomCompiler.compile(source), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
+            let file = folder.appendingPathComponent(id + ".loom"), source = try String(contentsOf: file, encoding: .utf8)
+            let document = try LoomCompiler.compile(source, modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
+            return LoomDocumentEvaluator(id: id, document: document, environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
         }
         shared = try evaluator("chat.service.presentation")
         own = try evaluator("client.service")
         calls = try evaluator("chat.call.presentation")
+        structure = try evaluator("peer.info.structure")
         fractions = try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: folder.deletingLastPathComponent().appendingPathComponent("assets/currencies.json")))
     }
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
+    func structure(_ handler: String, _ facts: [String: Value]) -> LoomRecord? { value(structure, handler, facts, slot: "result")?.fields }
     func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
 
     private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value], slot: String = "output") -> Value? {

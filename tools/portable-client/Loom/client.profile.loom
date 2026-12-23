@@ -227,6 +227,14 @@ ScrollView {
                     InfoCardRows(pressedValue: $pressedValue, data: infoCard(), rows: infoRows(infoCard()), agentIcons: [:])
                 }.frame(width: width()).background("card").cornerRadius(12).clip().id("info")
             }
+            if count(person.administration) > 0 {
+                VStack(spacing: 0) {
+                    for row, i in person.administration key row.key {
+                        if i > 0 { RowSeparator() }
+                        LinkRow(title: row.title, id: row.key, value: row.detail).onTap { emit("manage", row.key) }
+                    }
+                }.frame(width: width()).background("card").cornerRadius(12).clip().margin(top: 20).id("administration")
+            }
             if count(tabs) > 0 {
                 GlassSegments(titles: map(tabs, id => ["id": id, "title": tabTitle(id)]), selected: selectedTab(), position: selectedTab(), tint: nil, alpha: 0.3)
                     .frame(maxWidth: width()).margin(top: 20, bottom: 12).id("tabs")
