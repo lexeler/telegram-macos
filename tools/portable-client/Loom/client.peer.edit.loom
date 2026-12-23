@@ -56,11 +56,29 @@ on done() {
 
 on open(id) { ui.open(id == "link" ? "channel.visibility" : id, ["peerId": peerId, "isChannel": channel], "push") }
 
+func typeRow() = ["key": "link", "icon": channel ? "theme:Icon_Profile_ChannelType" : "theme:Icon_Profile_GroupType", "section": channel ? 4 : 6, "title": l10n(channel ? "PeerInfo.ChannelType" : "PeerInfo.GroupType"),
+    "context": !channel ? nil : l10n(peer.username == "" ? "Channel.Private" : "Channel.Public"), "detail": l10n(peer.username == "" ? "PeerInfo.GroupType.Private" : "PeerInfo.GroupType.Public")]
+
+func settings() = (link ? [typeRow()] : []) + (chat.administration ?? [])
+
+func settingSection(place) {
+    let rows = filterEq(settings(), "section", place)
+    return ["inset": 34, "footer": find(rows, row => row.footer != nil).footer, "rows": map(rows, row => ["kind": "setting", "id": row.key])]
+}
+
 SettingsPage(ready: data != nil, sections: [
     ["hidden": !chat.editsInfo, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n(channel ? "PeerInfo.ChannelTitle.Pleceholder" : "PeerInfo.GroupTitle.Pleceholder"), "limit": 128]]],
     ["hidden": !chat.editsInfo, "footer": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription"), "rows": [
-        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("PeerInfo.About.Placeholder"), "limit": aboutLimit, "counter": true]]],
-    ["hidden": !link, "rows": [
-        ["kind": "link", "id": "link", "title": l10n(channel ? "PeerInfo.ChannelType" : "PeerInfo.GroupType"), "value": l10n(peer.username == "" ? "PeerInfo.GroupType.Private" : "PeerInfo.GroupType.Public")]]],
-    ["hidden": count(chat.administration) == 0, "rows": map(chat.administration, row => ["kind": "link", "id": row.key, "title": row.title, "value": row.detail])]
-])
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("PeerInfo.About.Placeholder"), "limit": aboutLimit, "counter": true]]]
+] + map(sort(unique(map(settings(), "section"))), settingSection)) {
+    slot row(r) {
+        let row = find(settings(), one => one.key == r.id)
+        Row(id: r.id) {
+            SettingsSectionIcon(image: "peerEdit-" + r.id, name: row.icon, iconSize: 24)
+            RowTitle(text: row.title)
+            Spacer()
+            RowValue(text: row.context ?? row.detail)
+            if row.context == nil { RowNext() }
+        }
+    }
+}
