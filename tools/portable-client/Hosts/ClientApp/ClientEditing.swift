@@ -45,7 +45,10 @@ final class ClientEditing {
                 return (peerViewMainPeer(view) as? TelegramUser).map { Self.profile($0, view.cachedData as? CachedUserData, avatar: avatars.name($0), birthdayRule: rule, limits) } ?? .null
             }
         case let .chat(id):
-            return Int64(id).map { view(PeerId($0)) |> map { ["id": .string(id), "about": .string(($0.cachedData as? CachedGroupData)?.about ?? ($0.cachedData as? CachedChannelData)?.about ?? "")] } }
+            return Int64(id).map { view(PeerId($0)) |> map { [labels, account] view in
+                ["id": .string(id), "about": .string((view.cachedData as? CachedGroupData)?.about ?? (view.cachedData as? CachedChannelData)?.about ?? ""), "editsInfo": .bool(ClientRights(peerViewMainPeer(view), account: account.peerId).editsInfo),
+                 "administration": .list(ClientStructure(view, labels)?.rows(editing: true) ?? [])]
+            } }
         case let .usernames(id):
             guard let id = Int64(id).map({ PeerId($0) }) else { return nil }
             return view(id) |> map { [weak self] view in
@@ -174,8 +177,9 @@ extension ClientPages {
     private func connect(_ libraries: LoomLibraries) {
         for name in ["ui.open", "ui.push"] {
             libraries.implementAction(name) { [weak self] arguments, _ in
-                let state = arguments.count > 1 ? arguments[1].fields : nil
-                self?.openEditor(arguments.first?.asString ?? "", state?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:])
+                let id = arguments.first?.asString ?? "", state = arguments.count > 1 ? arguments[1].fields : nil
+                if let peer = state?["peerId"]?.asString.flatMap({ Int64($0) }), self?.manage(id, PeerId(peer)) == true { return }
+                self?.openEditor(id, state?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:])
             }
         }
         libraries.implementAction("ui.done") { [weak self] _, call in self?.close(call.origin as? Screen) }

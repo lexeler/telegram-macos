@@ -55,8 +55,8 @@ final class ClientProfile {
             screen?.show(["person": Self.facts(thread, topic, view, peer, labels: labels), "bar": Self.bar(topic.isEditable(in: peer))])
             return
         }
-        let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo
-        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": Self.bar(isEditable)])
+        let structure = ClientStructure(view, labels), isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo || structure?.rows(editing: true).isEmpty == false
+        screen?.show(["person": Self.facts(view, peer, structure, account: account.peerId, labels: labels, avatars: avatars), "bar": Self.bar(isEditable)])
         members?.update(view)
     }
 
@@ -79,6 +79,7 @@ final class ClientProfile {
             present()
         case ("message", _): if let message = ClientSharedRow.id(value) { pages.reveal(message) }
         case ("add", _): add()
+        case ("manage", _): return pages.manage(value, id)
         case ("action", "edit"):
             if let topic { pages.editTopic(PeerAndThreadId(peerId: id, threadId: thread), topic) } else if thread == nil, let peer { pages.edit(peer) }
         default:
@@ -122,7 +123,7 @@ final class ClientProfile {
          "link": .string(link(thread, in: peer)), "online": false, "me": false, "bot": false, "blocked": false, "member": true, "muted": .bool(topic.isMuted(in: view.notificationSettings))]
     }
 
-    private static func facts(_ view: PeerView, _ peer: Peer, account: PeerId, labels: ClientLabels, avatars: ClientAvatars) -> Value {
+    private static func facts(_ view: PeerView, _ peer: Peer, _ structure: ClientStructure?, account: PeerId, labels: ClientLabels, avatars: ClientAvatars) -> Value {
         let user = peer as? TelegramUser, channel = peer as? TelegramChannel, data = view.cachedData
         let about = (data as? CachedUserData)?.about ?? (data as? CachedGroupData)?.about ?? (data as? CachedChannelData)?.about
         let member = channel.map { $0.participationStatus == .member } ?? (peer as? TelegramGroup).map { $0.membership == .Member } ?? true
@@ -130,7 +131,7 @@ final class ClientProfile {
             "title": .string(labels.person(peer)), "avatar": .string(avatars.name(peer)), "status": .string(labels.status(view)), "online": .bool(labels.isOnline(view)), "me": .bool(peer.id == account),
             "kind": .string(labels.kind(peer)), "bot": .bool(user?.botInfo != nil), "phone": user?.phone.map { .string($0) } ?? .null, "username": peer.addressName.map { .string($0) } ?? .null, "about": about.map { .string($0) } ?? .null,
             "birthday": (data as? CachedUserData)?.birthday.map { .string(labels.birthday($0)) } ?? .null, "blocked": .bool((data as? CachedUserData)?.isBlocked == true), "member": .bool(member),
-            "muted": .bool((view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted == true),
+            "muted": .bool((view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted == true), "administration": .list(structure?.rows(editing: false) ?? []),
         ]
     }
 }
