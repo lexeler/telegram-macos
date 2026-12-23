@@ -194,7 +194,8 @@ struct ClientBubble {
             guard let todo, todo.items.indices.contains(index - 2) else { return nil }
             return todo.items[index - 2]
         }
-        if let poll { paragraphs = heading(poll, side: side) + paragraphs + explanation(poll, side: side) }
+        let head = poll.map { heading($0, side: side) } ?? []
+        if let poll { paragraphs = head + paragraphs + explanation(poll, side: side) }
         let blocks = paragraphs.enumerated().map { index, part in part.measure(screen, task(index) == nil && part.kind == .plain ? limit : limit - 24) }
 
         let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)
@@ -223,6 +224,10 @@ struct ClientBubble {
         var boxes: [Value] = [], texts: [Value] = [], checks: [Value] = []
         var loading: [CGRect] = []
         let isLoading = isLoading(message)
+        func load(_ block: TextBlock, x: CGFloat, y: CGFloat) {
+            guard isLoading else { return }
+            loading += block.widths.enumerated().map { CGRect(x: x - 5, y: y + CGFloat(Double($0) * block.height) - 1, width: ceil(CGFloat($1)) + 10, height: ceil(CGFloat(block.height)) + 2) }
+        }
         for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
             let boxed = paragraph.kind != .plain, height = ceil(block.size.height)
             let option = task(index), inset: CGFloat = option != nil ? 24 : boxed ? 10 : 0
@@ -241,9 +246,7 @@ struct ClientBubble {
                 let ink: Value = .string(paragraph.kind == .quote ? Self.quoteColor(message.forwardInfo.map(\.author) ?? message.author, incoming: incoming, side: "Bubble_" + side) : "palette." + (paragraph.kind == .code ? "webPreviewActivityBubble_" : "linkBubble_") + side), frame = CGRect(x: x, y: top, width: content, height: height + 6)
                 boxes.append(placed(frame, ["r": 5, "c": .string("\(ink.asString ?? "")@0.1"), "bar": placed(CGRect(x: 0, y: 0, width: 3, height: frame.height), ["c": ink])]))
             }
-            if isLoading {
-                loading += block.widths.enumerated().map { CGRect(x: x + inset - 5, y: top + ((rowHeight - height) / 2).rounded() + CGFloat(Double($0) * block.height) - 1, width: ceil(CGFloat($1)) + 10, height: ceil(CGFloat(block.height)) + 2) }
-            }
+            if index != head.count - 1 { load(block, x: x + inset, y: top + ((rowHeight - height) / 2).rounded()) }
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
             top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
         }
@@ -264,6 +267,7 @@ struct ClientBubble {
                     let run = Self.percent(percent, side: side)
                     texts.append(["k": .string("v\(index)"), "s": [run.value(run.text)], "x": number(x + Self.lead - 6 - ceil(size(run).width)), "y": number(name + 1), "f": ["block": .string("v\(index)")]])
                 }
+                load(block.1, x: x + Self.lead, y: name)
                 texts.append(["k": .string("o\(index)"), "s": block.0.spans(block.1), "x": number(x + Self.lead), "y": number(name), "f": ["block": .string("o\(index)")]])
                 regions.append(ClientRegion(frame: place, action: .vote(message.id, option.id)))
                 actions.append((option.text, .vote(message.id, option.id)))

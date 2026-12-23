@@ -58,6 +58,22 @@ final class ClientTranslationTests: XCTestCase {
         try sample.settle("original rows") { self.shown(sample) == original && self.bar(sample) == "Translate to English" }
     }
 
+    func testAClickOnTheBarChangesTheTextInTheRows() throws {
+        let sample = try harbour()
+        func drawn() -> [String] {
+            var texts: [String] = []
+            sample.app.screens["history"]?.root.forEachDescendant { element in
+                if let spans = element.style.spans.asList { texts.append(spans.compactMap { $0.fields?["text"]?.asString }.joined().replacingOccurrences(of: "\n", with: "")) }
+            }
+            return texts
+        }
+        try sample.settle("German rows") { drawn().contains(self.german) && !drawn().contains(self.english) }
+        try sample.tap("translate")
+        try sample.settle("English rows") { drawn().contains(self.english) && !drawn().contains(self.german) }
+        try sample.tap("translate")
+        try sample.settle("German rows again") { drawn().contains(self.german) && !drawn().contains(self.english) }
+    }
+
     func testFormattingRepliesAndPollsAreTranslated() throws {
         let sample = try harbour()
         press(sample, "toggleTranslation")
