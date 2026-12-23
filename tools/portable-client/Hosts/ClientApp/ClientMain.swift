@@ -602,11 +602,12 @@ extension ClientMain: ClientHistoryDelegate {
         }
     }
 
-    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool) {
+    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool, task: Int32?) {
         let photos = history.albumPhotos(containing: message.id)
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
         let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
+            .merging(ClientChecklists.facts(message, task: task, account: account.peerId, limit: pages.account.checklists.limit, premium: isPremium)) { $1 }
+        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll", "addTask", "noop", "todoToggle", "todoCopy", "todoEdit", "todoDelete"]
         app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
             ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
         }) { [weak self, weak history] in
@@ -621,6 +622,10 @@ extension ClientMain: ClientHistoryDelegate {
                 let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
                 self.carry(forward, preview: preview)
                 return
+            }
+            if action.hasPrefix("todo") {
+                guard let history, self.history === history, let item = ClientTodo(message)?.items.first(where: { $0.task.id == task }) else { return }
+                return self.perform(action, task: item, message, in: history)
             }
             guard action == "saveAllPhotos" else { return self.perform(action, message) }
             let sources = photos.compactMap(self.media.source)
@@ -647,8 +652,9 @@ extension ClientMain: ClientHistoryDelegate {
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
         let guarded = media.isProtected(message), item = media.item(message)
         let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
-        let editable = cloud && !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty
-            && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
+        let isChecklist = ClientTodo(message) != nil
+        let editable = cloud && !service && poll == nil && message.forwardInfo == nil && (isChecklist || !message.text.isEmpty)
+            && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || isChecklist || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
             "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
@@ -677,7 +683,7 @@ extension ClientMain: ClientHistoryDelegate {
         let _ = engine.messages.deleteMessagesInteractively(messageIds: [message.id], type: type).start(completed: { [attachments] in attachments.forget(message.media) })
     }
 
-    private func perform(_ action: String, _ message: Message) {
+    func perform(_ action: String, _ message: Message) {
         let id = message.id
         switch action {
         case "reply":
@@ -693,6 +699,8 @@ extension ClientMain: ClientHistoryDelegate {
                 guard let self else { return }
                 if let link { _ = Screen.copy(link) } else { self.failed() }
             }))
+        case "edit" where ClientTodo(message) != nil: openChecklist(message)
+        case "addTask": openChecklist(message, adds: true)
         case "edit":
             if let place { draftStore.flush(place: place) }
             draft { $0.edit = (id, labels.preview(message), Updated_ChatTextInputState(message)) }

@@ -53,6 +53,8 @@ final class ClientMenus {
             var row = fields
             row["key"] = nil
             row["icon"] = nil
+            row["lock"] = fields["lock"]?.isTruthy == true ? "theme:Icon_EmojiLock:text" : nil
+            row["lockWidth"] = row["lock"].map { _ in 16 }
             if let icon = fields["icon"]?.asString, icon.hasPrefix("menu_") { row["lottie"] = .string(icon) }
             return .record(LoomRecord(row))
         }

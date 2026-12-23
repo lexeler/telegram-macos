@@ -57,6 +57,7 @@ final class ClientAccount: LoomAppDataBackend {
         watching.add((privacy.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.known = $0 }))
         watching.add((sessions.state |> deliverOnMainQueue).start(next: { [weak self] in self?.listed = $0.sessions }))
         refreshTwoStep()
+        _ = checklists
     }
 
     deinit { watching.dispose() }
@@ -79,6 +80,10 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     private(set) lazy var polls = ClientPolls(engine, labels: labels, voters: sample ? ClientSample.voters(account.postbox, own: account.peerId) : nil)
+    private(set) lazy var checklists = ClientChecklists(engine, sample: sample ? account.postbox : nil) { [weak self] in
+        guard let self else { return }
+        self.pages?.ask(ClientDialog(text: self.labels.text("UnknownError"), single: true))
+    }
     private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
@@ -301,7 +306,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     func perform(_ request: LoomActionRequest, _ call: LoomCall) {
         func run<T, E>(_ signal: Signal<T, E>) { let _ = signal.start() }
-        if polls.perform(request.fields, call) { return }
+        if polls.perform(request.fields, call) || checklists.perform(request.fields) { return }
         switch request.fields {
         case let .openSection(id, _): pages?.section(id)
         case let .openSectionScreen(screen): if let screen { pages?.section(screen: screen) }

@@ -57,7 +57,8 @@ extension ClientSample {
             return StoreMessage(id: MessageId(peerId: trip, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - 900_000 + Int32(index) * 60, flags: flags, tags: [],
                                 globalTags: [], localTags: [], forwardInfo: nil, authorId: line.author.id, text: line.text, attributes: line.attributes, media: line.media)
         }
-        keep(stored, in: trip, last: Int32(lines.count), transaction)
+        let lists = checklists(own: own, people: people, after: Int32(lines.count), at: now - 900_000 + Int32(lines.count) * 60)
+        keep(stored + lists, in: trip, last: Int32(lines.count + lists.count), transaction)
     }
 
     private static func change(_ postbox: Postbox, _ id: MessageId, _ update: @escaping (TelegramMediaPoll) -> TelegramMediaPoll) -> Signal<TelegramMediaPoll?, NoError> {

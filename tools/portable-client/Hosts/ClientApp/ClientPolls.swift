@@ -123,20 +123,33 @@ extension ClientPoll {
 
 extension ClientMain {
     func offerAttachments(to place: PeerAndThreadId, files: @escaping (Bool) -> Void) {
-        let _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: place.peerId)) |> deliverOnMainQueue).start(next: { [weak self] peer in
+        let _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: place.peerId), TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> deliverOnMainQueue).start(next: { [weak self] peer, own in
             guard let self, let peer = peer?._asPeer(), self.history?.place == place else { return }
             let channel = peer as? TelegramChannel, isGroup = self.labels.isGroup(peer)
             let facts: Value = ["saved": .bool(peer.id == self.account.peerId), "group": .bool(isGroup), "monoforum": .bool(channel?.isMonoForum == true), "mainBot": .bool((peer as? TelegramUser)?.botInfo != nil),
-                                "channelCanPost": .bool(channel?.hasPermission(.sendText) == true), "pollBanned": .bool(ClientHistory.isBanned(peer, .banSendPolls))]
-            self.app.choose(self.menus.items("client.attach", ["photos": true, "files": true, "peer": facts], supported: ["photos", "files", "poll"])) { [weak self] in
-                if $0 == "poll" { self?.makePoll(in: place, isChannel: channel != nil && !isGroup) } else { files($0 == "photos") }
+                                "channel": .bool(channel != nil && !isGroup), "channelCanPost": .bool(channel?.hasPermission(.sendText) == true), "pollBanned": .bool(ClientHistory.isBanned(peer, .banSendPolls))]
+            self.app.choose(self.menus.items("client.attach", ["photos": true, "files": true, "peer": facts, "polls": .bool(!ClientHistory.isBanned(peer, .banSendPolls)), "premium": .bool(own?.isPremium == true)], supported: ["photos", "files", "poll", "checklist"])) { [weak self] in
+                switch $0 {
+                case "poll": self?.makePoll(in: place, isChannel: channel != nil && !isGroup)
+                case "checklist": self?.makeChecklist(in: place)
+                default: files($0 == "photos")
+                }
             }
         })
     }
 
     private func makePoll(in place: PeerAndThreadId, isChannel: Bool) {
-        guard let history, history.place == place else { return }
-        pages.makePoll(isChannel: isChannel) { [weak self, account] draft in
+        pages.makePoll(isChannel: isChannel, sender(in: place) { [account] in ClientPolls.message($0, account: account.peerId, threadId: place.threadId, reply: $1) })
+    }
+
+    private func makeChecklist(in place: PeerAndThreadId) {
+        pages.makeChecklist(sender(in: place) { ClientChecklists.message($0, threadId: place.threadId, reply: $1) })
+    }
+
+    private func sender<T>(in place: PeerAndThreadId, _ message: @escaping (T, MessageId?) -> EnqueueMessage) -> (T) -> Void {
+        let history = history
+        return { [weak self] draft in
+            guard let history, history.place == place else { return }
             var reply: MessageId?
             if let self, self.history === history {
                 self.draft {
@@ -145,7 +158,7 @@ extension ClientMain {
                 }
                 self.persistDraft()
             }
-            history.send([ClientPolls.message(draft, account: account.peerId, threadId: place.threadId, reply: reply)])
+            history.send([message(draft, reply)])
         }
     }
 

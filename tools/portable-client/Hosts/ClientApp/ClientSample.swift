@@ -292,7 +292,7 @@ enum ClientSample {
                         verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
-    static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
+    static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL, premium: Bool) -> Signal<Void, NoError> {
         self.samples = samples
         var files = extras
         for index in attachments.indices where !remote.contains(where: attachments[index].file.hasPrefix) {
@@ -309,7 +309,11 @@ enum ClientSample {
             if active.accounts.isEmpty {
                 let _ = updateProxySettingsInteractively(accountManager: session.manager) { _ in proxySettings }.start()
             }
-            return session.adopt(account, as: own.peer.id) { fill($0, own: own) }
+            return session.adopt(account, as: own.peer.id) { transaction in
+                fill(transaction, own: own)
+                guard premium, let user = transaction.getPeer(own.peer.id) as? TelegramUser else { return }
+                transaction.updatePeersInternal([user.withPremium]) { $1 }
+            }
         }
     }
 }

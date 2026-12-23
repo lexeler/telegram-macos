@@ -15,47 +15,17 @@ public enum NewTodoSourceType: Equatable {
 
 public extension NewTodoSourceType {
     func modal(_ interaction: any NewPollChatInteraction) -> LoomScreenModal? {
-        var state: [String: Value] = [:]
+        let original: LoomRecord?
         switch self {
         case .create:
-            break
-        case let .edit(message, _), let .addOption(message):
-            guard let media = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return nil }
-            let tasks: [Value] = media.items.map { item in
-                ["text": .string(item.text), "entities": LoomInputRichText.records(item.entities, associatedMedia: message.associatedMedia), "taskId": .int(Int(item.id))]
-            }
-            var draft: LoomRecord = [
-                "peerId": .string(String(message.id.peerId.toInt64())), "id": .int(Int(message.id.id)),
-                "title": .string(media.text), "titleEntities": LoomInputRichText.records(media.textEntities, associatedMedia: message.associatedMedia),
-                "tasks": .list(tasks), "othersCanComplete": .bool(media.flags.contains(.othersCanComplete)),
-                "othersCanAdd": .bool(media.flags.contains(.othersCanAppend))
-            ]
-            switch message.id.namespace {
-            case Namespaces.Message.ScheduledCloud: draft["collection"] = "scheduled"
-            case Namespaces.Message.QuickReplyCloud: draft["collection"] = "quickReply"
-            default: draft["collection"] = "history"
-            }
-            if case let .edit(_, taskId) = self {
-                draft["mode"] = "edit"
-                draft["focusedTaskId"] = taskId.map { .int(Int($0)) } ?? .null
-            } else {
-                draft["mode"] = "append"
-            }
-            state["original"] = .record(draft)
+            return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, native: ["rewrite": ChecklistRewrite(interaction)], onResult: { value in
+                guard let media = NewTodoDraft.media(value) else { return }
+                interaction.sendPollMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+            })
+        case let .edit(message, taskId): original = NewTodoDraft.original(message, append: false, taskId: taskId)
+        case let .addOption(message): original = NewTodoDraft.original(message, append: true)
         }
-        guard case .create = self else { return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, state: state) }
-        return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, native: ["rewrite": ChecklistRewrite(interaction)], onResult: { value in
-            guard case let .record(fields) = value, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
-            let items = tasks.enumerated().compactMap { index, task -> TelegramMediaTodo.Item? in
-                guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
-                return .init(text: text, entities: LoomInputRichText.messageEntities(text, item["entities"]), id: Int32(index + 1))
-            }
-            var flags: TelegramMediaTodo.Flags = []
-            if fields["othersCanComplete"]?.isTruthy == true { flags.insert(.othersCanComplete) }
-            if fields["othersCanAdd"]?.isTruthy == true { flags.insert(.othersCanAppend) }
-            let media = TelegramMediaTodo(flags: flags, text: title, textEntities: LoomInputRichText.messageEntities(title, fields["titleEntities"]), items: items, completions: [])
-            interaction.sendPollMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-        })
+        return original.flatMap { LoomScreens.modal("poll.newtodo", context: interaction.pollContext, state: ["original": .record($0)]) }
     }
 }
 

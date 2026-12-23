@@ -166,7 +166,7 @@ final class ClientApp {
             case let .signIn(account) where options.sample:
                 reset()
                 let samples = folder.deletingLastPathComponent().appendingPathComponent("assets/sample")
-                adopting.set(ClientSample.adopt(account, session, samples: samples).start())
+                adopting.set(ClientSample.adopt(account, session, samples: samples, premium: options.premium).start())
             case let .signIn(account):
                 guard auth?.account.id != account.id else { return }
                 reset()

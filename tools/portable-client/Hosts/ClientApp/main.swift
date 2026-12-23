@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramCore
 
 struct ClientOptions {
-    static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--production] [--walk chats] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps] [links] [-- links] | --compile app"
+    static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--premium] [--production] [--walk chats] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps] [links] [-- links] | --compile app"
 
     private static let home = URL.documentsDirectoryFallback.appendingPathComponent("TelegramPortable").path
 
@@ -15,6 +15,7 @@ struct ClientOptions {
     var documents: URL?
     var compiled: URL?
     var sample = false
+    var premium = false
     var production = false
     var walk = 0
     var links: [String] = []
@@ -29,6 +30,7 @@ struct ClientOptions {
             case "--documents": documents = values.popFirst().map { URL(fileURLWithPath: $0) }
             case "--compile": compiled = values.popFirst().map { URL(fileURLWithPath: $0) }
             case "--sample": sample = true
+            case "--premium": premium = true
             case "--production": production = true
             case "--walk": walk = values.popFirst().flatMap { Int($0) } ?? 0
             case "--":

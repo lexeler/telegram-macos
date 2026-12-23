@@ -7,28 +7,13 @@ import TelegramCore
 
 extension LoomAppDataAccountBackend {
     func updateChecklist(_ id: MessageId, append: Bool, draft: LoomRecord) {
-        guard let title = draft["title"]?.asString, let tasks = draft["tasks"]?.asList else { return }
         let entities = hooks.textEntities
         _ = (engine.data.get(EngineItem.Messages.Message(id: id)) |> deliverOnMainQueue).startStandalone(next: { [engine] result in
-            guard let message = result?._asMessage(), let original = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
-            var used = Set(original.items.map(\.id)), next = max(0, used.max() ?? 0)
-            let items = tasks.compactMap { task -> TelegramMediaTodo.Item? in
-                guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
-                let taskId: Int32
-                if !append, let existing = item["taskId"]?.asInt.flatMap(Int32.init(exactly:)), used.contains(existing) { taskId = existing } else {
-                    repeat { next = next == .max ? 1 : next + 1 } while used.contains(next)
-                    taskId = next
-                    used.insert(next)
-                }
-                return TelegramMediaTodo.Item(text: text, entities: entities(text, item["entities"] ?? []), id: taskId)
-            }
-            guard items.count == tasks.count else { return }
-            if append { _ = engine.messages.appendTodoMessageItems(messageId: id, items: items).startStandalone() } else {
-                var flags: TelegramMediaTodo.Flags = []
-                if draft["othersCanComplete"]?.isTruthy == true { flags.insert(.othersCanComplete) }
-                if draft["othersCanAdd"]?.isTruthy == true { flags.insert(.othersCanAppend) }
-                let media = TelegramMediaTodo(flags: flags, text: title, textEntities: entities(title, draft["titleEntities"] ?? []), items: items, completions: [])
-                engine.account.pendingUpdateMessageManager.add(messageId: id, text: "", media: .update(.message(message: MessageReference(message), media: media)), entities: nil, richText: nil, inlineStickers: [:])
+            guard let message = result?._asMessage(), let original = message.media.compactMap({ $0 as? TelegramMediaTodo }).first,
+                  let change = ChecklistChange(draft, to: original, append: append, entities: entities) else { return }
+            switch change {
+            case let .append(items): _ = engine.messages.appendTodoMessageItems(messageId: id, items: items).startStandalone()
+            case let .replace(media): engine.account.pendingUpdateMessageManager.add(messageId: id, text: "", media: .update(.message(message: MessageReference(message), media: media)), entities: nil, richText: nil, inlineStickers: [:])
             }
         })
     }

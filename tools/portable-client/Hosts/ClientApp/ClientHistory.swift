@@ -26,7 +26,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, newest unread: Int?)
     func history(_ history: ClientHistory, open peerId: PeerId)
-    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
+    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool, task: Int32?)
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
     func history(_ history: ClientHistory, visit link: String)
@@ -130,6 +130,7 @@ final class ClientHistory {
             }
             guard name == "drawnRow", let self else { return false }
             let tile: MessageId?
+            var task: Int32?
             switch arguments[1].asString {
             case "reply":
                 guard let row = self.rows.first(where: { $0.key == key }) else { return true }
@@ -152,9 +153,10 @@ final class ClientHistory {
             case "menu":
                 let hit = self.row(at: self.screen.pressedAt)
                 tile = hit.flatMap { $0.row.key == key ? $0.row.tile(at: $0.local) : nil }
+                task = hit.flatMap { $0.row.key == key ? $0.row.task(at: $0.local) : nil }
             default: return true
             }
-            if let message = (tile ?? self.messages[key]).flatMap(self.message) { self.delegate?.history(self, menu: message, asGroup: tile == nil) }
+            if let message = (tile ?? self.messages[key]).flatMap(self.message) { self.delegate?.history(self, menu: message, asGroup: tile == nil, task: task) }
             return true
         }
         screen.opened = { [weak self] in self?.visit($0) }

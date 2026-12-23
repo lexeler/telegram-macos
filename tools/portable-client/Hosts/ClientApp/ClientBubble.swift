@@ -60,6 +60,13 @@ struct ClientRow {
     var tiles: [(frame: CGRect, id: MessageId)] = []
     var actions: [(title: String, action: ClientRegion.Action)] = []
 
+    func task(at point: CGPoint) -> Int32? {
+        for region in regions where region.frame.contains(point) {
+            if case let .todo(index) = region.action { return todo?.items[index].task.id }
+        }
+        return nil
+    }
+
     func tile(at point: CGPoint) -> MessageId? {
         if let hit = tiles.first(where: { $0.frame.contains(point) }) { return hit.id }
         guard tiles.reduce(CGRect.null, { $0.union($1.frame) }).contains(point) else { return nil }
@@ -228,7 +235,7 @@ struct ClientBubble {
                 let area = CGRect(x: x, y: top, width: content, height: rowHeight)
                 let circle = CGRect(x: x, y: area.midY.rounded() - 9, width: 18, height: 18)
                 if option.checked {
-                    checks.append(placed(circle, ["n": "client.done"]))
+                    checks.append(placed(circle, ["n": .string("client.poll.chosen." + side)]))
                 } else {
                     boxes.append(placed(circle, ["r": 9, "c": .string("palette.grayTextBubble_" + side)]))
                     boxes.append(placed(circle.insetBy(dx: 1.5, dy: 1.5), ["r": 7.5, "c": .string("palette.bubbleBackground_" + side)]))
