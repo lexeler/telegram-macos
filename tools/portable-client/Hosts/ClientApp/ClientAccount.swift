@@ -37,7 +37,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
-    lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
+    lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday }, reactions: reactions)
 
     init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil) {
         (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
@@ -78,10 +78,12 @@ final class ClientAccount: LoomAppDataBackend {
         })
     }
 
+    private var reactions: Signal<AvailableReactions?, NoError> { sample ? .single(ClientSampleChatSettings.reactions) : engine.stickers.availableReactions() }
+    lazy var chatSettings = ClientChatSettings(account, requests: sample ? ClientSampleChatSettings(account.postbox) : engine.peers, reactions: reactions)
     private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if let signal = invites.read(request.fields) {
+        if let signal = invites.read(request.fields) ?? chatSettings.read(request.fields) {
             let disposable = (signal |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }
@@ -338,6 +340,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .toggleTranslation: preferences.toggleTranslation()
         case let .toggleIgnoredLanguage(code): preferences.toggleIgnoredLanguage(code)
         case .toggleRTL: preferences.toggleRTL()
+        case .createDiscussionGroup: pages?.unavailable()
         case .moreInviteLinks, .moreInviteImporters: invites.perform(request.fields)
         default: if !stickers.perform(request.fields), !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
@@ -353,7 +356,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
-        if invites.write(request.fields, call) { return }
+        if invites.write(request.fields, call) || chatSettings.write(request.fields, call) { return }
         if let answer = stickers.write(request.fields) {
             finish(answer) { $0 }
             return

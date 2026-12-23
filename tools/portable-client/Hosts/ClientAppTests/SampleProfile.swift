@@ -40,6 +40,8 @@ final class SampleProfile {
         return done()
     }
 
+    func shows(_ name: String) -> Bool { sample.shows(name) }
+
     func tap(_ name: String) throws { try sample.tap(name) }
 
     func act(_ title: String = "Navigation.Done") throws { try sample.act(labels.text(title)) }

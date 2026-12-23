@@ -41,6 +41,8 @@ enum ClientSampleChannels {
         return channel(old.id.id._internalGetInt64Value(), title, username: old.addressName, info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])
     }
 
+    static func group(_ id: Int64, _ title: String) -> TelegramChannel { channel(id, title, info: .group(TelegramChannelGroupInfo(flags: [])), flags: [.isCreator], rights: .internal_groupSpecific) }
+
     private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
         TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: [], creationDate: 0, version: 0,
                         participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
@@ -105,7 +107,7 @@ enum ClientSampleChannels {
         transaction.updatePeerCachedData(peerIds: [club.id, diary.id]) { id, _ -> CachedPeerData? in
             let count = Int32(flyers.count + 1), data = CachedChannelData().withUpdatedParticipantsSummary(CachedChannelParticipantsSummary(memberCount: count, adminCount: 5, bannedCount: 0, kickedCount: 0))
             guard id == club.id else { return data.withUpdatedAbout("One sky a day, no forecasts.").withUpdatedExportedInvitation(invitation("cloud-diary")) }
-            return data.withUpdatedAbout("Open field on Saturdays, string and tape provided.").withUpdatedExportedInvitation(invitation("kite-club"))
+            return data.withUpdatedAbout("Open field on Saturdays, string and tape provided.").withUpdatedExportedInvitation(invitation("kite-club")).withUpdatedReactionSettings(.known(ClientSampleChatSettings.everything))
         }
         transaction.updatePeerCachedData(peerIds: [PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))]) { _, _ in
             CachedUserData().withUpdatedAbout("Made up for screenshots and tests").withUpdatedBirthday(TelegramBirthday(day: 2, month: 3, year: nil))

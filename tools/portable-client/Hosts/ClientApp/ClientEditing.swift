@@ -17,11 +17,12 @@ final class ClientEditing {
     private let avatars: ClientAvatars
     private let profiles: ClientProfiles
     private let birthdayRule: Signal<SelectivePrivacySettings?, NoError>
+    private let reactions: Signal<AvailableReactions?, NoError>
     private var usernames: [PeerId: [TelegramPeerUsername]] = [:]
     private var limit = 0
 
-    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, profiles: ClientProfiles, birthdayRule: Signal<SelectivePrivacySettings?, NoError>) {
-        (self.account, self.engine, self.labels, self.avatars, self.profiles, self.birthdayRule) = (account, engine, labels, avatars, profiles, birthdayRule)
+    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, profiles: ClientProfiles, birthdayRule: Signal<SelectivePrivacySettings?, NoError>, reactions: Signal<AvailableReactions?, NoError> = .single(nil)) {
+        (self.account, self.engine, self.labels, self.avatars, self.profiles, self.birthdayRule, self.reactions) = (account, engine, labels, avatars, profiles, birthdayRule, reactions)
     }
 
     private func domain(_ id: PeerId) -> AddressNameDomain { id == account.peerId ? .account : .peer(id) }
@@ -45,9 +46,9 @@ final class ClientEditing {
                 return (peerViewMainPeer(view) as? TelegramUser).map { Self.profile($0, view.cachedData as? CachedUserData, avatar: avatars.name($0), birthdayRule: rule, limits) } ?? .null
             }
         case let .chat(id):
-            return Int64(id).map { view(PeerId($0)) |> map { [labels, account] view in
+            return Int64(id).map { combineLatest(queue: .mainQueue(), view(PeerId($0)), Signal<AvailableReactions?, NoError>.single(nil) |> then(reactions)) |> map { [labels, account] view, available in
                 ["id": .string(id), "about": .string((view.cachedData as? CachedGroupData)?.about ?? (view.cachedData as? CachedChannelData)?.about ?? ""), "editsInfo": .bool(ClientRights(peerViewMainPeer(view), account: account.peerId).editsInfo),
-                 "administration": .list(ClientStructure(view, labels)?.rows(editing: true) ?? [])]
+                 "administration": .list(ClientStructure(view, labels, available: available)?.rows(editing: true) ?? [])]
             } }
         case let .usernames(id):
             guard let id = Int64(id).map({ PeerId($0) }) else { return nil }

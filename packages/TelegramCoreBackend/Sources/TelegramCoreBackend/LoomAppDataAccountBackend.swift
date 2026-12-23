@@ -1075,12 +1075,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard !inputId.isEmpty, let id = peerId(inputId), !mode.isEmpty else { return .single(.emptyUpdate) }
             return visible(id, onlineCounts(id, mode: mode))
         case .historyVisibility(let inputId): return visiblePeer(inputId) { id in
-            engine.loomProfileView(peerId: id) |> map { view in
-                let data = view.cachedData as? CachedChannelData, channel = peerViewMainPeer(view) as? TelegramChannel
-                let linked = if case .known(.some)? = data?.linkedDiscussionPeerId { true } else { false }
-                return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""),
-                    "linked": .bool(linked), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
+            engine.loomProfileView(peerId: id) |> map { LoomAppDataUpdate(LoomAppDataChatSettings.historyVisibility($0)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
         case .communities: return communities()
         case .communityRequests(let inputId): return visiblePeer(Value.string(inputId), communityRequests)
@@ -1123,27 +1118,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         case .visibility(let inputId): return visiblePeer(inputId) { self.peerVisibility($0) }
         case .discussionCandidates:
-            let groups = engine.peers.availableGroupsForChannelDiscussion() |> `catch` { _ -> Signal<[EnginePeer], NoError> in .single([]) }
-            return combineLatest(groups, hooks.visibility) |> map { groups, visibility in
-                let peers = groups.map { $0._asPeer() }.filter { visibility.isVisible($0.id) }
-                return LoomAppDataUpdate(.list(peers.map { .peerKey($0.id) }), native: peers)
-            }
+            return combineLatest(engine.peers.discussionCandidates(), hooks.visibility) |> map { LoomAppDataChatSettings.candidates($0, isVisible: $1.isVisible) }
         case .discussionLink(let inputId): return visiblePeer(inputId) { id in
-            combineLatest(engine.loomProfileView(peerId: id), hooks.visibility) |> map { view, visibility in
-                let main = peerViewMainPeer(view) as? TelegramChannel
-                var linked: Peer?
-                if case let .known(linkedId?)? = (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId, visibility.isVisible(linkedId) {
-                    linked = view.peers[linkedId]
-                }
-                let isBroadcast: Bool
-                if case .broadcast = (linked as? TelegramChannel)?.info { isBroadcast = true } else { isBroadcast = false }
-                return LoomAppDataUpdate([
-                    "id": .string(linked.map { String($0.id.toInt64()) } ?? ""),
-                    "channel": .bool(isBroadcast),
-                    "mainCanPin": .bool(main?.hasPermission(.pinMessages) ?? false),
-                    "linkedCanPin": .bool((linked as? TelegramChannel)?.hasPermission(.pinMessages) ?? false)
-                ], native: linked.map { [$0] })
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
+            combineLatest(engine.loomProfileView(peerId: id), hooks.visibility) |> map { LoomAppDataChatSettings.discussionLink($0, isVisible: $1.isVisible) }
+            |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
         case .contactLink(let inputEnabled, _): return updates(inputEnabled ? engine.loomContactLinks() : .single(.null))
         case .nonContactFee(let inputEnabled):
@@ -1464,35 +1442,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(.record(["selected": selected, "fallback": fallback]), native: files)
             }
         case .availableReactions:
-            return engine.stickers.availableReactions() |> map { available in
-                guard let available else { return LoomAppDataUpdate(.null) }
-                var files: [TelegramMediaFile] = []
-                let items = available.reactions.map { item -> Value in
-                    files.append(item.activateAnimation._parse())
-                    let id: String
-                    let reaction: Value
-                    switch item.value {
-                    case let .builtin(emoji):
-                        id = emoji
-                        reaction = .record(["builtin": .string(emoji)])
-                    case let .custom(fileId):
-                        id = "custom:\(fileId)"
-                        reaction = .record(["custom": .string(String(fileId))])
-                    case .stars:
-                        id = "stars"
-                        reaction = .record(["stars": .bool(true)])
-                    }
-                    return .record([
-                        "id": .string(id),
-                        "title": .string(item.title),
-                        "isEnabled": .bool(item.isEnabled),
-                        "isPremium": .bool(item.isPremium),
-                        "fileId": .string(String(item.activateAnimation.fileId.id)),
-                        "reaction": reaction,
-                    ])
-                }
-                return LoomAppDataUpdate(.list(items), native: files)
-            }
+            return engine.stickers.availableReactions() |> map(LoomAppDataChatSettings.availableReactions)
         case .stickerPacks(let inputKind):
             guard let namespace = Self.stickerNamespace(Value.string(inputKind)) else { return nil }
             let packInfos = stickerPackInfos
@@ -3170,50 +3120,17 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 self.complete(call, request, error: Self.adminError)
             }
         case .toggleAntispam(_, let inputEnabled): complete(call, engine.peers.toggleAntiSpamProtection(peerId: id, enabled: inputEnabled))
-        case .upgradeGroup: complete(call, engine.peers.convertGroupToSupergroup(peerId: id), value: { .peerKey($0) }, error: {
-                if case .tooManyChannels = $0 { return "tooManyChannels" }
-                return "failed"
-            })
+        case .upgradeGroup: complete(call, engine.peers.upgradeGroup(id), value: { .peerKey($0) }, error: LoomAppDataChatSettings.reason)
         case .setHistoryVisible(_, let inputVisible):
             complete(call, engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: id, historyAvailableForNewMembers: inputVisible))
-        case .unlinkDiscussion: complete(call, engine.loomProfileView(peerId: id) |> take(1) |> castError(ChannelDiscussionGroupError.self)
-            |> mapToSignal { [engine] view -> Signal<Bool, ChannelDiscussionGroupError> in
-                guard case let .known(linked?)? = (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId else { return .fail(.generic) }
-                return engine.peers.updateGroupDiscussionForChannel(channelId: linked, groupId: nil)
-            })
+        case .unlinkDiscussion: complete(call, LoomAppDataChatSettings.unlink(engine.loomProfileView(peerId: id), engine.peers))
         case .setDiscussionLink(_, let inputGroup, let inputMakeHistoryVisible):
             let target = inputGroup.isEmpty ? nil : peerId(inputGroup)
-            let run: () -> Void = { [weak self] in
-                guard let self else { return }
-                let engine = self.engine
-                func update(_ group: PeerId?) -> Signal<Bool, (String, PeerId?)> {
-                    engine.peers.updateGroupDiscussionForChannel(channelId: id, groupId: group) |> mapError { error in
-                        switch error {
-                        case .groupHistoryIsCurrentlyPrivate: return ("privateHistory", group)
-                        case .hasNotPermissions: return ("noPermission", group)
-                        default: return ("error", group)
-                        }
-                    }
-                }
-                let signal: Signal<Bool, (String, PeerId?)>
-                if let target, target.namespace == Namespaces.Peer.CloudGroup {
-                    signal = engine.peers.convertGroupToSupergroup(peerId: target)
-                        |> mapError { ($0 == .tooManyChannels ? "channelLimit" : "error", target) }
-                        |> mapToSignal(update)
-                } else if inputMakeHistoryVisible, let target {
-                    signal = engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: target, historyAvailableForNewMembers: true)
-                        |> mapError { ($0 == .hasNotPermissions ? "noPermission" : "error", target) }
-                        |> mapToSignal { _ in update(target) }
-                } else {
-                    signal = update(target)
-                }
-                call.onCancel((signal |> deliverOnMainQueue).start(next: {
-                    call.reply(.bool($0))
-                }, error: { reason, group in
-                    call.fail(.record(["reason": .string(reason), "group": .string(group.map { String($0.toInt64()) } ?? "")]))
-                }).dispose)
+            let run: () -> Void = { [engine] in
+                let request = LoomAppDataChatSettings.link(id, to: target, showsHistory: inputMakeHistoryVisible, engine.peers)
+                call.onCancel((request |> deliverOnMainQueue).start(next: { call.reply(.bool($0)) }, error: { call.fail($0.value) }).dispose)
             }
-            if let target { whenVisible(target, otherwise: { call.fail(.record(["reason": "error", "group": ""])) }, run) } else { run() }
+            if let target { whenVisible(target, otherwise: { call.fail(LoomAppDataChatSettings.LinkFailure(reason: "error", group: nil).value) }, run) } else { run() }
         case .setForum(_, let inputEnabled, let inputTabs, let inputSidebar):
             complete(call, engine.peers.setChannelForumMode(id: id, isForum: inputEnabled, displayForumAsTabs: inputTabs, displayForumAsSidebar: inputSidebar))
         case .createForumTopic(_, let inputTitle, let inputIcon, let inputColor):
@@ -3240,24 +3157,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 self.complete(call, request)
             }
         case .setReactions(_, let fields):
-            let allowed: PeerAllowedReactions
-            if fields["allowed"] == .string("all") {
-                allowed = .all
-            } else if fields["allowed"] == .string("empty") {
-                allowed = .empty
-            } else if case let .list(items)? = fields["allowed"] {
-                allowed = .limited(items.compactMap(Self.reaction))
-            } else {
-                return call.fail("invalid")
-            }
-            let stars: Bool?
-            if case let .bool(flag)? = fields["starsAllowed"] { stars = flag } else { stars = nil }
-            let settings = PeerReactionSettings(
-                allowedReactions: allowed,
-                maxReactionCount: fields["maxReactionCount"]?.asInt.flatMap(Int32.init(exactly:)),
-                starsAllowed: stars
-            )
-            complete(call, engine.peers.updatePeerReactionSettings(peerId: id, reactionSettings: settings), error: { $0 == .boostRequired ? "boostRequired" : "failed" })
+            guard let settings = LoomAppDataChatSettings.reactions(fields) else { return call.fail("invalid") }
+            complete(call, engine.peers.updatePeerReactionSettings(peerId: id, reactionSettings: settings), error: LoomAppDataChatSettings.reason)
         case .addMembers(_, let inputIds):
             let memberIds = (inputIds).compactMap(peerId)
             guard !memberIds.isEmpty else { return call.fail("invalid") }
@@ -3397,14 +3298,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
     }
-    public static func reaction(_ value: Value) -> MessageReaction.Reaction? {
-        guard case let .record(fields) = value else { return nil }
-        if case let .string(emoji)? = fields["builtin"] { return .builtin(emoji) }
-        if let custom = fields["custom"]?.asInt { return .custom(Int64(custom)) }
-        if let custom = fields["custom"]?.asString.flatMap(Int64.init), custom != 0 { return .custom(custom) }
-        if fields["stars"] == true { return .stars }
-        return nil
-    }
+    public static func reaction(_ value: Value) -> MessageReaction.Reaction? { LoomAppDataChatSettings.reaction(value) }
     private func whenVisible(_ id: PeerId, otherwise: @escaping () -> Void = {}, _ perform: @escaping () -> Void) {
         guard id != engine.account.peerId else { return perform() }
         _ = (hooks.visibility |> take(1) |> deliverOnMainQueue).start(next: { visibility in if visibility.isVisible(id) { perform() } else { otherwise() } })

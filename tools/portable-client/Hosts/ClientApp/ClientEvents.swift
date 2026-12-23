@@ -7,7 +7,8 @@ import TelegramCore
 
 final class ClientEvents {
     private let shared, own, calls: LoomDocumentEvaluator
-    private lazy var structure = try? Self.evaluator("peer.info.structure", strings, folder)
+    private lazy var structure = profile("peer.info.structure")
+    private lazy var policy = profile("peer.info.header-policy")
     private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
     let fractions: [String: Int]
     private let strings: Environment
@@ -27,9 +28,28 @@ final class ClientEvents {
         return LoomDocumentEvaluator(id: id, document: document, environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
     }
 
+    private func profile(_ id: String) -> LoomDocumentEvaluator? {
+        do { return try Self.evaluator(id, strings, folder) } catch {
+            Log.warn("\(id): \(error)")
+            return nil
+        }
+    }
+
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
     func structure(_ handler: String, _ facts: [String: Value]) -> LoomRecord? { structure.flatMap { value($0, handler, facts, slot: "result")?.fields } }
+
+    func reactions(_ allowed: PeerAllowedReactions?, _ available: AvailableReactions?) -> Value? {
+        let selection: Value
+        switch allowed {
+        case .all?: selection = "all"
+        case .empty?: selection = "empty"
+        case let .limited(reactions)?: selection = .int(reactions.count)
+        case nil: selection = .null
+        }
+        return policy.flatMap { value($0, "reactions", ["selection": selection, "available": available.map { .list($0.reactions.map { .bool($0.isEnabled) }) } ?? .null], slot: "result") }
+    }
+
     func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
 
     private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value], slot: String = "output") -> Value? {
