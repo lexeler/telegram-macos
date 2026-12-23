@@ -37,7 +37,7 @@ final class ClientEvents {
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
-    func structure(_ handler: String, _ facts: [String: Value]) -> LoomRecord? { structure.flatMap { value($0, handler, facts, slot: "result")?.fields } }
+    func structure(_ handler: String, _ facts: [String: Value]) -> [String: Value]? { structure.flatMap { value($0, handler, facts, slot: "result")?.fields } }
 
     func reactions(_ allowed: PeerAllowedReactions?, _ available: AvailableReactions?) -> Value? {
         let selection: Value
