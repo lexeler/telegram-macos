@@ -16,7 +16,7 @@ struct ClientStructure {
     private let data: CachedPeerData?
     private let linked: Peer?
     private let labels: ClientLabels
-    private var editor: LoomRecord?
+    private var editor: [String: Value]?
 
     init?(_ view: PeerView, _ labels: ClientLabels) {
         guard let peer = peerViewMainPeer(view), peer is TelegramChannel || (peer as? TelegramGroup).map({ $0.migrationReference == nil }) == true else { return nil }
@@ -26,7 +26,7 @@ struct ClientStructure {
         editor = plan(editing: true)
     }
 
-    private func plan(editing: Bool) -> LoomRecord? {
+    private func plan(editing: Bool) -> [String: Value]? {
         func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
         let channel = peer as? TelegramChannel, group = peer as? TelegramGroup, flags = (data as? CachedChannelData)?.flags
         var isOwner = channel?.flags.contains(.isCreator) == true, admin = channel?.adminRights, isBroadcast = false
