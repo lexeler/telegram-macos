@@ -61,24 +61,29 @@ func typeRow() = ["key": "link", "icon": channel ? "theme:Icon_Profile_ChannelTy
 
 func settings() = (link ? [typeRow()] : []) + (chat.administration ?? [])
 
-func settingSection(place) {
-    let rows = filterEq(settings(), "section", place)
-    return ["inset": 34, "footer": find(rows, row => row.footer != nil).footer, "rows": map(rows, row => ["kind": "setting", "id": row.key])]
-}
+func settingRows(place) = filter(settings(), row => str(row.section) == place)
+func settingFooter(place) = find(settingRows(place), row => row.footer != nil).footer
 
 SettingsPage(ready: data != nil, sections: [
     ["hidden": !chat.editsInfo, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n(channel ? "PeerInfo.ChannelTitle.Pleceholder" : "PeerInfo.GroupTitle.Pleceholder"), "limit": 128]]],
     ["hidden": !chat.editsInfo, "footer": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription"), "rows": [
-        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("PeerInfo.About.Placeholder"), "limit": aboutLimit, "counter": true]]]
-] + map(sort(unique(map(settings(), "section"))), settingSection)) {
-    slot row(r) {
-        let row = find(settings(), one => one.key == r.id)
-        Row(id: r.id) {
-            SettingsSectionIcon(image: "peerEdit-" + r.id, name: row.icon, iconSize: 24)
-            RowTitle(text: row.title)
-            Spacer()
-            RowValue(text: row.context ?? row.detail)
-            if row.context == nil { RowNext() }
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("PeerInfo.About.Placeholder"), "limit": aboutLimit, "counter": true]]],
+    ["id": "4", "hidden": count(settingRows("4")) == 0, "footer": settingFooter("4")],
+    ["id": "6", "hidden": count(settingRows("6")) == 0, "footer": settingFooter("6")],
+    ["id": "7", "hidden": count(settingRows("7")) == 0, "footer": settingFooter("7")]
+]) {
+    slot section(s) {
+        Card {
+            for row, i in settingRows(s.id) key row.key {
+                if i > 0 { RowSeparator(inset: 34) }
+                Row(id: row.key) {
+                    SettingsSectionIcon(image: "peerEdit-" + row.key, name: row.icon, iconSize: 24)
+                    RowTitle(text: row.title)
+                    Spacer()
+                    RowValue(text: row.context ?? row.detail)
+                    if row.context == nil { RowNext() }
+                }
+            }
         }
     }
 }
