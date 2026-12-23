@@ -374,7 +374,8 @@ final class ClientPages {
         let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["heading", "modalTitle", "promptTitle", "title"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
         let canSave = made.value("canSave")
         let enabled = (button?["enabled"] ?? (canSave != .null ? canSave : made.value("valid"))) != false
+        let height = size.height > 0 ? size.height : max(120, made.scroller?.contentSize.height ?? 0) + (key == nil ? 50 : 118)
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? .bool(destructive),
-                            "loading": button?["loading"] ?? false, "enabled": .bool(enabled), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
+                            "loading": button?["loading"] ?? false, "enabled": .bool(enabled), "width": .int(Int(size.width)), "height": .int(Int(height.rounded(.up)))]])
     }
 }

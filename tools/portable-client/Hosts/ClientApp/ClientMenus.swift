@@ -19,19 +19,27 @@ final class ClientMenus {
         }
     }
 
-    func items(_ id: String, _ facts: [String: Value], supported: Set<String>, handler: String = "menu") -> [Value] {
-        guard let screen = document(id), screen.send(handler, [.record(LoomRecord(facts))]) else { return [] }
-        return Self.kept(screen.value("items").asList ?? [], supported)
+    func ask(_ id: String, _ handler: String, _ arguments: [Value], from slot: String = "output") -> Value {
+        guard let screen = document(id), screen.send(handler, arguments) else { return .null }
+        return screen.value(slot)
+    }
+
+    func items(_ id: String, _ facts: [String: Value], supported: Set<String>, custom: [String: [Value]] = [:], handler: String = "menu") -> [Value] {
+        Self.kept(ask(id, handler, [.record(LoomRecord(facts))], from: "items").asList ?? [], supported, custom)
     }
 
     static func name(_ id: Value?) -> String { id?.asString ?? id?.asList?.first?.asString ?? "" }
 
-    static func kept(_ items: [Value], _ supported: Set<String>) -> [Value] {
+    static func kept(_ items: [Value], _ supported: Set<String>, _ custom: [String: [Value]] = [:]) -> [Value] {
         var result: [Value] = []
         for item in items {
             guard var fields = item.fields else { continue }
             if fields["separator"]?.isTruthy == true {
                 if let last = result.last, last.fields?["separator"] == nil { result.append(item) }
+                continue
+            }
+            if let rows = fields["custom"]?.asString.flatMap({ custom[$0] }) {
+                result += rows
                 continue
             }
             if let inner = fields["items"]?.asList {

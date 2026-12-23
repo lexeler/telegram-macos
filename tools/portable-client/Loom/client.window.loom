@@ -28,6 +28,7 @@ state modal = nil
 state reactions = []
 state keyboard = nil
 state toast = ""
+state translation = false
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
@@ -262,6 +263,10 @@ ZStack(alignment: .topLeading) {
                             .onTap { emit("chatMenu") }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
+                    if translation {
+                        Media("screen:translation").frame(height: 36).fillWidth().id("translation")
+                        Divider().fillWidth()
+                    }
                     ZStack(alignment: .bottomTrailing) {
                         Media("screen:history").fillWidth().fillHeight().id("history")
                         if newest != nil {

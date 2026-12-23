@@ -84,6 +84,9 @@ final class ClientHistory {
     private var votes: [MessageId: ClientVote] = [:]
     private(set) var reactions: PeerReactionSettings?
     private var details: [String: Value] = [:]
+    let translated: ClientTranslated
+    var approached: (([Message]) -> Void)?
+    private var near: [MessageId] = []
     private var glow: (key: Int, step: Int, timer: ClientTimer)?
     private static let glowSteps = 25
 
@@ -92,6 +95,7 @@ final class ClientHistory {
     init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
         (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
         self.account = account
+        translated = ClientTranslated(account.peerId)
         self.place = place
         let peerId = place.peerId
         thread = place.threadId.map { ClientThread(account, peerId: peerId, id: $0) }
@@ -280,6 +284,7 @@ final class ClientHistory {
             opened = true
             if let start = view.maxReadIndex, entries.contains(where: { $0.index > start && $0.message.effectivelyIncoming(account.peerId) }) { unread = start }
         }
+        near = []
         for id in votes.keys where message(id).map({ ClientPoll.voted($0) }) ?? true { votes[id] = nil }
         layout()
         advance()
@@ -344,7 +349,31 @@ final class ClientHistory {
         }
     }
 
-    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes) }
+    func translate(_ state: ClientTranslated.State) {
+        guard state != translated.state else { return }
+        translated.update(state)
+        near = []
+        layout()
+    }
+
+    private func approach(_ list: Element) {
+        guard translated.isActive, !isQuiet, let approached else { return }
+        let reach = list.frame.height
+        var y = top(list), near: [MessageId] = []
+        for row in rows {
+            let start = y
+            y += row.height.rounded(.up)
+            if y > -reach, start < reach * 2 { near += row.tiles.isEmpty ? messages[row.key].map { [$0] } ?? [] : row.tiles.map(\.id) }
+        }
+        guard near != self.near else { return }
+        self.near = near
+        let ids = Set(near)
+        approached(entries.map(\.message).filter { ids.contains($0.id) })
+    }
+
+    private var bubble: ClientBubble {
+        ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes, isLoading: translated.isLoading)
+    }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
         guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
@@ -373,7 +402,7 @@ final class ClientHistory {
 
     private func layout() {
         guard width > 0 else { return }
-        let bubbles = bubble
+        let bubbles = bubble, entries = entries.map(translated.shown)
         var made: [ClientRow] = [], day = -1, marked = unread == nil
         var interactions: [String: Value] = [:]
         messages = [:]
@@ -466,6 +495,7 @@ final class ClientHistory {
         }
         let moved = pursue(list)
         look(list)
+        approach(list)
         leave(opened && (later != nil || missesLater || list.maxScrollOffset - list.scrollOffset.y >= Self.nearEnd))
         return moved
     }

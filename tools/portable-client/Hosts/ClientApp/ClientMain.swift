@@ -41,6 +41,7 @@ final class ClientMain {
     private let avatars: ClientAvatars
     let media: ClientMedia
     let pages: ClientPages
+    let translation: ClientTranslation
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
@@ -83,6 +84,7 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
+        translation = try ClientTranslation(app, account: account, engine: engine, labels: labels, pages: pages, menus: menus)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
@@ -332,6 +334,7 @@ final class ClientMain {
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
                 app.place(made.screen, "history")
+                translation.follow(made)
                 app.show(["newest": .null])
                 chats?.select(place)
                 watchDraft(for: place)
@@ -606,8 +609,8 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool) {
         let photos = history.albumPhotos(containing: message.id)
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
-        let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
+        let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty).merging(translation.facts(message)) { $1 }
+        let supported: Set<String> = ["translate", "reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
         app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
             ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
         }) { [weak self, weak history] in
@@ -688,7 +691,8 @@ extension ClientMain: ClientHistoryDelegate {
             }
             persistDraft()
             app.focus("draft")
-        case "copyLayout": _ = Screen.copy(message.text)
+        case "copyLayout": _ = Screen.copy(history?.translated.shown(message).text ?? message.text)
+        case "translate": translation.open(message)
         case "copyLink":
             exporting.set((engine.messages.exportMessageLink(peerId: id.peerId, messageId: id) |> deliverOnMainQueue).start(next: { [weak self] link in
                 guard let self else { return }
@@ -785,8 +789,11 @@ extension ClientMain {
             if let timer = chat.timer, kind == "user" || (chat.peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true || owned(chat.peer) {
                 peer["timer"] = ["selected": .int(Int(timer)), "values": .list([0, 86400, 604_800, 2_678_400].map { ["value": .int($0), "label": .string(self.labels.span(Int32($0)))] })]
             }
-            let facts: [String: Value] = ["mode": "history", "locationPeer": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer))]
-            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "timer", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
+            let translation = self.translation.items(header: true, restricted: chat.peer?.restrictionText(platform: "all", contentSettings: .default) != nil)
+            let facts: [String: Value] = ["mode": "history", "locationPeer": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer)), "translation": .bool(!translation.isEmpty)]
+            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "timer", "clearHistory", "leave"], custom: ["translation": translation])) { [weak self] in
+                if self?.translation.perform($0) == false { self?.perform($0, peerId, chat) }
+            }
         }
     }
 
@@ -825,6 +832,7 @@ extension ClientMain {
     private func close() {
         history?.type(false)
         history = nil
+        translation.follow(nil)
         keyboard = nil
         chats?.select(nil)
         pages.location.set(.single([:]))

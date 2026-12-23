@@ -79,6 +79,7 @@ struct ClientBubble {
     let avatars: ClientAvatars
     var hidesIncomingLinks = false
     var votes: [MessageId: ClientVote] = [:]
+    var isLoading: (Message) -> Bool = { _ in false }
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
@@ -220,6 +221,7 @@ struct ClientBubble {
         let content = ceil(max(wide, fits ? line + dateGap + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
 
         var boxes: [Value] = [], texts: [Value] = [], checks: [Value] = []
+        let body = CGPoint(x: x - 5, y: top - 1)
         for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
             let boxed = paragraph.kind != .plain, height = ceil(block.size.height)
             let option = task(index), inset: CGFloat = option != nil ? 24 : boxed ? 10 : 0
@@ -241,6 +243,7 @@ struct ClientBubble {
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
             top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
         }
+        let shimmer = CGRect(origin: body, size: CGSize(width: ceil(blocks.map(\.size.width).max() ?? 0) + 10, height: top - body.y + 1))
         var elements: [Value] = [], actions: [(title: String, action: ClientRegion.Action)] = []
         if let call {
             for (key, run, place) in [("ct", call.title, CGPoint(x: call.textX, y: 0)), ("cs", call.subtitle, CGPoint(x: call.subtitleX, y: size(call.title).height.rounded(.up) + call.lineGap))] {
@@ -364,6 +367,7 @@ struct ClientBubble {
                 for (suffix, value) in [("x", frame.minX), ("y", frame.minY), ("w", 12), ("h", 12)] { data[short + suffix] = number(value) }
             }
         }
+        if !paragraphs.isEmpty, isLoading(message) { data["shimmer"] = placed(shimmer, ["i": "shimmer", "n": "", "c": "#74839133", "sh": "#74839159"]) }
         if let reply {
             let place = CGRect(x: x, y: replyTop, width: content, height: 38)
             data["reply"] = self.panel(reply, place, &regions)

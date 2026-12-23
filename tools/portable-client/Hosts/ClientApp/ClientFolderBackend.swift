@@ -10,6 +10,8 @@ struct LoomAppDataAccountHooks {
     var folderSharing: (TelegramEngine) -> any LoomFolderSharingRequests
     var sharedFolder: (LoomCall) -> SharedFolder? = { _ in nil }
     var folderLink: (LoomCall) -> FolderLink? = { _ in nil }
+    var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
+    let analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
     let avatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }
     let visibility: Signal<LoomTelegramReadVisibility, NoError> = .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false, isVisible: { _ in true }))
     let entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { entities, _ in ClientFolderTitle.records(entities) }
@@ -20,6 +22,7 @@ final class LoomAppDataAccountBackend {
     let engine: TelegramEngine
     let hooks: LoomAppDataAccountHooks
     let foldersStore = LoomAppDataFoldersStore()
+    let translateSessions = ClientTranslateSessions()
 
     init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
 
@@ -27,6 +30,14 @@ final class LoomAppDataAccountBackend {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
     }
+}
+
+final class ClientTranslateSessions {
+    private var session: LoomTranslateSession?
+
+    func object(forKey host: AnyObject) -> LoomTranslateSession? { session }
+
+    func setObject(_ made: LoomTranslateSession, forKey host: AnyObject) { session = made }
 }
 
 struct LoomAppDataRecords {

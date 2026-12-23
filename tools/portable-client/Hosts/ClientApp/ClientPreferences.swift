@@ -11,9 +11,10 @@ final class ClientPreferences {
         var lowBattery = 10
         var liquidGlass = false
         var powerKeys: [String] = []
-        var translateChats = false
+        var translateChats = true
         var rightToLeftInterface = true
         var ignoredCodes: [String] = []
+        var paywall: BaseApplicationSettings.TranslatePaywall?
     }
 
     struct Pack: Equatable {
@@ -196,6 +197,22 @@ final class ClientPreferences {
             return
         }
         let _ = engine.localization.removeSavedLocalization(languageCode: code).start()
+    }
+
+    var application: Signal<BaseApplicationSettings, NoError> {
+        stored.get() |> map { BaseApplicationSettings.defaultSettings.withUpdatedTranslateChannels($0.translateChats).withUpdatedDoNotTranslate(Set($0.ignoredCodes)).withUpdatedPaywall($0.paywall) }
+    }
+
+    var translationLanguage: Signal<String, NoError> {
+        (sample ? sampleLanguage.get() : appliedLanguage |> map(\.code)) |> map { $0.replacingOccurrences(of: "-raw", with: "") } |> distinctUntilChanged
+    }
+
+    func countPaywall() {
+        update { $0.paywall = $0.paywall?.increase() ?? .initialize() }
+    }
+
+    func ignore(_ code: String) {
+        update { if !$0.ignoredCodes.contains(code) { $0.ignoredCodes.append(code) } }
     }
 
     func toggleTranslation() {

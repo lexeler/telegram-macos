@@ -21,6 +21,7 @@
  "packages/ChatListUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions (#953 makes folder swipe decisions injectable for tests)",
  "packages/ChatListUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatMessageContent:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/ChatHistoryModel:sources": "Community task 2026-12-24 (#1244): the chat translation takes a small environment instead of the app's account context, so the portable client shares it",
  "packages/ChatModeTypes:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions (the chat history machine adds its reducer tests)",

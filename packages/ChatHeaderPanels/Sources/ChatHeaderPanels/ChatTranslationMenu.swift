@@ -2,7 +2,6 @@ import LoomUI
 import ChatCore
 import ChatHistoryModel
 import TelegramCore
-import OnDeviceSpeech
 import Localization
 import TelegramTheme
 import InputDataUI
@@ -18,18 +17,8 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
 }
 
 private func translationItems(_ interaction: ChatInteraction, _ translate: ChatPresentationInterfaceState.TranslateState, header: Bool) -> [ContextMenuItem] {
-    let languages: [Value] = Translate.codes.map { language in
-        .record(["name": .string(language.language), "codes": .list(language.code.map(Value.string))])
-    }
-    let data: Value = .record([
-        "header": .bool(header), "allowed": .bool(translate.canTranslate),
-        "restricted": .bool(interaction.presentation.peer?.restrictionText(interaction.presentation.contentSettings) != nil),
-        "active": .bool(translate.translate), "paywall": .bool(translate.paywall),
-        "source": translate.from.flatMap { Translate.find($0) }.map { .string(_NSLocalizedString($0.localizationKey)) } ?? .null,
-        "target": Translate.find(translate.to).map { .string(_NSLocalizedString($0.localizationKey)) } ?? .null,
-        "to": .string(translate.to), "tone": .string(translate.tone.rawValue),
-        "local": .string(Translate.normalizeLanguageCode(appAppearance.languageCode)), "languages": .list(languages)
-    ])
+    let data = ChatTranslationRecords.menu(header: header, allowed: translate.canTranslate, restricted: interaction.presentation.peer?.restrictionText(interaction.presentation.contentSettings) != nil,
+                                           active: translate.translate, paywall: translate.paywall, from: translate.from, to: translate.to, tone: translate.tone, local: appAppearance.languageCode) { _NSLocalizedString($0) }
     return LoomMenuHost.items("chat.translation.menu", bundle: ChatCoreBundle.bundle, data: data) { [weak interaction, from = translate.from] id in
         guard let interaction else { return }
         if let args = id.asList, args.count == 2, let value = args[1].asString {
