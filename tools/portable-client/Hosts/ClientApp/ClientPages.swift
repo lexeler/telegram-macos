@@ -41,6 +41,7 @@ final class ClientPages {
     private var modals: [(screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)] = []
     private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)? { modals.last }
     private var focus: [String] = []
+    let reporting = MetaDisposable()
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
         (self.app, self.account, self.labels, self.avatars) = (app, account, labels, avatars)
@@ -214,6 +215,8 @@ final class ClientPages {
 
     func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
 
+    func toast(_ text: String) { app.toast(text) }
+
     func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }
 
     private var title: String {
@@ -354,7 +357,13 @@ final class ClientPages {
         modal == nil ? app.show(["modal": .null]) : showModal()
     }
 
-    private func finish(_ value: Value, _ screen: Screen?) {
+    var top: Screen? { stack.last?.screen }
+
+    var hasModal: Bool { modal != nil }
+
+    func isTop(_ screen: Screen) -> Bool { modal?.screen === screen }
+
+    func finish(_ value: Value, _ screen: Screen?) {
         guard let index = modals.lastIndex(where: { $0.screen === screen }) ?? modals.indices.last else { return back() }
         let done = modals[index].done
         modals.removeSubrange(index...)

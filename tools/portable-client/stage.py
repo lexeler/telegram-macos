@@ -112,6 +112,7 @@ DOCUMENTS = {
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
     "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
+    "report.complicated": "packages/PeerModerationUI/Sources/PeerModerationUI/Loom",
     "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
     **{f"invite.{name}": "packages/InviteLinksUI/Sources/InviteLinksUI/Loom" for name in ("links", "edit", "details")},
     "client.peer.edit": "tools/portable-client/Loom",
@@ -142,7 +143,7 @@ ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "
               **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "share_folder", "chiken_born", "global_autoremove")},
               **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
               **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))},
-              "lottie:star_currency_new*": "star_currency_new"}
+              "lottie:star_currency_new*": "star_currency_new", "lottie:police*": "police"}
 
 EXCLUDED = {
     "mtproto-engine": ["bench", "docs", "fuzz", "security", "scripts"],
