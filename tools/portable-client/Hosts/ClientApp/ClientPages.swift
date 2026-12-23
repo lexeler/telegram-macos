@@ -25,6 +25,7 @@ final class ClientPages {
     let labels: ClientLabels
     let avatars: ClientAvatars
     var chat: (PeerId) -> Void = { _ in }
+    var newChat: (PeerId) -> Void = { _ in }
     weak var photos: Attachments?
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }

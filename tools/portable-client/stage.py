@@ -103,7 +103,7 @@ DOCUMENTS = {
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
     "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
-    "group.create": "packages/ChatListUI/Sources/ChatListUI/Loom",
+    **{f"{name}.create": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("group", "channel")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},

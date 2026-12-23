@@ -38,11 +38,11 @@ enum ClientSampleChannels {
                                  migrationReference: group.migrationReference, creationDate: group.creationDate, version: group.version + 1)
         }
         guard let old = peer as? TelegramChannel else { return nil }
-        return channel(old.id.id._internalGetInt64Value(), title, username: old.addressName, info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])
+        return channel(old.id.id._internalGetInt64Value(), title, username: old.addressName, photo: old.photo, info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])
     }
 
-    private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: [], creationDate: 0, version: 0,
+    static func channel(_ id: Int64, _ title: String, username: String? = nil, photo: [TelegramMediaImageRepresentation] = [], info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
+        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: photo, creationDate: 0, version: 0,
                         participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
                         storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
                         verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)

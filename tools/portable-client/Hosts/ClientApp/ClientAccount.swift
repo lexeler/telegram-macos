@@ -357,6 +357,7 @@ final class ClientAccount: LoomAppDataBackend {
         func session(_ error: TerminateSessionError) -> String { error == .freshReset ? "freshReset" : "error" }
         if let answer = editing.write(request.fields) ?? topics.write(request.fields) {
             var result = Value.null
+            call.waiveTimeout()
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }

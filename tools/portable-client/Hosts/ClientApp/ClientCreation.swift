@@ -8,6 +8,7 @@ import TelegramCore
 
 protocol ClientGroups: AnyObject {
     func create(_ title: String, _ people: [PeerId], timer: Int32) -> Signal<CreateGroupResult?, CreateGroupError>
+    func createChannel(_ title: String, about: String?) -> Signal<PeerId, CreateChannelError>
     func setPhoto(_ photo: Attachment, of group: PeerId) -> Signal<Never, UploadPeerPhotoError>
 }
 
@@ -17,6 +18,8 @@ final class ClientEngineGroups: ClientGroups {
     init(_ engine: TelegramEngine) { peers = engine.peers }
 
     func create(_ title: String, _ people: [PeerId], timer: Int32) -> Signal<CreateGroupResult?, CreateGroupError> { peers.createGroup(title: title, peerIds: people, ttlPeriod: timer) }
+
+    func createChannel(_ title: String, about: String?) -> Signal<PeerId, CreateChannelError> { peers.createChannel(title: title, description: about) }
 
     func setPhoto(_ photo: Attachment, of group: PeerId) -> Signal<Never, UploadPeerPhotoError> {
         peers.updatePeerPhoto(peerId: group, photo: peers.uploadedPeerPhoto(resource: EngineMediaResource(photo.resource)), mapResourceToAvatarSizes: { _, _ in .single([:]) }) |> ignoreValues
@@ -60,7 +63,15 @@ final class ClientCreation {
     }
 
     func write(_ fields: LoomWriteRequest.Fields, _ call: LoomCall) -> Bool {
-        guard case let .createGroup(title, ids, picked, _, _, false) = fields else { return false }
+        switch fields {
+        case let .createGroup(title, ids, picked, _, _, false): createGroup(title, ids, picked, call)
+        case let .createChannel(title, about, ""): createChannel(title, about, call)
+        default: return false
+        }
+        return true
+    }
+
+    private func createGroup(_ title: String, _ ids: [Value], _ picked: Value, _ call: LoomCall) {
         call.waiveTimeout()
         let timer = picked.asInt.map { Int32(clamping: $0) } ?? timer
         call.onCancel((account.groups.create(title, Self.people(ids), timer: timer) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
@@ -68,7 +79,17 @@ final class ClientCreation {
             self?.refused[result.peerId] = result.result.forbiddenPeers.map { $0.peer._asPeer() }
             call.reply(.string(String(result.peerId.toInt64())))
         }, error: { [weak self] in call.fail(self?.reason($0) ?? "failed") }).dispose)
-        return true
+    }
+
+    private func createChannel(_ title: String, _ about: String, _ call: LoomCall) {
+        call.waiveTimeout()
+        call.onCancel((account.groups.createChannel(title, about: about.isEmpty ? nil : about) |> take(1) |> deliverOnMainQueue).start(next: { call.reply(.string(String($0.toInt64()))) }, error: { [weak self] error in
+            switch error {
+            case .tooMuchJoined: call.fail(self?.reason(.tooMuchJoined) ?? "failed")
+            case let .serverProvided(text): call.fail(self?.reason(.serverProvided(text)) ?? "failed")
+            case .generic, .restricted: call.fail("failed")
+            }
+        }).dispose)
     }
 
     private func reason(_ error: CreateGroupError) -> Value {
@@ -112,7 +133,7 @@ private final class ClientGroupPhoto {
 }
 
 extension ClientPages {
-    private static let creates: Set<String> = ["newGroup"]
+    private static let creates: Set<String> = ["newGroup", "newChannel"]
 
     func placeCompose() throws {
         let made = try app.screen("chatlist.header-control", background: "card", state: ["presentsMenu": true, "presentation": ["kind": "compose"]]) { [weak app] libraries in
@@ -125,7 +146,11 @@ extension ClientPages {
             switch name {
             case "menu": return made?.send("composeMenu", [["kind": "chats"]]) == true
             case "composeMenuSelection":
-                if ClientMenus.name(arguments.first) == "newGroup" { self?.newGroup() }
+                switch ClientMenus.name(arguments.first) {
+                case "newGroup": self?.newGroup()
+                case "newChannel": self?.newChannel()
+                default: break
+                }
                 return true
             default: return false
             }
@@ -154,6 +179,25 @@ extension ClientPages {
         }
     }
 
+    func newChannel() {
+        let photo = photos.map { ClientGroupPhoto($0, avatars) }
+        clear()
+        push("channel.create", [:], title: "", button: "Navigation.Next", focus: ["name"], extend: { [weak self] libraries in
+            libraries.implementAction("ui.done") { arguments, call in
+                guard let self, let screen = call.origin as? Screen, self.isOpen(screen), let id = arguments.first?.asString.flatMap(Int64.init) else { return }
+                self.created(PeerId(id), photo: photo?.take())
+                self.openEditor("channel.visibility", ["peerId": .string(String(id)), "isChannel": true, "isNew": true])
+            }
+        }) { [weak self] value, screen in
+            guard let self, let screen, self.isOpen(screen) else { return }
+            switch value {
+            case "pickPhoto": self.pickPhoto(photo, on: screen)
+            case "removePhoto": photo?.set(nil)
+            default: break
+            }
+        }
+    }
+
     private func addMembers(_ arguments: [Value], _ call: LoomCall) {
         guard arguments.count == 2, let event = arguments[0].asString, let options = arguments[1].fields, let screen = call.origin as? Screen, screen.value("creating") != true else { return }
         let present = ClientCreation.people(options["exclude"]?.asList ?? []), room = account.creation.limit - present.count
@@ -177,7 +221,7 @@ extension ClientPages {
     private func created(_ group: PeerId, photo: Attachment?) {
         let refused = account.creation.takeRefused(group)
         if let photo { let _ = (account.groups.setPhoto(photo, of: group) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failedPhoto() }) }
-        chat(group)
+        newChat(group)
         guard !refused.isEmpty else { return }
         let names = refused.map(labels.person)
         let text = names.count == 1 ? labels.text("InviteFailed.Text.Single", names[0]) : names.joined(separator: ", ") + "\n\n" + labels.text("InviteFailed.Text.Multiple_other", String(names.count))

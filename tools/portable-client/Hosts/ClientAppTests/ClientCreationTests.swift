@@ -14,7 +14,9 @@ final class ClientCreationTests: XCTestCase {
         private(set) var asked: [(title: String, people: [PeerId], timer: Int32)] = []
         private(set) var photos: [PeerId] = []
         private(set) var running = 0
+        private(set) var channels: [(title: String, about: String?)] = []
         private var answers: [Subscriber<CreateGroupResult?, CreateGroupError>] = []
+        private var channelAnswers: [Subscriber<PeerId, CreateChannelError>] = []
 
         func create(_ title: String, _ people: [PeerId], timer: Int32) -> Signal<CreateGroupResult?, CreateGroupError> {
             Signal { subscriber in
@@ -24,6 +26,19 @@ final class ClientCreationTests: XCTestCase {
                 return ActionDisposable { self.running -= 1 }
             }
         }
+
+        func createChannel(_ title: String, about: String?) -> Signal<PeerId, CreateChannelError> {
+            Signal { subscriber in
+                self.channels.append((title, about))
+                self.channelAnswers.append(subscriber)
+                self.running += 1
+                return ActionDisposable { self.running -= 1 }
+            }
+        }
+
+        func refuseChannel(_ error: CreateChannelError) { channelAnswers.removeLast().putError(error) }
+
+        func makeChannel(_ id: PeerId) { channelAnswers.removeLast().putNext(id) }
 
         func setPhoto(_ photo: Attachment, of group: PeerId) -> Signal<Never, UploadPeerPhotoError> {
             photos.append(group)
@@ -83,9 +98,38 @@ final class ClientCreationTests: XCTestCase {
         try sample.settle("people") { sample.title.hasPrefix("Select Users") && Self.shows(sample, "Ada Park") }
     }
 
+    private func newChannel(_ sample: SampleApp, _ name: String = "") throws {
+        try sample.tap("new-chat")
+        try sample.pick("New Channel")
+        try sample.settle("channel page") { sample.title == "New Channel" && sample.page?.editing == true }
+        guard !name.isEmpty else { return }
+        sample.type(name)
+        try sample.settle("name") { sample.page?.value("name").asString == name }
+    }
+
+    private func typePage(_ sample: SampleApp, _ name: String) throws {
+        try sample.settle("type page") { chat(sample) == name && sample.page?.value("isNew") == true && sample.page?.value("data").fields?["kind"] == "broadcast" }
+    }
+
+    private func channel(_ sample: SampleApp) throws -> TelegramChannel { try XCTUnwrap(try peer(sample, XCTUnwrap(sample.history?.place.peerId)) as? TelegramChannel) }
+
     private static func shows(_ sample: SampleApp, _ person: String) -> Bool { sample.page?.value("list").fields?["items"]?.asList?.contains { $0.fields?["title"]?.asString == person } == true }
 
     private func toggle(_ sample: SampleApp, _ id: PeerId) { _ = sample.page?.send("open", [.string(row(id))]) }
+
+    private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/sample").standardized
+
+    private func photos(_ sample: SampleApp, _ panels: Panels) -> Attachments {
+        let helpers = HeadlessIsolatedHelpers(), jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9])
+        helpers.handle(IsolatedHelper.imageDecode.name) { request, reply in
+            let isPicture = PhotoRequest(request.payload)?.input.starts(with: Data([0x89, 0x50, 0x4E, 0x47])) == true
+            reply(isPicture ? EncodedPhoto(width: 1280, height: 800, jpeg: jpeg).map { .reply($0.encode()) } ?? .crash : .failure(.unsupportedInput))
+        }
+        let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.imageDecode)
+        let photos = Attachments(sample.account.postbox.mediaBox, photos: ImageDecodeIsolatedClient(service: { service }), panels: panels)
+        sample.app.main?.pages.photos = photos
+        return photos
+    }
 
     private func slow(_ sample: SampleApp) -> SlowGroups {
         let groups = SlowGroups()
@@ -123,7 +167,7 @@ final class ClientCreationTests: XCTestCase {
         let sample = try SampleApp(self, opensSettings: false)
         try sample.tap("new-chat")
         try sample.settle("menu") { !menu(sample).isEmpty }
-        XCTAssertEqual(menu(sample), ["New Group"])
+        XCTAssertEqual(menu(sample), ["New Group", "New Channel"])
         _ = sample.app.window?.emitted?("menuClosed", [])
         try sample.settle("no menu") { menu(sample).isEmpty && sample.page == nil }
         try sample.tap("contacts-open")
@@ -138,7 +182,7 @@ final class ClientCreationTests: XCTestCase {
         try sample.tap("place-back")
         try sample.settle("chats") { sample.place.isEmpty && sample.app.screens["compose"] == nil }
         try sample.tap("new-chat")
-        try sample.settle("compose menu") { menu(sample) == ["New Group"] }
+        try sample.settle("compose menu") { menu(sample) == ["New Group", "New Channel"] }
     }
 
     func testAChatWithAPersonBecomesAGroupWithAName() throws {
@@ -390,15 +434,7 @@ final class ClientCreationTests: XCTestCase {
 
     func testAPhotoIsPickedChangedAndRemoved() throws {
         let sample = try SampleApp(self, opensSettings: false), panels = Panels()
-        let helpers = HeadlessIsolatedHelpers(), jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9])
-        helpers.handle(IsolatedHelper.imageDecode.name) { request, reply in
-            let isPicture = PhotoRequest(request.payload)?.input.starts(with: Data([0x89, 0x50, 0x4E, 0x47])) == true
-            reply(isPicture ? EncodedPhoto(width: 1280, height: 800, jpeg: jpeg).map { .reply($0.encode()) } ?? .crash : .failure(.unsupportedInput))
-        }
-        let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.imageDecode)
-        let photos = Attachments(sample.account.postbox.mediaBox, photos: ImageDecodeIsolatedClient(service: { service }), panels: panels)
-        sample.app.main?.pages.photos = photos
-        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/sample").standardized
+        let photos = photos(sample, panels), folder = Self.folder
         func picked() -> String { sample.page?.value("photo").asString ?? "" }
         try direct(sample, mira)
         try sample.tap("photo")
@@ -431,5 +467,120 @@ final class ClientCreationTests: XCTestCase {
         groups.make(design)
         try sample.settle("the failed upload") { chat(sample) == "Design Review" && sample.dialog == "Telegram didn't change the photo." }
         XCTAssertEqual(groups.photos, [design])
+    }
+
+    func testANewChannelStaysPrivateWithItsLink() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        try newChannel(sample)
+        try sample.act("Next")
+        sample.draw(5)
+        XCTAssertEqual(sample.page?.value("creating"), false)
+        sample.type("Lake Reports")
+        sample.page?.show(["about": "Water and wind"])
+        try sample.settle("name") { sample.page?.value("name").asString == "Lake Reports" }
+        try sample.act("Next")
+        try typePage(sample, "Lake Reports")
+        XCTAssertEqual(sample.page?.value("data").fields?["link"]?.fields?["url"], "https://t.me/+sample-new-channel")
+        try sample.act("Done")
+        try sample.settle("the chat") { sample.page == nil && chat(sample) == "Lake Reports" }
+        let made = try channel(sample)
+        XCTAssertNil(made.addressName)
+        XCTAssertTrue(made.flags.contains(.isCreator))
+        XCTAssertEqual(sample.chats.filter { $0 == made.id }.count, 1)
+        let data = try XCTUnwrap(first(sample.account.postbox.transaction { $0.getPeerCachedData(peerId: made.id) as? CachedChannelData }) ?? nil)
+        XCTAssertEqual(data.about, "Water and wind")
+    }
+
+    func testANewChannelBecomesPublic() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        try newChannel(sample, "Lake Reports")
+        try sample.act("Next")
+        try typePage(sample, "Lake Reports")
+        _ = sample.page?.send("open", ["public"])
+        _ = sample.page?.send("typed", ["lake_reports"])
+        try sample.settle("free link") { sample.app.window?.value("page").fields?["action"]?.fields?["enabled"] == true && sample.page?.value("rawCheck").fields?["availability"] == "available" }
+        try sample.act("Done")
+        try sample.settle("the chat") { sample.page == nil && chat(sample) == "Lake Reports" }
+        XCTAssertEqual(try channel(sample).addressName, "lake_reports")
+    }
+
+    func testGoingBackFromTheTypeLeadsToTheChannel() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        try newChannel(sample, "Lake Reports")
+        try sample.act("Next")
+        try typePage(sample, "Lake Reports")
+        try sample.tap("page-close")
+        try sample.settle("the chat") { sample.page == nil && chat(sample) == "Lake Reports" }
+        XCTAssertNil(try channel(sample).addressName)
+    }
+
+    func testARefusedChannelNamesTheReasonAndIsMadeOnce() throws {
+        let sample = try SampleApp(self, opensSettings: false), groups = slow(sample), unknown = sample.app.strings.strings["UnknownError"] ?? ""
+        try newChannel(sample, "Lake Reports")
+        sample.page?.show(["about": "Water levels"])
+        let reasons: [(CreateChannelError, String)] = [
+            (.tooMuchJoined, "Sorry, you are a member of too many groups and channels. Please leave some before creating a new one."), (.serverProvided("Channels are closed until Monday."), "Channels are closed until Monday."),
+            (.restricted, unknown), (.generic, unknown),
+        ]
+        for (index, (error, text)) in reasons.enumerated() {
+            try sample.act("Next")
+            try sample.settle("request") { groups.channels.count == index + 1 }
+            _ = sample.page?.send("done")
+            _ = sample.app.window?.emitted?("pageAction", [])
+            sample.draw(5)
+            XCTAssertEqual(groups.channels.count, index + 1)
+            groups.refuseChannel(error)
+            try sample.settle(text) { !text.isEmpty && sample.dialog == text }
+            try sample.tap("dialog-ok")
+            XCTAssertEqual([sample.page?.value("name"), sample.page?.value("about"), sample.page?.value("creating")], ["Lake Reports", "Water levels", false])
+        }
+        XCTAssertEqual(groups.channels.map(\.title), Array(repeating: "Lake Reports", count: 4))
+        XCTAssertEqual(groups.channels.map(\.about), Array(repeating: "Water levels", count: 4))
+        XCTAssertEqual(sample.title, "New Channel")
+    }
+
+    func testALateChannelOpensNothing() throws {
+        let sample = try SampleApp(self, opensSettings: false), groups = slow(sample)
+        try newChannel(sample, "Lake Reports")
+        try sample.act("Next")
+        try sample.settle("request") { groups.channels.count == 1 }
+        try sample.tap("page-close")
+        try sample.settle("no page") { sample.page == nil && groups.running == 0 }
+        groups.makeChannel(ClientSampleChannels.diary.id)
+        sample.draw(20)
+        XCTAssertNil(sample.page)
+        XCTAssertEqual([chat(sample), sample.dialog], ["", ""])
+
+        try newChannel(sample, "Lake Reports")
+        try sample.act("Next")
+        try sample.settle("second request") { groups.channels.count == 2 }
+        sample.app.main?.open(mira)
+        try sample.settle("another chat") { sample.page == nil && groups.running == 0 && chat(sample) == "Mira Lindqvist" }
+        groups.makeChannel(ClientSampleChannels.diary.id)
+        sample.draw(20)
+        XCTAssertNil(sample.page)
+        XCTAssertEqual([chat(sample), sample.dialog], ["Mira Lindqvist", ""])
+
+        try newChannel(sample, "Lake Reports")
+        try sample.act("Next")
+        try sample.settle("third request") { groups.channels.count == 3 }
+        sample.app.main?.pages.newChannel()
+        try sample.settle("second page") { sample.page?.editing == true && sample.page?.value("name").asString == "" && groups.running == 0 }
+        sample.type("River Reports")
+        groups.makeChannel(ClientSampleChannels.diary.id)
+        sample.draw(20)
+        XCTAssertEqual([sample.title, sample.page?.value("name").asString, chat(sample)], ["New Channel", "River Reports", "Mira Lindqvist"])
+    }
+
+    func testTheNewChannelTakesThePhoto() throws {
+        let sample = try SampleApp(self, opensSettings: false), panels = Panels(), photos = photos(sample, panels)
+        try newChannel(sample, "Lake Reports")
+        panels.answer = .chosen([Self.folder.appendingPathComponent("photo.png")])
+        try sample.tap("photo")
+        try sample.settle("photo") { sample.page?.value("photo").asString?.isEmpty == false }
+        try sample.act("Next")
+        try typePage(sample, "Lake Reports")
+        try sample.settle("photo of the channel") { (try? channel(sample))?.smallProfileImage != nil }
+        withExtendedLifetime(photos) {}
     }
 }

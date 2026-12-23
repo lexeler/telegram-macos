@@ -163,7 +163,7 @@ extension ClientPages {
 
     func editProfile() { openEditor("settings.editAccountInfo") }
 
-    private func openEditor(_ id: String, _ state: [String: Value] = [:]) {
+    func openEditor(_ id: String, _ state: [String: Value] = [:]) {
         guard Self.editors.contains(id) else { return unavailable() }
         if let screen = make(id, state, extend: { [weak self] in
             self?.connect($0)

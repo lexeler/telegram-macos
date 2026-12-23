@@ -30,10 +30,29 @@ final class ClientSampleGroups: ClientGroups {
         return work |> castError(CreateGroupError.self) |> delay(0.3, queue: .mainQueue())
     }
 
+    func createChannel(_ title: String, about: String?) -> Signal<PeerId, CreateChannelError> {
+        last += 1
+        let channel = ClientSampleChannels.channel(last, title, info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [.isCreator], rights: .internal_broadcastSpecific), now = Int32(Date().timeIntervalSince1970)
+        let work = postbox.transaction { [own] transaction -> PeerId in
+            transaction.updatePeersInternal([channel]) { $1 }
+            transaction.updatePeerCachedData(peerIds: [channel.id]) { _, _ in
+                CachedChannelData().withUpdatedAbout(about).withUpdatedExportedInvitation(ClientSampleChannels.invitation("new-channel"))
+                    .withUpdatedParticipantsSummary(CachedChannelParticipantsSummary(memberCount: 1, adminCount: 1, bannedCount: 0, kickedCount: 0))
+            }
+            ClientSample.keep([ClientSample.call(MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 1), from: own, incoming: false, at: now, .groupCreated(title: title))], in: channel.id, last: 1, transaction)
+            return channel.id
+        }
+        return work |> castError(CreateChannelError.self) |> delay(0.3, queue: .mainQueue())
+    }
+
     func setPhoto(_ photo: Attachment, of group: PeerId) -> Signal<Never, UploadPeerPhotoError> {
         let picture = photo.photo.map { TelegramMediaImageRepresentation(dimensions: $0, resource: photo.resource, progressiveSizes: [], immediateThumbnailData: nil) }
         return postbox.transaction { transaction in
-            guard let old = transaction.getPeer(group) as? TelegramGroup, let picture else { return }
+            guard let picture else { return }
+            if let old = transaction.getPeer(group) as? TelegramChannel {
+                transaction.updatePeersInternal([ClientSampleChannels.channel(group.id._internalGetInt64Value(), old.title, username: old.addressName, photo: [picture], info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])]) { $1 }
+            }
+            guard let old = transaction.getPeer(group) as? TelegramGroup else { return }
             transaction.updatePeersInternal([TelegramGroup(id: old.id, title: old.title, photo: [picture], participantCount: old.participantCount, role: old.role, membership: old.membership, flags: old.flags,
                                                            defaultBannedRights: old.defaultBannedRights, migrationReference: old.migrationReference, creationDate: old.creationDate, version: old.version + 1)]) { $1 }
         } |> castError(UploadPeerPhotoError.self) |> ignoreValues
