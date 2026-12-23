@@ -81,15 +81,15 @@ final class ClientChatSettingsTests: SampleProfileTests {
         return try XCTUnwrap(run.page)
     }
 
-    private func settings(_ editor: Screen) -> [LoomRecord] { editor.value("chat").fields?["administration"]?.asList?.compactMap(\.fields) ?? [] }
+    private func settings(_ editor: Screen) -> [[String: Value]] { editor.value("chat").fields?["administration"]?.asList?.compactMap(\.fields) ?? [] }
 
     private func rows(_ editor: Screen) -> [String] { settings(editor).compactMap { $0["key"]?.asString } }
 
-    private func row(_ editor: Screen, _ key: String) -> LoomRecord? { settings(editor).first { $0["key"]?.asString == key } }
+    private func row(_ editor: Screen, _ key: String) -> [String: Value]? { settings(editor).first { $0["key"]?.asString == key } }
 
     private func offered(_ run: SampleProfile, _ peer: Peer, _ data: CachedPeerData, with others: [Peer] = []) -> [String] {
         store(run, [peer] + others, [peer.id: data])
-        var rows: [LoomRecord]?
+        var rows: [[String: Value]]?
         let reading = (run.account.postbox.peerView(id: peer.id) |> deliverOnMainQueue).start(next: { rows = ClientStructure($0, run.labels)?.rows(editing: true).compactMap(\.fields) })
         XCTAssertTrue(run.wait { rows != nil })
         reading.dispose()
