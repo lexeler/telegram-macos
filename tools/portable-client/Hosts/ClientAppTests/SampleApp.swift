@@ -55,8 +55,8 @@ final class SampleApp {
         RunLoop.main.run(until: Date().addingTimeInterval(0.005))
     }
 
-    func settle(_ what: String, _ done: () -> Bool) throws {
-        let end = Date().addingTimeInterval(20)
+    func settle(_ what: String, within seconds: Double = 20, _ done: () -> Bool) throws {
+        let end = Date().addingTimeInterval(seconds)
         repeat { draw() } while !done() && Date() < end
         if !done() { throw Failure("no \(what), only \([title, sheet, dialog].filter { !$0.isEmpty })") }
     }

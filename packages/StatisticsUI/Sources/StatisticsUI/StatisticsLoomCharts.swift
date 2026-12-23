@@ -81,12 +81,7 @@ public final class StatisticsLoomCharts {
         return record
     }
 
-    public static func data(_ json: String) throws -> (x: [Double], series: [Value]) {
-        guard let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        return try StatisticsChartColumns.data(object)
-    }
+    public static func data(_ json: String) throws -> (x: [Double], series: [Value]) { try StatisticsChartColumns.data(json) }
 
     private static func fields(_ collection: (x: [Double], series: [Value]), type: ChartItemType, rate: Double, zoomable: Bool = false) -> [String: Value] {
         return [

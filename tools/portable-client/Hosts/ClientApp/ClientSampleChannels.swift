@@ -14,6 +14,10 @@ enum ClientSampleChannels {
     static let diary = channel(10, "Cloud Diary", username: "cloud_diary_sample", info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [.isCreator], rights: .internal_broadcastSpecific)
     static let flyers = (1 ... 150).map { (index: Int) in ClientSample.user(Int64(1000 + index), "Kite Flyer \(index)", online: index % 9 == 4).peer }
 
+    static let diaryPosts: Int32 = 28, clubPosts: Int32 = 228
+
+    static func views(_ post: Int32) -> Int { post == diaryPosts ? 64 : 180 + Int(post) * 37 % 400 }
+
     static func rosters(_ own: PeerId) -> [PeerId: [ChannelParticipant]] {
         func member(_ index: Int, by promoter: PeerId? = nil, rank: String? = nil) -> ChannelParticipant {
             let admin = promoter.map { ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages, .canInviteUsers]), promotedBy: $0, canBeEditedByAccountPeer: $0 == own) }
@@ -79,7 +83,7 @@ enum ClientSampleChannels {
         tagsForStoreMessage(incoming: true, attributes: attributes, media: media, textEntities: attributes.lazy.compactMap { ($0 as? TextEntitiesMessageAttribute)?.entities }.first, isPinned: false).0
     }
 
-    private static func history(_ peer: PeerId, _ posts: [(minutes: Int, author: PeerId, item: Item)], now: Int32, _ transaction: Transaction) {
+    private static func history(_ peer: PeerId, _ posts: [(minutes: Int, author: PeerId, item: Item)], now: Int32, isCounted: Bool = false, _ transaction: Transaction) {
         var stored: [StoreMessage] = []
         for (index, post) in posts.sorted(by: { $0.minutes > $1.minutes }).enumerated() {
             let id = Int32(index + 1), media = media(post.item, peer.id._internalGetInt64Value() * 10_000 + Int64(id))
@@ -90,6 +94,7 @@ enum ClientSampleChannels {
                 let range = (text as NSString).range(of: url)
                 attributes = [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: range.location ..< range.location + range.length, type: .Url)])]
             }
+            if isCounted { attributes.append(ViewCountMessageAttribute(count: views(id))) }
             stored.append(StoreMessage(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - Int32(post.minutes) * 60,
                                        flags: [.Incoming], tags: tags(media, attributes), globalTags: [], localTags: [], forwardInfo: nil, authorId: post.author, text: text, attributes: attributes, media: media))
         }
@@ -103,7 +108,7 @@ enum ClientSampleChannels {
             return (flyer.id, TelegramUserPresence(status: status, lastActivity: now))
         }), merge: { $1 })
         transaction.updatePeerCachedData(peerIds: [club.id, diary.id]) { id, _ -> CachedPeerData? in
-            let count = Int32(flyers.count + 1), data = CachedChannelData().withUpdatedParticipantsSummary(CachedChannelParticipantsSummary(memberCount: count, adminCount: 5, bannedCount: 0, kickedCount: 0))
+            let count = Int32(flyers.count + 1), data = CachedChannelData().withUpdatedFlags([.canViewStats]).withUpdatedStatsDatacenterId(2).withUpdatedParticipantsSummary(CachedChannelParticipantsSummary(memberCount: count, adminCount: 5, bannedCount: 0, kickedCount: 0))
             guard id == club.id else { return data.withUpdatedAbout("One sky a day, no forecasts.").withUpdatedExportedInvitation(invitation("cloud-diary")) }
             return data.withUpdatedAbout("Open field on Saturdays, string and tape provided.").withUpdatedExportedInvitation(invitation("kite-club"))
         }
@@ -120,6 +125,6 @@ enum ClientSampleChannels {
         history(diary.id, (0 ..< 24).map { (16_000 + $0 * 2900, diary.id, .photo($0 % 2)) } + [
             (17_000, diary.id, .file("clouds-by-shape.pdf", 2_400_000)), (31_000, diary.id, .link("https://example.org/cumulus", "Why cumulus has a flat base", "Warm air rises until the water in it can be seen.")),
             (32_000, diary.id, .voice(12)), (15_900, diary.id, .text("Mostly stratus today")),
-        ], now: now, transaction)
+        ], now: now, isCounted: true, transaction)
     }
 }

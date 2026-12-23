@@ -89,6 +89,11 @@ final class ClientHistory {
     private var typing: ClientTimer?
     private var votes: [MessageId: ClientVote] = [:]
     private(set) var reactions: PeerReactionSettings?
+    private(set) var showsStatistics = false
+    private static var viewer: Int32 = 0
+    private let views = ChatMessageThrottledProcessingManager()
+    private var passed = Set<MessageId>()
+    var viewed: (Set<MessageId>) -> Void
     private var details: [String: Value] = [:]
     private var glow: (key: Int, step: Int, timer: ClientTimer)?
     private static let glowSteps = 25
@@ -101,6 +106,8 @@ final class ClientHistory {
         self.account = account
         self.place = place
         let peerId = place.peerId
+        Self.viewer += 1
+        viewed = { [viewer = Self.viewer, weak account] in account?.viewTracker.updateViewCountForMessageIds(messageIds: $0, clientId: viewer) }
         thread = place.threadId.map { ClientThread(account, peerId: peerId, id: $0) }
         self.delegate = delegate
         header.isScheduled = isScheduled
@@ -164,6 +171,7 @@ final class ClientHistory {
             return true
         }
         screen.opened = { [weak self] in self?.visit($0) }
+        views.process = { [weak self] in self?.viewed($0) }
         let labels = labels
         disposables.add((combineLatest(account.postbox.peerView(id: peerId), thread?.data ?? .single(nil)) |> deliverOnMainQueue).start(next: { [weak self] view, topic in
             self?.header.title = labels.title(peerViewMainPeer(view))
@@ -188,6 +196,7 @@ final class ClientHistory {
             }
             self?.present()
             self?.reactions = Self.reactions(view.cachedData)
+            self?.showsStatistics = (view.cachedData as? CachedChannelData)?.flags.contains(.canViewStats) == true
             self?.protect(view)
         }))
         let postbox = account.postbox
@@ -589,12 +598,26 @@ final class ClientHistory {
         }
         guard !isScheduled else { return }
         if let index = reachesEnd ? entries.last?.index : entries.last(where: { $0.message.id == last })?.index { markRead(index) }
+        countViews(list)
         guard !loading else { return }
         if earlier != nil, list.scrollOffset.y < 600, let first = entries.first?.index {
             request(.message(first))
         } else if later != nil, list.maxScrollOffset - list.scrollOffset.y < 600, let last = entries.last?.index {
             request(.message(last))
         }
+    }
+
+    private func countViews(_ list: Element) {
+        guard !isQuiet, presence.isUsed else { return }
+        var y = top(list), near: [MessageId] = []
+        for row in rows {
+            let start = y
+            y += row.height.rounded(.up)
+            guard y > -list.frame.height, start < 2 * list.frame.height else { continue }
+            near += (row.tiles.isEmpty ? [messages[row.key]].compactMap { $0 } : row.tiles.map(\.id)).filter { $0.namespace == Namespaces.Message.Cloud && passed.insert($0).inserted }
+        }
+        let posts = near.filter { message($0)?.attributes.contains { $0 is ViewCountMessageAttribute } == true }
+        if !posts.isEmpty { views.add(posts) }
     }
 
     private func request(_ index: MessageHistoryAnchorIndex) {

@@ -82,6 +82,7 @@ final class ClientProfile {
         case ("manage", _): return pages.manage(value, id)
         case ("action", "edit"):
             if let topic { pages.editTopic(PeerAndThreadId(peerId: id, threadId: thread), topic) } else if thread == nil, let peer { pages.edit(peer) }
+        case ("action", "stats"): if let peer { pages.openStatistics(peer.id, isGroup: labels.isGroup(peer)) }
         default:
             guard let action = ClientMemberAction(rawValue: name), let member = Int64(value) else { return false }
             members?.change(action, PeerId(member))
@@ -132,6 +133,7 @@ final class ClientProfile {
             "kind": .string(labels.kind(peer)), "bot": .bool(user?.botInfo != nil), "phone": user?.phone.map { .string($0) } ?? .null, "username": peer.addressName.map { .string($0) } ?? .null, "about": about.map { .string($0) } ?? .null,
             "birthday": (data as? CachedUserData)?.birthday.map { .string(labels.birthday($0)) } ?? .null, "blocked": .bool((data as? CachedUserData)?.isBlocked == true), "member": .bool(member),
             "muted": .bool((view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted == true), "administration": .list(structure?.rows(editing: false) ?? []),
+            "stats": .bool(ClientStatistics.isOffered(data)),
         ]
     }
 }

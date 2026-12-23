@@ -10,7 +10,9 @@ struct ClientStructure {
         let open: (ClientPages, PeerId) -> Void
     }
 
-    static let pages: [String: Page] = [:]
+    static let pages: [String: Page] = [
+        "stats": Page(icon: "Icon_Profile_Channel_Stats", title: "PeerInfo.StatAndBoosts") { $0.openStatistics($1) },
+    ]
 
     private let peer: Peer
     private let data: CachedPeerData?
@@ -42,6 +44,7 @@ struct ClientStructure {
             "adminCanChangeInfo": .bool(admin?.rights.contains(.canChangeInfo) == true), "changeInfo": .bool(channel?.hasPermission(.changeInfo) == true), "banMembers": .bool(channel?.hasPermission(.banMembers) == true),
             "public": .bool(channel?.username != nil), "historyVisible": .bool(flags?.contains(.preHistoryEnabled) == true),
             "linkedDiscussion": .bool(linked != nil), "linkedAddress": text(linked?.addressName), "linkedTitle": text(linked.map(labels.person)),
+            "stats": .bool(ClientStatistics.isOffered(data)),
         ])
     }
 

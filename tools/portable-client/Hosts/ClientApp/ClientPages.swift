@@ -303,6 +303,7 @@ final class ClientPages {
                 if !event.isEmpty { call.send(event, [value]) }
             }
         }
+        libraries.implement("app.fullDate") { [labels] arguments in .string(arguments.first?.asInt.map { labels.fullDate(Int32(clamping: $0)) } ?? "") }
         libraries.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments)) }
         libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
         libraries.implementAction("app.closeModal") { [weak self] _, _ in self?.closeModal() }

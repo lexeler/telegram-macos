@@ -47,6 +47,11 @@ final class ClientLabels {
 
     private func date(_ timestamp: Int32) -> Date { Date(timeIntervalSince1970: Double(timestamp)) }
 
+    func fullDate(_ timestamp: Int32) -> String {
+        let date = date(timestamp), parts = Calendar.current.dateComponents([.day, .month, .year], from: date)
+        return text("Time.PreciseDate_m\(parts.month ?? 1)", String(parts.day ?? 1), String(parts.year ?? 1970), time.string(from: date))
+    }
+
     func text(_ key: String, _ arguments: String...) -> String {
         arguments.isEmpty ? strings.localized(key) : strings.formatted(key, arguments.map { .string($0) }) ?? strings.localized(key)
     }

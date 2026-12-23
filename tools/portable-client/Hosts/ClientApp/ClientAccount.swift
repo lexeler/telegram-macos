@@ -15,7 +15,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let accounts: Signal<[ClientSession.AccountInfo], NoError>
     private let labels: ClientLabels
     private let avatars: ClientAvatars
-    private let sample: Bool
+    let sample: Bool
     private let proxy: Signal<Value, NoError>
     private let sessions: ActiveSessionsContext
     private let web: WebSessionsContext
