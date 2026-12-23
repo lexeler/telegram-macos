@@ -31,6 +31,8 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
+    func history(_ history: ClientHistory, resend id: MessageId)
+    func history(_ history: ClientHistory, refused code: String)
     func historyCalls(_ history: ClientHistory)
     func historyRemoved(_ history: ClientHistory)
     func history(_ history: ClientHistory, react reaction: MessageReaction.Reaction, to message: Message)
@@ -84,6 +86,8 @@ final class ClientHistory {
     private var typing: ClientTimer?
     private var votes: [MessageId: ClientVote] = [:]
     private(set) var reactions: PeerReactionSettings?
+    private(set) var peer: Peer?
+    private(set) var cached: CachedPeerData?
     private var details: [String: Value] = [:]
     private var glow: (key: Int, step: Int, timer: ClientTimer)?
     private static let glowSteps = 25
@@ -176,6 +180,8 @@ final class ClientHistory {
             }
             self?.present()
             self?.reactions = Self.reactions(view.cachedData)
+            self?.peer = peerViewMainPeer(view)
+            self?.cached = view.cachedData
             self?.protect(view)
         }))
         let postbox = account.postbox
@@ -200,6 +206,9 @@ final class ClientHistory {
             }))
         }
         disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
+        disposables.add((account.pendingMessageManager.failedMessageErrorEvents(peerId: peerId, isScheduled: false) |> deliverOnMainQueue).start(next: { [weak self] code in
+            if let self { self.delegate?.history(self, refused: code) }
+        }))
         if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
         load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page))
     }
@@ -229,6 +238,8 @@ final class ClientHistory {
         view.dispose()
         disposables.dispose()
     }
+
+    func isRead(_ id: MessageId) -> Bool { entries.first { $0.message.id == id }.map { $0.isRead || $0.message.effectivelyIncoming(account.peerId) } ?? false }
 
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
 
@@ -610,6 +621,7 @@ final class ClientHistory {
         case let .play(item): media.toggle(item)
         case let .press(item): delegate?.history(self, press: item)
         case let .todo(index): toggle(row, index)
+        case let .resend(id): delegate?.history(self, resend: id)
         case let .button(id, button): if let message = message(id) { delegate?.history(self, press: button, in: message) }
         case let .vote(id, answer):
             guard let message = message(id), let poll = poll(message) else { return }

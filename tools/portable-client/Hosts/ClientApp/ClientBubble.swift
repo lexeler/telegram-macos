@@ -16,6 +16,7 @@ struct ClientRegion {
         case vote(MessageId, Data)
         case submit(MessageId)
         case button(MessageId, ReplyMarkupButton)
+        case resend(MessageId)
     }
 
     let frame: CGRect
@@ -27,7 +28,7 @@ struct ClientAlbum {
     let last: MessageHistoryEntry
     let caption: MessageHistoryEntry
     let items: [ClientItem]
-    let failed: Bool
+    let failed: MessageId?
     let sending: Bool
 
     init?(_ entries: ArraySlice<MessageHistoryEntry>, media: ClientMedia) {
@@ -40,7 +41,7 @@ struct ClientAlbum {
         self.last = last
         self.caption = captions.first ?? first
         self.items = items
-        failed = entries.contains { $0.message.flags.contains(.Failed) }
+        failed = entries.first { $0.message.flags.contains(.Failed) }?.message.id
         sending = entries.contains { $0.message.flags.contains(.Unsent) || $0.message.flags.contains(.Sending) }
     }
 
@@ -199,7 +200,7 @@ struct ClientBubble {
         let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)
         let edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
         let edit = ClientRun(text: labels.text("Chat.Message.edited"), size: 11, color: stamp.color), editWidth = edited ? ceil(size(edit).width) + 4 : 0
-        let failed = album?.failed ?? message.flags.contains(.Failed)
+        let failure = album.map(\.failed) ?? (message.flags.contains(.Failed) ? message.id : nil), failed = failure != nil
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
         let meta = clock + editWidth + (incoming ? 0 : 20), last = call.map { $0.subtitleX + size($0.subtitle).width } ?? (paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit)
         let ballot = poll.map { self.ballot($0, side: side, limit: limit, room: meta + 12) }
@@ -311,6 +312,10 @@ struct ClientBubble {
         for key in keys where ClientKeyboard.works(key.button.action) {
             regions.append(ClientRegion(frame: key.frame, action: .button(message.id, key.button)))
             actions.append((key.title, .button(message.id, key.button)))
+        }
+        if let failure, !incoming {
+            regions.append(resend(failure, over ? pill : CGRect(x: end - meta - 6, y: metaY - 2, width: meta + 12, height: 18)))
+            if album == nil { actions.append((labels.text("Alert.SendError.Resend"), .resend(failure))) }
         }
         var uploads: [MessageId] = [], tiles: [(frame: CGRect, id: MessageId)] = []
         if let item {
@@ -503,6 +508,8 @@ struct ClientBubble {
         regions.append(ClientRegion(frame: place, action: .peer(author.id)))
     }
 
+    private func resend(_ id: MessageId, _ stamp: CGRect) -> ClientRegion { ClientRegion(frame: stamp.insetBy(dx: -4, dy: -4), action: .resend(id)) }
+
     private func marks(end: CGFloat, y: CGFloat, failed: Bool, sending: Bool, read: Bool, ink: String) -> [(String, CGRect)] {
         let ink = ink.isEmpty ? "palette." + (sending ? "grayIconBubble_outgoing" : "accentIconBubble_outgoing") : ink
         func mark(_ name: String, _ x: CGFloat) -> (String, CGRect) { ("theme:\(name)" + (failed ? "" : ":" + ink), CGRect(x: x, y: y, width: 12, height: 12)) }
@@ -620,6 +627,7 @@ struct ClientBubble {
         let sent = incoming ? [] : marks(end: edge, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
         var regions: [ClientRegion] = [], chrome: [String: Value] = [:], data: [String: Value]
         if avatar { portrait(message, bottom: place.maxY, &chrome, &regions) }
+        if !incoming, message.flags.contains(.Failed) { regions.append(resend(message.id, pill)) }
         if item.kind == .round {
             let time = labels.length(item.duration), badge = ceil(size(ClientRun(text: time, size: 10, color: "#ffffff")).width) + (item.isConsumed ? 12 : 20)
             data = ["audio": ["kind": "round", "id": .string(item.row), "g": .string(item.row), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": number(place.height), "player": .string(item.name), "ring": "#00000000",

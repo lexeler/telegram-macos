@@ -19,14 +19,18 @@ final class ClientMenus {
         }
     }
 
-    func items(_ id: String, _ facts: [String: Value], supported: Set<String>, handler: String = "menu") -> [Value] {
-        guard let screen = document(id), screen.send(handler, [.record(LoomRecord(facts))]) else { return [] }
-        return Self.kept(screen.value("items").asList ?? [], supported)
+    func value(_ id: String, _ handler: String, _ facts: [String: Value], slot: String) -> Value? {
+        guard let screen = document(id), screen.send(handler, [.record(LoomRecord(facts))]) else { return nil }
+        return screen.value(slot)
+    }
+
+    func items(_ id: String, _ facts: [String: Value], supported: Set<String>, handler: String = "menu", custom: [String: [Value]] = [:]) -> [Value] {
+        Self.kept(value(id, handler, facts, slot: "items")?.asList ?? [], supported, custom)
     }
 
     static func name(_ id: Value?) -> String { id?.asString ?? id?.asList?.first?.asString ?? "" }
 
-    static func kept(_ items: [Value], _ supported: Set<String>) -> [Value] {
+    static func kept(_ items: [Value], _ supported: Set<String>, _ custom: [String: [Value]] = [:]) -> [Value] {
         var result: [Value] = []
         for item in items {
             guard var fields = item.fields else { continue }
@@ -34,8 +38,12 @@ final class ClientMenus {
                 if let last = result.last, last.fields?["separator"] == nil { result.append(item) }
                 continue
             }
+            if let rows = fields["custom"]?.asString.flatMap({ custom[$0] }) {
+                result += rows
+                continue
+            }
             if let inner = fields["items"]?.asList {
-                let inner = kept(inner, supported)
+                let inner = kept(inner, supported, custom)
                 fields["items"] = inner.isEmpty ? nil : .list(inner)
                 if inner.isEmpty, fields["id"] ?? .null == .null { continue }
             } else if fields["custom"] != nil || !supported.contains(name(fields["id"])) {

@@ -53,6 +53,8 @@ final class ClientMain {
     private var isStarted = false
     private var pendingTasks: ClientTodo.Pending = .init()
     private var limits = EngineConfiguration.UserLimits.defaultValue
+    private var configuration = AppConfiguration.defaultValue
+    private let configuring = MetaDisposable()
     private let attachments: Attachments
     private var staged: [Int64] = []
     private let resolving = MetaDisposable()
@@ -105,9 +107,10 @@ final class ClientMain {
                 self?.isPremium = limits.maxReactionsPerMessage > EngineConfiguration.UserLimits.defaultValue.maxReactionsPerMessage
                 self?.attachments.maximumBytes = Int64(limits.maxUploadFileParts) << 19
             }))
+        configuring.set((data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> deliverOnMainQueue).start(next: { [weak self] in self?.configuration = $0 }))
         countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: ClientLanguage.system.code)
             |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
-        app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
+        app.art = { [weak self] in self?.thumbnail($0, $1, $2) == true || self?.portrait($0, $1, $2) == true }
         app.window?.editors[ClientComposer.field] = composer
         offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
@@ -131,6 +134,7 @@ final class ClientMain {
         facts.dispose()
         limiting.dispose()
         countries.dispose()
+        configuring.dispose()
         answering.dispose()
         offering.dispose()
     }
@@ -392,6 +396,10 @@ final class ClientMain {
         return true
     }
 
+    private func portrait(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+        name.hasPrefix(ClientReactions.artwork) ? media.draw(name, canvas, rect, on: app.window) : name.hasPrefix("peer:") && avatars.draw(name, canvas, rect, on: app.window)
+    }
+
     private static let thumbnail = "client-attached:"
 
     private func attach(_ files: [URL]? = nil) {
@@ -608,15 +616,20 @@ extension ClientMain: ClientHistoryDelegate {
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
         let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
         let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
-        app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
+        let readers = facts["readStats"]?.isTruthy == true && facts["isRead"]?.isTruthy == true ? ClientReaders(self, message, avatars: avatars) : nil
+        let items = { [weak self, weak readers] in self?.menus.items("chat.message.menu", facts, supported: supported, custom: readers.map { ["read": $0.rows] } ?? [:]) ?? [] }
+        readers?.changed = { [weak self] in self?.app.renew(items()) }
+        app.choose(items(), reactions: offered(message).map { reaction in
             ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
-        }) { [weak self, weak history] in
+        }, feeding: readers) { [weak self, weak history] in
             guard let self else { return }
             if ClientMenus.name($0) == "react" {
                 if let history, let reaction = $0.asList?.last?.asString.flatMap(ClientReactions.reaction) { self.history(history, react: reaction, to: message) }
                 return
             }
+            if let id = $0.fields?["peer"]?.asInt { return self.pages.profile(PeerId(Int64(id))) }
             let action = ClientMenus.name($0)
+            if action == "premium" { return self.pages.unavailable() }
             if action == "forward" {
                 guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
                 let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
@@ -650,6 +663,8 @@ extension ClientMain: ClientHistoryDelegate {
         let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
         let editable = cloud && !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
+        let reading = ClientReaders.facts(message, peer: history?.peer ?? peer, cached: history?.cached, account: account.peerId, configuration: configuration)
+        let readable = cloud && menus.value("chat.read.menu", "visibility", reading, slot: "items")?.asList?.isEmpty == false
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
             "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
@@ -658,6 +673,7 @@ extension ClientMain: ClientHistoryDelegate {
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
             "pinRule": .string(!cloud || !pins ? "" : channel != nil ? "channel" : peer is TelegramGroup ? "group" : peer?.id == account.peerId ? "self" : "user"),
             "forward": canForward ? ["submenu": false] : .null, "canDelete": .bool(deletable(message, peer)), "translations": [:], "untranslated": [], "emojiPacks": 0, "groupPhotos": .int(groupPhotos), "views": 0,
+            "readStats": .bool(readable), "isRead": .bool(history?.isRead(message.id) == true),
             "media": item.map { $0.isGuarded || $0.kind == .sticker } ?? true ? .null : ["kind": item?.kind == .photo ? "image" : "file"],
             "failed": .bool(message.flags.contains(.Failed)), "unsent": .bool(message.flags.contains(.Unsent)), "sending": .bool(message.flags.contains(.Sending)),
         ]
@@ -674,9 +690,12 @@ extension ClientMain: ClientHistoryDelegate {
         return (peer as? TelegramUser).map { $0.botInfo == nil } ?? false
     }
 
-    private func delete(_ message: Message, _ type: InteractiveMessagesDeletionType) {
-        let _ = engine.messages.deleteMessagesInteractively(messageIds: [message.id], type: type).start(completed: { [attachments] in attachments.forget(message.media) })
+    func remove(_ ids: [MessageId], _ type: InteractiveMessagesDeletionType = .forLocalPeer) {
+        let media = ids.compactMap { history?.message($0) }.flatMap(\.media)
+        let _ = engine.messages.deleteMessagesInteractively(messageIds: ids, type: type).start(completed: { [attachments] in attachments.forget(media) })
     }
+
+    private func delete(_ message: Message, _ type: InteractiveMessagesDeletionType) { remove([message.id], type) }
 
     private func perform(_ action: String, _ message: Message) {
         let id = message.id

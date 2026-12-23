@@ -30,6 +30,8 @@ final class ClientApp {
     private var dialogs: [(ClientDialog, (String) -> Void)] = []
     private var levels: [[Value]] = []
     private var picked: ((Value) -> Void)?
+    private var feeding: AnyObject?
+    private var branch: String?
     private var escaped = false
     private var toasting: ClientTimer?
     private let state = MetaDisposable()
@@ -271,14 +273,24 @@ final class ClientApp {
         ]])
     }
 
-    func choose(_ items: [Value], reactions: [Value] = [], _ done: @escaping (Value) -> Void) {
+    func choose(_ items: [Value], reactions: [Value] = [], feeding: AnyObject? = nil, _ done: @escaping (Value) -> Void) {
         guard !items.isEmpty || !reactions.isEmpty else { return }
         picked = done
+        self.feeding = feeding
+        branch = nil
         levels = [items]
         let point = window?.pressedAt ?? .zero
         offer(reactions)
         window?.show(["reactions": .list(reactions), "menuAt": ["x": .double(Double(point.x)), "y": .double(Double(point.y))]])
         unfold()
+    }
+
+    func renew(_ items: [Value]) {
+        guard !levels.isEmpty else { return }
+        levels[0] = items
+        if levels.count > 1, let branch, let inner = items.first(where: { $0.fields?["branch"]?.asString == branch })?.fields?["items"]?.asList { levels[1] = inner }
+        unfold()
+        loom_host_redraw()
     }
 
     private func offer(_ reactions: [Value]) {
@@ -304,12 +316,13 @@ final class ClientApp {
             return unfold()
         }
         let item = index.flatMap { index in levels.last.flatMap { $0.indices.contains(index - lead) ? $0[index - lead] : nil } }
-        if let inner = item?.fields?["items"]?.asList {
+        if let inner = item?.fields?["items"]?.asList, !inner.isEmpty {
+            if levels.count == 1 { branch = item?.fields?["branch"]?.asString }
             levels.append(inner)
             return unfold()
         }
         let done = picked
-        (picked, levels) = (nil, [])
+        (picked, levels, feeding, branch) = (nil, [], nil, nil)
         place(nil, "reactions")
         window?.show(["reactions": []])
         unfold()

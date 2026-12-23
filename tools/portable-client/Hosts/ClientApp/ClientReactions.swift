@@ -8,6 +8,13 @@ enum ClientReactions {
     static let usual = ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁"]
     private static let custom = "custom:", stars = "stars"
 
+    static let artwork = "chat-reaction-emoji:"
+
+    static func drawing(_ reaction: Reaction) -> String {
+        let glyph = glyph(reaction)
+        return artwork + (glyph.isEmpty ? id(reaction).replacingOccurrences(of: custom, with: "") : glyph)
+    }
+
     static func id(_ reaction: Reaction) -> String {
         switch reaction {
         case let .builtin(emoji): return emoji

@@ -88,6 +88,17 @@ extension ClientSample {
         change(postbox, id) { poll($0.pollId.id, $0.text, $0.options, kind: $0.kind, publicity: $0.publicity, correct: $0.correctAnswers, results: $0.results, closed: true) } |> map { _ in }
     }
 
+    static func readers(_ postbox: Postbox, _ message: Message) -> Signal<ClientReaders.State, NoError> {
+        let reactions = message.effectiveReactions(isTags: false) ?? [], time = message.timestamp, now = Int32(Date().timeIntervalSince1970)
+        return postbox.transaction { transaction in
+            let ids = message.id.peerId.namespace == Namespaces.Peer.CloudUser ? [message.id.peerId] : people.prefix(3).map(\.peer.id)
+            let peers = ids.compactMap { transaction.getPeer($0) }.filter { $0.id != message.author?.id }
+            let people = peers.enumerated().map { ClientReaders.Person(peer: $1, reaction: $0 < reactions.count ? reactions[$0].value : nil, time: min(now, time + 240 * Int32($0 + 1))) }
+            let reacted = people.filter { $0.reaction != nil }
+            return ClientReaders.State(reactions: reacted, readers: people.filter { $0.reaction == nil }, total: reacted.count)
+        } |> delay(0.3, queue: .mainQueue())
+    }
+
     static func answer(_ data: MemoryBuffer?) -> Signal<MessageActionCallbackResult, MessageActionCallbackError> {
         let isAlert = data?.makeData() == Data("alert".utf8)
         return .single(isAlert ? .alert("The trip can be cancelled until Friday.") : .toast("You are checked in")) |> delay(0.2, queue: .mainQueue())
