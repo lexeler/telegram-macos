@@ -39,7 +39,7 @@ final class ClientProfile {
     private func update(_ view: PeerView) {
         guard let peer = peerViewMainPeer(view) else { return }
         self.peer = peer
-        let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo || ClientStructure(view, events: labels.events)?.rows(editing: true).isEmpty == false
+        let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo || ClientStructure(view, labels)?.rows(editing: true).isEmpty == false
         screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
         members?.update(view)
     }
@@ -103,7 +103,7 @@ final class ClientProfile {
             "title": .string(labels.person(peer)), "avatar": .string(avatars.name(peer)), "status": .string(labels.status(view)), "online": .bool(labels.isOnline(view)), "me": .bool(peer.id == account),
             "kind": .string(labels.kind(peer)), "bot": .bool(user?.botInfo != nil), "phone": user?.phone.map { .string($0) } ?? .null, "username": peer.addressName.map { .string($0) } ?? .null, "about": about.map { .string($0) } ?? .null,
             "birthday": (data as? CachedUserData)?.birthday.map { .string(labels.birthday($0)) } ?? .null, "blocked": .bool((data as? CachedUserData)?.isBlocked == true), "member": .bool(member),
-            "muted": .bool((view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted == true), "administration": .list(ClientStructure(view, events: labels.events)?.rows(editing: false) ?? []),
+            "muted": .bool((view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted == true), "administration": .list(ClientStructure(view, labels)?.rows(editing: false) ?? []),
         ]
     }
 }

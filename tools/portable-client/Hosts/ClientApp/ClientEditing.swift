@@ -47,7 +47,7 @@ final class ClientEditing {
         case let .chat(id):
             return Int64(id).map { view(PeerId($0)) |> map { [labels, account] view in
                 ["id": .string(id), "about": .string((view.cachedData as? CachedGroupData)?.about ?? (view.cachedData as? CachedChannelData)?.about ?? ""), "editsInfo": .bool(ClientRights(peerViewMainPeer(view), account: account.peerId).editsInfo),
-                 "administration": .list(ClientStructure(view, events: labels.events)?.rows(editing: true) ?? [])]
+                 "administration": .list(ClientStructure(view, labels)?.rows(editing: true) ?? [])]
             } }
         case let .usernames(id):
             guard let id = Int64(id).map({ PeerId($0) }) else { return nil }

@@ -230,8 +230,14 @@ ScrollView {
             if count(person.administration) > 0 {
                 VStack(spacing: 0) {
                     for row, i in person.administration key row.key {
-                        if i > 0 { RowSeparator() }
-                        LinkRow(title: row.title, id: row.key, value: row.detail).onTap { emit("manage", row.key) }
+                        if i > 0 { RowSeparator(inset: 34) }
+                        Row(id: row.key) {
+                            RowIcon(name: row.icon)
+                            RowTitle(text: row.title)
+                            Spacer()
+                            RowValue(text: row.detail)
+                            RowNext()
+                        }.onTap { emit("manage", row.key) }
                     }
                 }.frame(width: width()).background("card").cornerRadius(12).clip().margin(top: 20).id("administration")
             }
