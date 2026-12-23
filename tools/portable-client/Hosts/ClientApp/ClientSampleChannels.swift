@@ -14,6 +14,14 @@ enum ClientSampleChannels {
     static let diary = channel(10, "Cloud Diary", username: "cloud_diary_sample", info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [.isCreator], rights: .internal_broadcastSpecific)
     static let flyers = (1 ... 150).map { (index: Int) in ClientSample.user(Int64(1000 + index), "Kite Flyer \(index)", online: index % 9 == 4).peer }
 
+    static let circles: [Peer] = [club] + (1 ... 40).map { (index: Int) in
+        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(Int64(2000 + index))), title: "Kite Circle \(index)", photo: [], participantCount: 3, role: .member, membership: .Member, flags: [],
+                      defaultBannedRights: nil, migrationReference: nil, creationDate: 1_700_000_000, version: 1)
+    }
+    static let similar = ["Rain Notes", "Tide Tables", "Slow Weather", "Window Seat"].enumerated().map { index, title in
+        ClientSample.channel(Int64(2100 + index), title, .broadcast(TelegramChannelBroadcastInfo(flags: [])), status: .left, flags: index == 0 ? [.isVerified] : [])
+    }
+
     static func rosters(_ own: PeerId) -> [PeerId: [ChannelParticipant]] {
         func member(_ index: Int, by promoter: PeerId? = nil, rank: String? = nil) -> ChannelParticipant {
             let admin = promoter.map { ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages, .canInviteUsers]), promotedBy: $0, canBeEditedByAccountPeer: $0 == own) }
@@ -97,7 +105,7 @@ enum ClientSampleChannels {
     }
 
     static func fill(_ transaction: Transaction, now: Int32) {
-        transaction.updatePeersInternal([club, diary] + flyers) { $1 }
+        transaction.updatePeersInternal(circles + [diary] + similar + flyers) { $1 }
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: flyers.enumerated().map { index, flyer in
             let status: UserPresenceStatus = index % 9 == 3 ? .present(until: now + 86_400) : index % 4 == 0 ? .lastWeek(isHidden: false) : index % 5 == 0 ? .lastMonth(isHidden: false) : .recently(isHidden: false)
             return (flyer.id, TelegramUserPresence(status: status, lastActivity: now))

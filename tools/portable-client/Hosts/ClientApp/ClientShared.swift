@@ -25,6 +25,7 @@ struct ClientSharedWindow: Equatable {
     private(set) var limit = ClientSharedWindow.probe
     private(set) var hasMore = false
     private(set) var isFetching = true
+    private(set) var isKnown = false
     private var isWaiting = true
 
     mutating func grow() -> Bool {
@@ -36,6 +37,7 @@ struct ClientSharedWindow: Equatable {
 
     mutating func receive(count: Int, earlier: Bool, hole: Bool, loading: Bool) {
         isWaiting = false
+        isKnown = true
         hasMore = earlier || hole
         isFetching = loading || (hole && count < limit)
     }
@@ -157,6 +159,8 @@ final class ClientShared {
     }
 
     var kinds: [String] { ClientSharedKind.allCases.filter { tabs[$0]?.rows.isEmpty == false }.map(\.rawValue) }
+
+    var isKnown: Bool { tabs.values.allSatisfy(\.window.isKnown) }
 
     func value(_ id: String) -> Value {
         guard let tab = ClientSharedKind(rawValue: id).flatMap({ tabs[$0] }) else { return .null }

@@ -17,6 +17,7 @@ state copied = false
 state tabs = []
 state tab = ""
 state shared = nil
+state related = nil
 state viewport = ["width": 600, "height": 590]
 state pressedValue = nil
 
@@ -27,9 +28,10 @@ func width() = max(280, min(560, viewport.width - 40))
 func filled(value) = (value ?? "") != ""
 
 func tabTitle(id) = l10n(id == "members" ? (person.kind == "channel" ? "PeerInfo.Subscribers" : "PeerMedia.Members") : id == "media" ? "PeerMedia.Media" : id == "files" ? "PeerMedia.Files"
-    : id == "links" ? "PeerMedia.Links" : id == "music" ? "PeerMedia.Music" : "PeerMedia.Voice")
+    : id == "links" ? "PeerMedia.Links" : id == "music" ? "PeerMedia.Music" : id == "common" ? "PeerMedia.CommonGroups" : id == "similar" ? "PeerMedia.SimilarChannels" : "PeerMedia.Voice")
 func selectedTab() = max(0, findIndex(tabs, id => id == tab))
-func section() = tab == "members" ? management : shared
+func subscribers(total) = replace(l10nPlural("PeerMedia.Status.Subscribers", total), str(total), formatCompactNumber(total))
+func section() = tab == "members" ? management : related ?? shared
 func reached() = (viewport.fromBottom ?? 400) < 400 ? viewport.contentHeight : 0
 func day(row) = formatDate(row.timestamp, ["pattern": "MMM d, yyyy"])
 func joined(parts) = join(filter(parts, part => filled(part)), " • ")
@@ -74,7 +76,7 @@ on open(id) {
         emit("copy", management.link)
         copied = true
         after(2) { copied = false }
-    } else { emit("member", id) }
+    } else if related != nil { emit("chat", id) } else { emit("member", id) }
 }
 on done() { emit("action", "edit") }
 on select(index) { emit("tab", tabs[index]) }
@@ -123,6 +125,29 @@ component MemberList() {
         }
     }.fillWidth()
     if management.loading { LoadingRow() }
+}
+
+component CommonGroups() {
+    List(spacing: 0) {
+        for row, i in related.rows key row.id {
+            VStack(spacing: 0) {
+                PeerRow(id: row.id, avatar: row.avatar, title: row.title, height: 46, photo: 32)
+                if i < count(related.rows) - 1 { RowSeparator(inset: 42) }
+            }.fillWidth()
+        }
+    }.fillWidth()
+    if related.loading { LoadingRow() }
+}
+
+component SimilarChannels() {
+    List(spacing: 0) {
+        for row, i in related.rows key row.id {
+            VStack(spacing: 0) {
+                PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: subscribers(row.subscribers), mark: row.markWidth != nil ? "peerStatus:" + row.id : "", markWidth: row.markWidth ?? 16, trust: row.trust)
+                if i < count(related.rows) - 1 { RowSeparator(inset: 46) }
+            }.fillWidth()
+        }
+    }.fillWidth()
 }
 
 component MonthHeading(stamp) {
@@ -231,8 +256,16 @@ ScrollView {
                 GlassSegments(titles: map(tabs, id => ["id": id, "title": tabTitle(id)]), selected: selectedTab(), position: selectedTab(), tint: nil, alpha: 0.3)
                     .frame(maxWidth: width()).margin(top: 20, bottom: 12).id("tabs")
                 VStack(spacing: 0) {
-                    if tab == "members" { MemberList() } else if shared != nil { SharedMedia() }
+                    if tab == "members" { MemberList() } else if tab == "common" { CommonGroups() } else if tab == "similar" { SimilarChannels() } else if shared != nil { SharedMedia() }
                 }.frame(width: width()).background("card").cornerRadius(12).clip().id("section")
+                if related.premium == false {
+                    SectionGap()
+                    VStack(spacing: 0) {
+                        SimilarChannelCard(rounded: true) {
+                            Label(text: l10n("Channel.Similar.Premium", related.limit)).markdown("medium").onLink { emit("premium") }.padding(h: rowInset, v: 12).fillWidth().id("premium")
+                        }
+                    }.frame(width: width())
+                }
             }
             Spacer().frame(height: 24)
         }

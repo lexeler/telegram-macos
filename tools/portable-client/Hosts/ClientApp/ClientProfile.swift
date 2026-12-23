@@ -16,6 +16,7 @@ final class ClientProfile {
     private var peer: Peer?
     private var members: ClientMembers?
     private var shared: ClientShared?
+    private var related: ClientRelated?
     private var picked: String?
 
     init(_ screen: Screen, _ id: PeerId, engine: TelegramEngine, account: Account, labels: ClientLabels, avatars: ClientAvatars) {
@@ -33,6 +34,7 @@ final class ClientProfile {
             shared = ClientShared(id, account: account, labels: labels, pictures: avatars.pictures) { [weak self] in self?.present() }
             screen?.draw { [weak self, weak screen, avatars] name, canvas, rect in self?.shared?.draw(name, canvas, rect) == true || avatars.draw(name, canvas, rect, on: screen) }
         }
+        if id != account.peerId { related = ClientRelated(id, account: account.peerId, peers: pages.account.related, labels: labels, avatars: avatars) { [weak self] in self?.present() } }
         watching.add((account.viewTracker.peerView(id, updateData: true) |> deliverOnMainQueue).start(next: { [weak self] in self?.update($0) }))
     }
 
@@ -42,15 +44,20 @@ final class ClientProfile {
         let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo
         screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
         members?.update(view)
+        related?.update(view)
+        present()
     }
 
-    private var tabs: [String] { (members?.isShown == true ? ["members"] : []) + (shared?.kinds ?? []) }
+    private var tabs: [String] { (members?.isShown == true ? ["members"] : []) + (shared?.kinds ?? []) + (shared?.isKnown == true ? related?.kinds ?? [] : []) }
 
     private var tab: String? { picked.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first }
 
     private func present() {
-        if let tab { shared?.open(tab) }
-        screen?.show(["tabs": .list(tabs.map { .string($0) }), "tab": .string(tab ?? ""), "members": .list(members?.rows ?? []), "management": members?.management ?? .null, "shared": tab.flatMap { shared?.value($0) } ?? .null])
+        if let tab {
+            shared?.open(tab)
+            related?.open(tab)
+        }
+        screen?.show(["tabs": .list(tabs.map { .string($0) }), "tab": .string(tab ?? ""), "members": .list(members?.rows ?? []), "management": members?.management ?? .null, "shared": tab.flatMap { shared?.value($0) } ?? .null, "related": tab.flatMap { related?.value($0) } ?? .null])
     }
 
     func handle(_ name: String, _ value: String, on pages: ClientPages) -> Bool {
@@ -72,7 +79,9 @@ final class ClientProfile {
     private func more(on pages: ClientPages) {
         if self.pages == nil { start(on: pages) }
         guard let tab else { return }
-        tab == "members" ? members?.more() : shared?.more(tab)
+        if tab == "members" { return members?.more() ?? () }
+        shared?.more(tab)
+        related?.more(tab)
     }
 
     private func add() {

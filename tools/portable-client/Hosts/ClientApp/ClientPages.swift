@@ -199,6 +199,8 @@ final class ClientPages {
         switch (name, value) {
         case ("copy", _): _ = Screen.copy(value)
         case ("member", _): if let member = Int64(value) { profile(PeerId(member)) }
+        case ("premium", _): unavailable()
+        case ("chat", _): if let peer = Int64(value) { chat(PeerId(peer)) }
         case ("action", "message"): chat(id)
         case ("action", "mute"): let _ = engine.peers.togglePeerMuted(peerId: id, threadId: nil).start()
         case ("action", "join"): let _ = engine.peers.joinChannel(peerId: id, hash: nil).start()

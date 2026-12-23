@@ -30,6 +30,7 @@ final class ClientAccount: LoomAppDataBackend {
     let folders: ClientFolderSettings
     private let passwords: any LoomPasswordRequests
     private lazy var contacts = ClientContacts(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+    lazy var related: any ClientRelatedPeers = sample ? ClientSampleRelatedPeers() : ClientEngineRelatedPeers(engine: engine)
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
     private var sampleWebItems = ClientSample.webSessions

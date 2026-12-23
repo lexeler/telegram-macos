@@ -42,6 +42,8 @@ final class SampleProfile {
 
     func tap(_ name: String) throws { try sample.tap(name) }
 
+    func shows(_ name: String) -> Bool { sample.shows(name) }
+
     func act(_ title: String = "Navigation.Done") throws { try sample.act(labels.text(title)) }
 
     func shown(_ part: String) -> [String: Value]? { window.value(part).fields?.reduce(into: [:]) { $0[$1.key] = $1.value } }
