@@ -435,6 +435,15 @@
          if field.element?.kind == .codeField {
              let digits = Self.accepted(field.edit.text, to: field)
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
+@@ -2517,7 +2579,7 @@
+             (e.textLayout as? TokenList)?.typed = text
+         }
+         if let action = e.style.onChange {
+-            runtime.perform(action: action, on: e, arguments: [.string(text)], directInput: true)
++            runtime.perform(action: action, on: e, arguments: [e.style.rich == .null ? .string(text) : ["text": .string(text), "entities": []]], directInput: true)
+             takeBoundText(field)
+         }
+     }
 @@ -2815,6 +2877,7 @@
  
      private func publish() {
