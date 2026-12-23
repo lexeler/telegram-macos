@@ -39,7 +39,7 @@ final class ClientProfile {
     private func update(_ view: PeerView) {
         guard let peer = peerViewMainPeer(view) else { return }
         self.peer = peer
-        let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo
+        let rights = ClientRights(peer, account: account.peerId), isEditable = id == account.peerId || rights.editsInfo || rights.restricts
         screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
         members?.update(view)
     }

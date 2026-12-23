@@ -6,9 +6,9 @@ import TelegramCore
 final class ClientSamplePeers: ClientPeers {
     private let postbox: Postbox
     private let own: PeerId
-    private let labels: ClientLabels
+    let labels: ClientLabels
     private let refusing = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(6))
-    private var rosters: [PeerId: [ChannelParticipant]]
+    var rosters: [PeerId: [ChannelParticipant]]
 
     init(_ postbox: Postbox, own: PeerId, labels: ClientLabels) {
         (self.postbox, self.own, self.labels, rosters) = (postbox, own, labels, ClientSampleChannels.rosters(own))

@@ -74,6 +74,15 @@ struct ClientRights {
     var editsInfo: Bool { group.map { !$0.hasBannedPermission(.banChangeInfo) } ?? channel?.hasPermission(.changeInfo) ?? false }
     var editsLink: Bool { ownsChannel }
 
+    var restricts: Bool {
+        if let group {
+            if case .member = group.role { return false }
+            return true
+        }
+        guard let channel, case .group = channel.info, !channel.flags.contains(.isGigagroup) else { return false }
+        return channel.hasPermission(.banMembers)
+    }
+
     var promotion: TelegramChatAdminRightsFlags {
         let mask = channel.map { TelegramChatAdminRightsFlags.peerSpecific(peer: .channel($0)) } ?? .internal_groupSpecific
         let own = ownsGroup || ownsChannel ? mask : channel?.adminRights?.rights ?? []

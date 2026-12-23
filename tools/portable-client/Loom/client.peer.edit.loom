@@ -7,6 +7,8 @@ import ui
 state peerId = ""
 state channel = false
 state link = false
+state info = true
+state permissions = nil
 state barTitle = ""
 state peer = nil from peers.peer(peerId)
 state chat = nil from peers.chat(peerId)
@@ -54,12 +56,16 @@ on done() {
     }
 }
 
-on open(id) { ui.open("channel.visibility", ["peerId": peerId, "isChannel": channel], "push") }
+on open(id) {
+    if id == "permissions" { ui.open("peer.permissions", ["peerId": peerId], "push") }
+    else { ui.open("channel.visibility", ["peerId": peerId, "isChannel": channel], "push") }
+}
 
 SettingsPage(ready: data != nil, sections: [
-    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n(channel ? "PeerInfo.ChannelTitle.Pleceholder" : "PeerInfo.GroupTitle.Pleceholder"), "limit": 128]]],
-    ["footer": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription"), "rows": [
+    ["hidden": !info, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n(channel ? "PeerInfo.ChannelTitle.Pleceholder" : "PeerInfo.GroupTitle.Pleceholder"), "limit": 128]]],
+    ["hidden": !info, "footer": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription"), "rows": [
         ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("PeerInfo.About.Placeholder"), "limit": aboutLimit, "counter": true]]],
     ["hidden": !link, "rows": [
-        ["kind": "link", "id": "link", "title": l10n(channel ? "PeerInfo.ChannelType" : "PeerInfo.GroupType"), "value": l10n(peer.username == "" ? "PeerInfo.GroupType.Private" : "PeerInfo.GroupType.Public")]]]
+        ["kind": "link", "id": "link", "title": l10n(channel ? "PeerInfo.ChannelType" : "PeerInfo.GroupType"), "value": l10n(peer.username == "" ? "PeerInfo.GroupType.Private" : "PeerInfo.GroupType.Public")]]],
+    ["hidden": permissions == nil, "rows": [["kind": "link", "id": "permissions", "title": permissions == nil ? "" : permissions.title, "value": permissions == nil ? "" : permissions.detail]]]
 ])

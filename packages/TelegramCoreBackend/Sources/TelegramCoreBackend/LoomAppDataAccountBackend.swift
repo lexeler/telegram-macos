@@ -1109,14 +1109,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return visible(id, combineLatest(members(id, read == .restricted ? .restricted : .banned(query), limit), hooks.visibility)
             |> map { page, visibility in LoomAppDataUpdate(records.banned(page, limit: limit, visible: visibility.isVisible)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value }))
-        case .moderation(let inputId): return visiblePeer(inputId) { id in
-            engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id),
-                EngineItem.Configuration.Limits(), EngineItem.Configuration.App()) |> map { peer, cached, limits, config in
-                let paid = { (key: String, fallback: Int) in (config.data?[key] as? Double).flatMap(Int.init(exactly:)) ?? fallback }
-                return LoomAppDataUpdate(LoomAppDataRecords.moderation(peer?._asPeer(), cachedData: cached, maxMembers: Int(limits.maxSupergroupMemberCount),
-                    maxStars: paid("stars_paid_message_amount_max", 10000), commissionPermille: paid("stars_paid_message_commission_permille", 850)))
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        }
+        case .moderation(let inputId): return visiblePeer(inputId) { id in LoomAppDataRecords.moderation(id, engine: engine) |> map { LoomAppDataUpdate($0) } }
         case .forum(let inputId), .permissions(let inputId): return visiblePeer(inputId) { id in
             let record = read == .forum ? LoomAppDataRecords.forum : LoomAppDataRecords.permissions
             return engine.data.subscribe(EngineItem.Peer.Peer(id: id)) |> map { LoomAppDataUpdate(record($0)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
@@ -2845,9 +2838,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     return (signal ?? .complete()) |> castError(ConvertGroupToSupergroupError.self)
                 }
             }
-            let upgrade: Signal<PeerId?, ConvertGroupToSupergroupError> = id.namespace == Namespaces.Peer.CloudGroup
-                ? engine.peers.convertGroupToSupergroup(peerId: id) |> mapToSignal { upgraded in operation(upgraded) |> mapToSignal { _ in .complete() } |> then(.single(Optional(upgraded))) }
-                : operation(id) |> map { _ in nil }
+            let upgrade = LoomAppDataRecords.upgrading(id, convert: { [engine] in engine.peers.convertGroupToSupergroup(peerId: $0) }, operation)
             let signal = write == .setMemberRights ? hooks.pendingUpgrade(upgrade) : upgrade
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("failed") }) { [weak self] in

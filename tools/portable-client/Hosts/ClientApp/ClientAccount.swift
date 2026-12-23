@@ -78,10 +78,19 @@ final class ClientAccount: LoomAppDataBackend {
         })
     }
 
+    private(set) lazy var moderation = makeModeration((peers as? ClientSamplePeers).map { ClientSampleModerators(account.postbox, own: account.peerId, peers: $0) } ?? ClientEngineModerators(engine))
     private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
 
+    private func makeModeration(_ moderators: ClientModerators) -> ClientModeration {
+        let made = ClientModeration(account, engine: engine, peers: peers, moderators: moderators, labels: labels, avatars: avatars)
+        made.ask = { [weak self] in self?.pages?.ask($0) }
+        return made
+    }
+
+    func moderate(with moderators: ClientModerators) { moderation = makeModeration(moderators) }
+
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if let signal = invites.read(request.fields) {
+        if let signal = invites.read(request.fields) ?? moderation.read(request.fields) {
             let disposable = (signal |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }
@@ -278,7 +287,7 @@ final class ClientAccount: LoomAppDataBackend {
                 let kind = user.map { $0.botInfo == nil ? "user" : "bot" } ?? (labels.isGroup(peer) ? "group" : peer is TelegramChannel ? "channel" : "user")
                 return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
                         "avatar": .string(avatars.name(peer)), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-                        "bot": .bool(user?.botInfo != nil), "user": .bool(user != nil), "group": .bool(labels.isGroup(peer)), "channel": .bool(peer is TelegramChannel && !labels.isGroup(peer))]
+                        "bot": .bool(user?.botInfo != nil), "deleted": .bool(user?.isDeleted == true), "presence": user == nil ? .null : LoomAppDataRecords.presence((view.peerPresences[peer.id] as? TelegramUserPresence).map { EnginePeer.Presence($0) }), "user": .bool(user != nil), "group": .bool(labels.isGroup(peer)), "channel": .bool(peer is TelegramChannel && !labels.isGroup(peer))]
             })
         }
     }
@@ -298,6 +307,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     func perform(_ request: LoomActionRequest, _ call: LoomCall) {
         func run<T, E>(_ signal: Signal<T, E>) { let _ = signal.start() }
+        if moderation.perform(request.fields, call) { return }
         switch request.fields {
         case let .openSection(id, _): pages?.section(id)
         case let .openSectionScreen(screen): if let screen { pages?.section(screen: screen) }
@@ -353,7 +363,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
-        if invites.write(request.fields, call) { return }
+        if invites.write(request.fields, call) || moderation.write(request.fields, call) { return }
         if let answer = stickers.write(request.fields) {
             finish(answer) { $0 }
             return

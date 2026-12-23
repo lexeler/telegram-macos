@@ -29,39 +29,8 @@ final class LoomAppDataAccountBackend {
     }
 }
 
-struct LoomAppDataRecords {
-    let accountPeerId: PeerId
-    let avatarName: (PeerId) -> String
-    let entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value
-
-    static func peerId(_ value: Value) -> PeerId? { value.asString.flatMap(peerId) }
-
-    static func peerId(_ value: String) -> PeerId? {
-        guard let packed = Int64(value), (0 ..< (1 << 59)).contains(packed) else { return nil }
-        return PeerId(packed)
-    }
-
-    func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, enrich: (inout LoomRecord) -> Void) -> Value {
-        var kind = "group"
-        switch peer {
-        case let .user(user): kind = user.botInfo == nil ? "user" : "bot"
-        case let .channel(channel): if case .broadcast = channel.info { kind = "channel" }
-        case .legacyGroup: break
-        case .community: kind = "community"
-        case .secretChat: kind = "secret"
-        }
-        var fields: LoomRecord = ["id": .peerKey(peer.id), "avatar": .string(avatarName(peer.id)), "title": .string(loomPeerDisplayName(peer._asPeer())), "kind": .string(kind), "isSelf": .bool(peer.id == accountPeerId)]
-        enrich(&fields)
-        return .record(fields)
-    }
-}
-
 extension LoomAppDataUpdate {
     static let emptyUpdate = LoomAppDataUpdate(.null)
-}
-
-extension Value {
-    static func peerKey(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
 }
 
 extension ChatListFilter {

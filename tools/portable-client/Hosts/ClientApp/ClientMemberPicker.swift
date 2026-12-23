@@ -19,12 +19,13 @@ final class ClientMemberPicker {
     private let labels: ClientLabels
     private let avatars: ClientAvatars
     private let excluding: Set<PeerId>
+    private let members: ((String) -> Signal<[Person], NoError>)?
     private let query = ValuePromise("", ignoreRepeated: true)
     private let finding = MetaDisposable()
     private var seen: [String: Peer] = [:]
 
-    init(_ engine: TelegramEngine, account: PeerId, peers: ClientPeers, labels: ClientLabels, avatars: ClientAvatars, excluding: Set<PeerId>) {
-        (self.engine, self.account, self.peers, self.labels, self.avatars, self.excluding) = (engine, account, peers, labels, avatars, excluding)
+    init(_ engine: TelegramEngine, account: PeerId, peers: ClientPeers, labels: ClientLabels, avatars: ClientAvatars, excluding: Set<PeerId>, members: ((String) -> Signal<[Person], NoError>)? = nil) {
+        (self.engine, self.account, self.peers, self.labels, self.avatars, self.excluding, self.members) = (engine, account, peers, labels, avatars, excluding, members)
     }
 
     deinit { finding.dispose() }
@@ -45,6 +46,11 @@ final class ClientMemberPicker {
     }
 
     func start(_ screen: Screen) {
+        if let members {
+            let found = query.get() |> mapToSignal { text in members(text) |> map { ($0, !text.isEmpty) } }
+            finding.set((found |> deliverOnMainQueue).start(next: { [weak self, weak screen] in self?.show($0, searched: $1, on: screen) }))
+            return
+        }
         let account = account, excluding = excluding, labels = labels, engine = engine, peers = peers
         let contacts = engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true))
         let people = query.get() |> mapToSignal { text -> Signal<([Person], Bool), NoError> in
@@ -84,10 +90,10 @@ final class ClientMemberPicker {
 }
 
 extension ClientPages {
-    func pickMember(_ title: String, excluding: Set<PeerId>, _ done: @escaping (Peer) -> Void) {
-        let picker = ClientMemberPicker(account.engine, account: account.account.peerId, peers: account.peers, labels: labels, avatars: avatars, excluding: excluding)
+    func pickMember(_ title: String, excluding: Set<PeerId>, members: ((String) -> Signal<[ClientMemberPicker.Person], NoError>)? = nil, cancelled: @escaping () -> Void = {}, _ done: @escaping (Peer) -> Void) {
+        let picker = ClientMemberPicker(account.engine, account: account.account.peerId, peers: account.peers, labels: labels, avatars: avatars, excluding: excluding, members: members)
         guard let screen = make("app.peer_picker", ClientMemberPicker.state, extend: { picker.install($0) }) else { return }
         picker.start(screen)
-        show(screen, title: title, focus: ["search"]) { if let person = picker.person($0) { done(person) } }
+        show(screen, title: title, focus: ["search"], cancelled: cancelled) { if let person = picker.person($0) { done(person) } }
     }
 }

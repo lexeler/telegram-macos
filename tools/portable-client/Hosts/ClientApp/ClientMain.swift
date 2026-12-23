@@ -86,6 +86,7 @@ final class ClientMain {
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
+        pages.enter = { [weak self] in self?.open(PeerAndThreadId(peerId: $0, threadId: nil)) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.folder = { [weak self] id in
             self?.leaveSearch()

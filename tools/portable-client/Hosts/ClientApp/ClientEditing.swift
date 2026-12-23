@@ -153,21 +153,23 @@ final class ClientEditing {
 }
 
 extension ClientPages {
-    private static let editors: Set<String> = ["settings.editAccountInfo", "settings.username", "channel.visibility", "client.peer.edit"]
+    private static let editors: Set<String> = ["settings.editAccountInfo", "settings.username", "channel.visibility", "client.peer.edit", "peer.permissions", "peer.blocklist"]
 
     func edit(_ peer: Peer) {
         guard peer.id != account.account.peerId else { return editProfile() }
-        let isChannel = labels.kind(peer) == "channel", editsLink = ClientRights(peer, account: account.account.peerId).editsLink
-        openEditor("client.peer.edit", ["peerId": .string(String(peer.id.toInt64())), "channel": .bool(isChannel), "link": .bool(editsLink), "barTitle": .string(isChannel ? "PeerInfo.EditChannelTitle" : "PeerInfo.EditGroupTitle")])
+        let isChannel = labels.kind(peer) == "channel", rights = ClientRights(peer, account: account.account.peerId)
+        openEditor("client.peer.edit", ["peerId": .string(String(peer.id.toInt64())), "channel": .bool(isChannel), "link": .bool(rights.editsLink), "info": .bool(rights.editsInfo), "barTitle": .string(isChannel ? "PeerInfo.EditChannelTitle" : "PeerInfo.EditGroupTitle")])
+        if !isChannel { followManagement(peer.id) }
     }
 
     func editProfile() { openEditor("settings.editAccountInfo") }
 
-    private func openEditor(_ id: String, _ state: [String: Value] = [:]) {
+    func openEditor(_ id: String, _ state: [String: Value] = [:]) {
         guard Self.editors.contains(id) else { return unavailable() }
         if let screen = make(id, state, extend: { [weak self] in
             self?.connect($0)
             if id == "channel.visibility" { self?.connectInvite($0) }
+            if id.hasPrefix("peer.") { self?.connectModeration($0) }
         }) { push(id, screen) }
     }
 

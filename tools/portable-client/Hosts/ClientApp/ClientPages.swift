@@ -1,3 +1,4 @@
+import CLoomHost
 import ClientSession
 import Foundation
 import LoomCore
@@ -24,6 +25,7 @@ final class ClientPages {
     let labels: ClientLabels
     let avatars: ClientAvatars
     var chat: (PeerId) -> Void = { _ in }
+    var enter: (PeerId) -> Void = { _ in }
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
     var folder: (Int32) -> Void = { _ in }
@@ -37,7 +39,9 @@ final class ClientPages {
         var focus: [String] = []
     }
 
+    private var header = Value.null
     private var stack: [Page] = []
+    var page: Screen? { stack.last?.screen }
     private var modals: [(screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)] = []
     private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)? { modals.last }
     private var focus: [String] = []
@@ -222,7 +226,7 @@ final class ClientPages {
     }
 
     private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
-        let own = stack.last?.screen.value("bar") ?? .null, bar = own == .null ? stack.last?.screen.value("doneBar") : own, button = bar?.asList?.first?.fields
+        let own = stack.last?.screen.value("bar") ?? .null, bar = own == .null ? stack.last?.screen.value("doneBar") : own, button = bar?.asList?.lazy.compactMap(\.fields).first { $0["title"] != nil && $0["hidden"]?.isTruthy != true }
         guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
         return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
     }
@@ -234,7 +238,10 @@ final class ClientPages {
 
     private func showTitle() {
         let action = action.map { ["title": .string($0.title), "enabled": .bool($0.enabled), "loading": .bool($0.loading)] as Value } ?? .null
-        app.show(["page": stack.isEmpty ? .null : ["title": .string(title), "action": action]])
+        let shown: Value = stack.isEmpty ? .null : ["title": .string(title), "action": action]
+        app.show(["page": shown])
+        if shown != header { DispatchQueue.main.async { loom_host_redraw() } }
+        header = shown
     }
 
     private func present() {
