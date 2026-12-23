@@ -16,12 +16,14 @@ struct ClientStructure {
     private let data: CachedPeerData?
     private let linked: Peer?
     private let labels: ClientLabels
+    private var editor: LoomRecord?
 
     init?(_ view: PeerView, _ labels: ClientLabels) {
         guard let peer = peerViewMainPeer(view), peer is TelegramChannel || (peer as? TelegramGroup).map({ $0.migrationReference == nil }) == true else { return nil }
         var linked: Peer?
         if case let .known(id?)? = (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId { linked = view.peers[id] }
         (self.peer, data, self.linked, self.labels) = (peer, view.cachedData, linked, labels)
+        editor = plan(editing: true)
     }
 
     private func plan(editing: Bool) -> LoomRecord? {
@@ -44,7 +46,7 @@ struct ClientStructure {
     }
 
     func rows(editing: Bool) -> [Value] {
-        let roles = plan(editing: true)?["roles"]?.fields, blocks = plan(editing: editing)?["blocks"]?.asList ?? []
+        let roles = editor?["roles"]?.fields, blocks = (editing ? editor : plan(editing: false))?["blocks"]?.asList ?? []
         let rows = blocks.flatMap { $0.fields?["rows"]?.asList ?? [] }.compactMap(\.fields), keys = Set(rows.compactMap { $0["key"]?.asString })
         return rows.compactMap { row in
             guard let key = row["key"]?.asString, let page = Self.pages[key] else { return nil }
