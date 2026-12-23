@@ -3,7 +3,7 @@ import LoomCore
 import Postbox
 import TelegramCore
 
-struct ClientRun {
+struct ClientRun: Equatable {
     static let object = "\u{fffc}"
 
     static func side(_ size: CGFloat) -> Double { Double((size * 1.25).rounded(.up)) }
