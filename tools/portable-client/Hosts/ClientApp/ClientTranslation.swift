@@ -7,6 +7,10 @@ import TelegramCore
 
 typealias EngineItem = TelegramEngine.EngineData.Item
 
+extension Message: @retroactive Equatable {
+    public static func == (lhs: Message, rhs: Message) -> Bool { lhs.id == rhs.id && lhs.stableVersion == rhs.stableVersion }
+}
+
 final class ClientTranslated {
     typealias State = ChatLiveTranslateContext.State
 
@@ -85,7 +89,6 @@ final class ClientTranslation {
     private let engine: TelegramEngine
     private let labels: ClientLabels
     private let pages: ClientPages
-    private let menus: ClientMenus
     private let screen: Screen
     private let watching = MetaDisposable()
     private let knowing = MetaDisposable()
@@ -98,8 +101,8 @@ final class ClientTranslation {
 
     private var preferences: ClientPreferences { pages.account.preferences }
 
-    init(_ app: ClientApp, account: Account, engine: TelegramEngine, labels: ClientLabels, pages: ClientPages, menus: ClientMenus) throws {
-        (self.app, self.account, self.engine, self.labels, self.pages, self.menus) = (app, account, engine, labels, pages, menus)
+    init(_ app: ClientApp, account: Account, engine: TelegramEngine, labels: ClientLabels, pages: ClientPages) throws {
+        (self.app, self.account, self.engine, self.labels, self.pages) = (app, account, engine, labels, pages)
         screen = try app.screen("chat.header.translate", background: "background", libraries: { _ in })
         screen.resized = { [weak self] size in
             guard let self, abs(size.width - self.width) > 0.5 else { return }
@@ -133,8 +136,10 @@ final class ClientTranslation {
         knowing.dispose()
     }
 
-    static func isHidden(_ data: CachedPeerData?) -> Bool {
-        (data as? CachedChannelData)?.flags.contains(.translationHidden) ?? (data as? CachedGroupData)?.flags.contains(.translationHidden) ?? (data as? CachedUserData)?.flags.contains(.translationHidden) ?? false
+    static func returns(_ data: CachedPeerData?, own: Bool, _ pages: ClientPages) -> Bool {
+        let isHidden = (data as? CachedChannelData)?.flags.contains(.translationHidden) ?? (data as? CachedGroupData)?.flags.contains(.translationHidden) ?? (data as? CachedUserData)?.flags.contains(.translationHidden) ?? false
+        let facts: Value = ["translationHidden": .bool(isHidden), "translateChats": .bool(pages.account.preferences.snapshot.translateChats), "thread": false, "selfView": .bool(own), "secretView": false]
+        return pages.menus.ask("peer.info.header-policy", "translate", [facts], from: "result").isTruthy
     }
 
     static func enable(_ id: PeerId, _ engine: TelegramEngine) {
@@ -197,7 +202,7 @@ final class ClientTranslation {
         guard let facts, live != nil else { return [] }
         let data = ChatTranslationRecords.menu(header: header, allowed: state.canTranslate, restricted: restricted, active: state.translate, paywall: state.paywall, from: state.from, to: state.to, tone: state.tone,
                                                local: facts.language) { labels.text($0) }
-        return ClientMenus.kept(menus.ask("chat.translation.menu", "menu", [data], from: "items").asList ?? [], Self.actions)
+        return ClientMenus.kept(pages.menus.ask("chat.translation.menu", "menu", [data], from: "items").asList ?? [], Self.actions)
     }
 
     private func choose() {
@@ -230,7 +235,7 @@ final class ClientTranslation {
         let _ = (engine.data.get(EngineItem.Peer.Peer(id: id)) |> deliverOnMainQueue).start(next: { [weak self] peer in
             guard let self, let peer = peer?._asPeer() else { return }
             let kind = self.labels.kind(peer), isBot = (peer as? TelegramUser)?.botInfo != nil
-            let text = self.menus.ask("chat.controller.toasts", "format", [["kind": "translationHidden", "peer": ["isChannel": .bool(kind == "channel"), "isGroup": .bool(kind == "group"), "isSupergroup": .bool(kind == "supergroup"), "isBot": .bool(isBot)]]])
+            let text = self.pages.menus.ask("chat.controller.toasts", "format", [["kind": "translationHidden", "peer": ["isChannel": .bool(kind == "channel"), "isGroup": .bool(kind == "group"), "isSupergroup": .bool(kind == "supergroup"), "isBot": .bool(isBot)]]])
             self.app.toast(text.asString ?? "")
         })
     }

@@ -221,7 +221,8 @@ struct ClientBubble {
         let content = ceil(max(wide, fits ? line + dateGap + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
 
         var boxes: [Value] = [], texts: [Value] = [], checks: [Value] = []
-        let body = CGPoint(x: x - 5, y: top - 1)
+        var loading: [CGRect] = []
+        let isLoading = isLoading(message)
         for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
             let boxed = paragraph.kind != .plain, height = ceil(block.size.height)
             let option = task(index), inset: CGFloat = option != nil ? 24 : boxed ? 10 : 0
@@ -240,10 +241,12 @@ struct ClientBubble {
                 let ink: Value = .string(paragraph.kind == .quote ? Self.quoteColor(message.forwardInfo.map(\.author) ?? message.author, incoming: incoming, side: "Bubble_" + side) : "palette." + (paragraph.kind == .code ? "webPreviewActivityBubble_" : "linkBubble_") + side), frame = CGRect(x: x, y: top, width: content, height: height + 6)
                 boxes.append(placed(frame, ["r": 5, "c": .string("\(ink.asString ?? "")@0.1"), "bar": placed(CGRect(x: 0, y: 0, width: 3, height: frame.height), ["c": ink])]))
             }
+            if isLoading {
+                loading += block.widths.enumerated().map { CGRect(x: x + inset - 5, y: top + ((rowHeight - height) / 2).rounded() + CGFloat(Double($0) * block.height) - 1, width: ceil(CGFloat($1)) + 10, height: ceil(CGFloat(block.height)) + 2) }
+            }
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
             top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
         }
-        let shimmer = CGRect(origin: body, size: CGSize(width: ceil(blocks.map(\.size.width).max() ?? 0) + 10, height: top - body.y + 1))
         var elements: [Value] = [], actions: [(title: String, action: ClientRegion.Action)] = []
         if let call {
             for (key, run, place) in [("ct", call.title, CGPoint(x: call.textX, y: 0)), ("cs", call.subtitle, CGPoint(x: call.subtitleX, y: size(call.title).height.rounded(.up) + call.lineGap))] {
@@ -367,7 +370,7 @@ struct ClientBubble {
                 for (suffix, value) in [("x", frame.minX), ("y", frame.minY), ("w", 12), ("h", 12)] { data[short + suffix] = number(value) }
             }
         }
-        if !paragraphs.isEmpty, isLoading(message) { data["shimmer"] = placed(shimmer, ["i": "shimmer", "n": "", "c": "#74839133", "sh": "#74839159"]) }
+        if let shimmer = ClientShimmer(loading) { data["shimmer"] = placed(shimmer.frame, ["i": "shimmer", "n": .string(shimmer.name), "c": "#74839133", "sh": "#74839159"]) }
         if let reply {
             let place = CGRect(x: x, y: replyTop, width: content, height: 38)
             data["reply"] = self.panel(reply, place, &regions)
@@ -675,6 +678,30 @@ struct ClientBubble {
         return placed(frame, ["plate": .string(plate ?? "clear"), "main": .string(screen.hex(reply.ink)), "modern": true, "side": .bool(plate != nil), "pg": false, "summarize": false, "bar": ["c": .string(screen.hex(reply.ink)), "mono": false],
                               "metrics": [:], "top": 0, "li": 10, "mi": 0, "th": number(ceil(size(reply.title).height)), "eh": number(ceil(size(reply.excerpt).height)), "scale": 2,
                               "text": [line("title", reply.title), line("excerpt", reply.excerpt)]])
+    }
+}
+
+struct ClientShimmer {
+    private static let prefix = "client-shimmer:"
+
+    let frame: CGRect
+    let name: String
+
+    init?(_ lines: [CGRect]) {
+        guard !lines.isEmpty else { return nil }
+        let frame = lines.reduce(CGRect.null) { $0.union($1) }
+        self.frame = frame
+        name = Self.prefix + lines.map { line in [line.minX - frame.minX, frame.maxY - line.maxY, line.width, line.height].map { String(Int($0.rounded())) }.joined(separator: ",") }.joined(separator: ";")
+    }
+
+    static func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+        guard name.hasPrefix(prefix) else { return false }
+        for line in name.dropFirst(prefix.count).split(separator: ";") {
+            let values = line.split(separator: ",").compactMap { Double($0) }
+            guard values.count == 4 else { continue }
+            canvas.fill(CGRect(x: Double(rect.minX) + values[0], y: Double(rect.minY) + values[1], width: values[2], height: values[3]), Radii(min(10, values[3] / 2)), Ink(0, 0, 0))
+        }
+        return true
     }
 }
 

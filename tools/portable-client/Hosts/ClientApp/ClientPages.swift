@@ -23,6 +23,7 @@ final class ClientPages {
     let account: ClientAccount
     let labels: ClientLabels
     let avatars: ClientAvatars
+    let menus: ClientMenus
     var chat: (PeerId) -> Void = { _ in }
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
@@ -43,7 +44,7 @@ final class ClientPages {
     private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
-        (self.app, self.account, self.labels, self.avatars) = (app, account, labels, avatars)
+        (self.app, self.account, self.labels, self.avatars, menus) = (app, account, labels, avatars, ClientMenus(app))
         account.pages = self
     }
 

@@ -36,7 +36,6 @@ final class ClientMain {
     let account: Account
     let engine: TelegramEngine
     let labels: ClientLabels
-    let menus: ClientMenus
     unowned let app: ClientApp
     private let avatars: ClientAvatars
     let media: ClientMedia
@@ -78,13 +77,12 @@ final class ClientMain {
         self.account = account
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
-        menus = ClientMenus(app)
         let pictures = ClientPictures(account)
         avatars = ClientAvatars(labels, pictures: pictures)
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
-        translation = try ClientTranslation(app, account: account, engine: engine, labels: labels, pages: pages, menus: menus)
+        translation = try ClientTranslation(app, account: account, engine: engine, labels: labels, pages: pages)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
@@ -137,6 +135,7 @@ final class ClientMain {
         offering.dispose()
     }
 
+    private var menus: ClientMenus { pages.menus }
     private var place: PeerAndThreadId? { history?.place }
     private var peerId: PeerId? { place?.peerId }
 

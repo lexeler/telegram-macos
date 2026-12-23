@@ -4,7 +4,6 @@ meta background = "clear"
 import ui
 import app
 import "./peer.info.card.loom"
-import "./peer.info.header-policy.loom"
 import "./peer.info.member-rows.loom"
 import "./channel.admin.labels.loom"
 import "./peermedia.window.loom"
@@ -216,7 +215,7 @@ ScrollView {
                         HeaderButton(id: "message", title: person.kind == "channel" ? l10n("PeerInfo.Action.OpenChannel") : l10n("PeerInfo.Action.Message"), icon: "Icon_Profile_Message")
                     }
                     HeaderButton(id: "mute", title: person.muted ? l10n("PeerInfo.Action.Unmute") : l10n("PeerInfo.Action.Mute"), icon: person.muted ? "Icon_Profile_Unmute" : "Icon_Profile_Mute")
-                    if allowHeaderTranslate(mergeRecord(person, ["selfView": person.me])) {
+                    if person.translates {
                         HeaderButton(id: "translate", title: l10n("PeerInfo.Translate"), icon: "Icon_Profile_Translate")
                     }
                     if person.kind == "user" {

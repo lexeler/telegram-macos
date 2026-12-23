@@ -55,8 +55,7 @@ final class ClientTranslationTests: XCTestCase {
         XCTAssertNil(try message(sample, original[3]).translationAttribute(toLang: "en"))
 
         press(sample, "toggleTranslation")
-        try sample.settle("original rows") { self.shown(sample) == original }
-        XCTAssertEqual(bar(sample), "Translate to English")
+        try sample.settle("original rows") { self.shown(sample) == original && self.bar(sample) == "Translate to English" }
     }
 
     func testFormattingRepliesAndPollsAreTranslated() throws {
@@ -151,6 +150,7 @@ final class ClientTranslationTests: XCTestCase {
         XCTAssertEqual(sample.app.window?.value("menu").asList?.first?.fields?["title"], "Translate")
         _ = sample.app.window?.emitted?("menuClosed", [])
         XCTAssertTrue(main.translation.perform(["tone", "formal"]))
+        try sample.settle("formal tone") { main.translation.state.tone == .formal }
         XCTAssertTrue(main.translation.perform(["language", "fr"]))
         try sample.settle("French") { main.translation.state.to == "fr" && main.translation.state.tone == .formal && main.translation.state.translate }
         XCTAssertFalse(main.translation.perform("leave"))
@@ -159,17 +159,17 @@ final class ClientTranslationTests: XCTestCase {
     private struct Chat {
         let live: ChatLiveTranslateContext
         let requests: Atomic<[(ids: [MessageId], language: String)]>
-        let state = Atomic<ChatLiveTranslateContext.State>(value: .default)
+        let state: Atomic<ChatLiveTranslateContext.State>
         let watching: Disposable
     }
 
-    private func chat(_ sample: SampleApp, _ id: PeerId, premium: Bool, paywall: BaseApplicationSettings.TranslatePaywall? = nil) -> Chat {
+    private func chat(_ sample: SampleApp, _ id: PeerId, premium: Bool, paywall: BaseApplicationSettings.TranslatePaywall? = nil, answer: Signal<Never, TranslationError> = .never()) -> Chat {
         let account = sample.account, requests = Atomic<[(ids: [MessageId], language: String)]>(value: [])
         let settings = BaseApplicationSettings.defaultSettings.withUpdatedPaywall(paywall)
         let live = ChatLiveTranslateContext(peerId: id, environment: ChatTranslationEnvironment(account: account, engine: TelegramEngine(account: account), settings: .single(settings), language: .single("en"), baseLanguage: { "en" },
                                             isAvailable: { true }, isPremium: { _ in premium }, translate: { ids, language, _ in
                                                 _ = requests.modify { $0 + [(ids, language)] }
-                                                return .never()
+                                                return answer
                                             }, countPaywall: {}, summaryFailed: { _ in }))
         let state = Atomic<ChatLiveTranslateContext.State>(value: .default)
         return Chat(live: live, requests: requests, state: state, watching: live.state.start(next: { _ = state.swap($0) }))
@@ -218,6 +218,60 @@ final class ClientTranslationTests: XCTestCase {
         XCTAssertEqual(free.requests.with { $0.map(\.ids.count) }, [20, 20, 5])
         XCTAssertEqual(Set(free.requests.with { $0.flatMap(\.ids) }).count, 45)
         XCTAssertEqual(free.requests.with { Set($0.map(\.language)) }, ["en"])
+    }
+
+    func testARefusedRequestLeavesTheOriginalAndIsNotRepeated() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        let id = channel(sample, translates: false), refused = chat(sample, id, premium: true, answer: .fail(.limitExceeded) |> delay(0.1, queue: .mainQueue()))
+        try sample.settle("bar") { refused.state.with(\.canTranslate) }
+        refused.live.toggleTranslate()
+        try sample.settle("translation") { refused.state.with(\.translate) }
+        let latest = Array(messages(sample, id).suffix(5)), translated = ClientTranslated(sample.account.peerId)
+        refused.live.translate(latest)
+        try sample.settle("request") { refused.requests.with(\.count) == 1 }
+        try sample.settle("answer") { refused.state.with(\.result).isEmpty }
+        refused.live.translate(latest)
+        sample.draw(20)
+        XCTAssertEqual(refused.requests.with(\.count), 1)
+        translated.update(refused.state.with { $0 })
+        XCTAssertEqual(latest.map { translated.shown($0).text }, latest.map(\.text))
+        XCTAssertFalse(latest.contains(where: translated.isLoading))
+    }
+
+    func testAnotherChatOpenedDuringTheRequestStaysAsItIs() throws {
+        let sample = try harbour(), main = try XCTUnwrap(sample.app.main), history = try XCTUnwrap(sample.history)
+        press(sample, "toggleTranslation")
+        try sample.settle("request") { history.message(MessageId(peerId: history.peerId, namespace: Namespaces.Message.Cloud, id: 1)).map(history.translated.isLoading) == true }
+        let mira = SamplePeers.id(2)
+        main.open(mira)
+        try sample.settle("other chat") { sample.history?.peerId == mira && sample.history?.count ?? 0 > 0 }
+        sample.draw(80)
+        XCTAssertNil(bar(sample))
+        XCTAssertFalse(try XCTUnwrap(sample.history).translated.isActive)
+        XCTAssertFalse(main.translation.state.canTranslate)
+
+        main.open(ClientSample.harbour.id)
+        try sample.settle("translated rows") { self.bar(sample) == "Show Original (German)" && self.shown(sample).first == self.english }
+    }
+
+    func testSavedMessagesHaveNoBarAndSecretChatsAreNeverSentAway() throws {
+        let sample = try harbour(), main = try XCTUnwrap(sample.app.main)
+        func message(in peer: PeerId) -> Message {
+            Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [],
+                    localTags: [], customTags: [], forwardInfo: nil, author: nil, text: german, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
+                    associatedThreadInfo: nil, associatedStories: [:])
+        }
+        XCTAssertEqual(main.translation.facts(message(in: sample.account.peerId))["translations"]?.fields?["message"]?.fields?["lang"], "de")
+        let secret = message(in: SamplePeers.id(5, Namespaces.Peer.SecretChat))
+        XCTAssertTrue(main.translation.facts(secret).isEmpty)
+        main.translation.open(secret)
+        sample.draw(5)
+        XCTAssertNil(sample.app.screens["modal"])
+
+        main.open(sample.account.peerId)
+        try sample.settle("Saved Messages") { sample.history?.peerId == sample.account.peerId && self.bar(sample) == nil }
+        XCTAssertEqual(main.translation.items(header: true), [])
+        XCTAssertEqual(main.translation.items(header: false), [])
     }
 
     func testPreferencesKeepThePaywallAndReadOldFiles() throws {

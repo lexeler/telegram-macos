@@ -40,7 +40,7 @@ final class ClientProfile {
         guard let peer = peerViewMainPeer(view) else { return }
         self.peer = peer
         let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo
-        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars, translates: pages?.account.preferences.snapshot.translateChats == true), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
+        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars, translates: pages.map { ClientTranslation.returns(view.cachedData, own: id == account.peerId, $0) } == true), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
         members?.update(view)
     }
 
@@ -106,7 +106,7 @@ final class ClientProfile {
             "kind": .string(labels.kind(peer)), "bot": .bool(user?.botInfo != nil), "phone": user?.phone.map { .string($0) } ?? .null, "username": peer.addressName.map { .string($0) } ?? .null, "about": about.map { .string($0) } ?? .null,
             "birthday": (data as? CachedUserData)?.birthday.map { .string(labels.birthday($0)) } ?? .null, "blocked": .bool((data as? CachedUserData)?.isBlocked == true), "member": .bool(member),
             "muted": .bool((view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted == true),
-            "translationHidden": .bool(ClientTranslation.isHidden(data)), "translateChats": .bool(translates),
+            "translates": .bool(translates),
         ]
     }
 }
