@@ -6,7 +6,7 @@ import Postbox
 import TelegramCore
 
 final class ClientEvents {
-    private let shared, own, calls: LoomDocumentEvaluator
+    private let shared, own, calls, giveaways: LoomDocumentEvaluator
     private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
     let fractions: [String: Int]
 
@@ -18,12 +18,15 @@ final class ClientEvents {
         shared = try evaluator("chat.service.presentation")
         own = try evaluator("client.service")
         calls = try evaluator("chat.call.presentation")
+        giveaways = try evaluator("chat.giveaway.bubble")
         fractions = try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: folder.deletingLastPathComponent().appendingPathComponent("assets/currencies.json")))
     }
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
     func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
+    func giveaway(_ facts: [String: Value]) -> [String: Value]? { value(giveaways, "present", facts, slot: "plan")?.fields }
+    func giveawayFrames(_ sizes: [Value]) -> [String: Value]? { giveaways.value("measure", sizes, slot: "measurement")?.fields }
 
     private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value], slot: String = "output") -> Value? {
         evaluator.value(handler, facts.isEmpty ? [] : [.record(LoomRecord(facts))], slot: slot)

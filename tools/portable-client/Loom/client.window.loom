@@ -376,7 +376,7 @@ ZStack(alignment: .topLeading) {
                 if dialog.title != "" {
                     Label(text: dialog.title, role: "headline").textAlign(.center).padding(bottom: 8)
                 }
-                Label(text: dialog.text).textAlign(.center).lineLimit(12)
+                Label(text: dialog.text).textAlign(.center).lineLimit(24)
                 VStack(spacing: 8) {
                     if dialog.third != "" {
                         DialogButton(title: dialog.third).onTap { emit("answered", "third") }

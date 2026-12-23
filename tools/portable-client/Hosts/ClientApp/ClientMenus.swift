@@ -24,6 +24,11 @@ final class ClientMenus {
         return Self.kept(screen.value("items").asList ?? [], supported)
     }
 
+    func value(_ id: String, _ handler: String, _ facts: [String: Value], slot: String) -> Value? {
+        guard let screen = document(id), screen.send(handler, [.record(LoomRecord(facts))]) else { return nil }
+        return screen.value(slot)
+    }
+
     static func name(_ id: Value?) -> String { id?.asString ?? id?.asList?.first?.asString ?? "" }
 
     static func kept(_ items: [Value], _ supported: Set<String>) -> [Value] {

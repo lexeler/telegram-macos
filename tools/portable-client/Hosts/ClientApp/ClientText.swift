@@ -151,6 +151,30 @@ struct ClientParagraph {
 
     func measure(_ screen: Screen, _ width: CGFloat) -> TextBlock { screen.text(runs.map { $0.span(screen) }, width: Double(width)) }
 
+    func lines(_ block: TextBlock) -> [ClientParagraph] {
+        let starts = Set((0 ..< block.lines).dropFirst().map(block.start))
+        var offset = 0, lines = [ClientParagraph()]
+        for run in runs {
+            var line: [UInt8] = []
+            func flush() {
+                var part = run
+                part.text = String(decoding: line, as: UTF8.self)
+                if !line.isEmpty { lines[lines.count - 1].runs.append(part) }
+                line = []
+            }
+            for byte in run.text.utf8 {
+                if starts.contains(offset) {
+                    flush()
+                    lines.append(ClientParagraph())
+                }
+                if byte != 10 { line.append(byte) }
+                offset += 1
+            }
+            flush()
+        }
+        return lines
+    }
+
     func spans(_ block: TextBlock) -> Value {
         let starts = Set((0 ..< block.lines).dropFirst().map(block.start))
         var offset = 0, last: UInt8 = 0, lines: [[UInt8]] = []
@@ -171,6 +195,31 @@ struct ClientParagraph {
 }
 
 extension ClientRun {
+    static func marked(_ text: String, weight: String, color: String, link: String, linkColor: String) -> [ClientRun] {
+        text.components(separatedBy: "**").enumerated().flatMap { index, part -> [ClientRun] in
+            let plain = ClientRun(text: part, weight: index % 2 == 1 ? "medium" : weight, color: color)
+            guard let open = part.range(of: "["), let close = part.range(of: "]()", range: open.upperBound ..< part.endIndex) else { return [plain] }
+            var (before, inside, after) = (plain, plain, plain)
+            (before.text, inside.text, after.text) = (String(part[..<open.lowerBound]), String(part[open.upperBound ..< close.lowerBound]), String(part[close.upperBound...]))
+            if !link.isEmpty { (inside.link, inside.color) = (link, linkColor) }
+            return [before, inside, after]
+        }.filter { !$0.text.isEmpty }
+    }
+
+    func shortened(_ screen: Screen, _ limit: CGFloat, keeping ending: Int = 10) -> ClientRun {
+        func fits(_ run: ClientRun) -> Bool { screen.text([run.span(screen)]).size.width <= limit }
+        guard !fits(self) else { return self }
+        let tail = text.suffix(ending)
+        var low = 0, high = text.count - tail.count, result = self
+        while low < high {
+            let middle = (low + high + 1) / 2
+            result.text = text.prefix(middle) + "…" + tail
+            if fits(result) { low = middle } else { high = middle - 1 }
+        }
+        result.text = text.prefix(low) + "…" + tail
+        return result
+    }
+
     mutating func apply(_ type: MessageTextEntityType, side: String, whole: String) {
         switch type {
         case .Bold: weight = "semibold"
@@ -201,4 +250,5 @@ enum ClientLink {
     static let peer = "peer:"
     static let search = "search:"
     static let command = "command:"
+    static let message = "message:"
 }

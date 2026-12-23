@@ -32,6 +32,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
     func historyCalls(_ history: ClientHistory)
+    func history(_ history: ClientHistory, learnMore message: Message)
     func historyRemoved(_ history: ClientHistory)
     func history(_ history: ClientHistory, react reaction: MessageReaction.Reaction, to message: Message)
     func history(_ history: ClientHistory, vote answers: [Data], in message: Message, _ failed: @escaping () -> Void)
@@ -605,6 +606,7 @@ final class ClientHistory {
     private func act(_ action: ClientRegion.Action, in row: ClientRow) {
         switch action {
         case .call: delegate?.historyCalls(self)
+        case let .giveaway(id): if let message = message(id) { delegate?.history(self, learnMore: message) }
         case let .message(id): openReply(id)
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)
@@ -647,6 +649,9 @@ final class ClientHistory {
     private func visit(_ link: String) {
         if link.hasPrefix(ClientLink.command) {
             delegate?.history(self, command: String(link.dropFirst(ClientLink.command.count)))
+        } else if link.hasPrefix(ClientLink.message) {
+            let parts = link.dropFirst(ClientLink.message.count).split(separator: ":")
+            if parts.count == 2, let peer = Int64(parts[0]), let id = Int32(parts[1]) { openReply(MessageId(peerId: PeerId(peer), namespace: Namespaces.Message.Cloud, id: id)) }
         } else {
             delegate?.history(self, visit: link)
         }

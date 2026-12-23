@@ -8,6 +8,7 @@ import TelegramCore
 struct ClientRegion {
     enum Action {
         case call
+        case giveaway(MessageId)
         case message(MessageId)
         case peer(PeerId)
         case play(ClientItem)
@@ -181,13 +182,18 @@ struct ClientBubble {
             call?.subtitle = shortened(card.subtitle, limit - card.subtitleX, keeping: 0)
             top += card.height
         }
+        let giveaway = ClientGiveawayCard(message, screen: screen, labels: labels, avatars: avatars, incoming: incoming, limit: limit), giveawayTop = top
+        if let giveaway {
+            wide = max(wide, giveaway.size.width)
+            top += giveaway.size.height
+        }
 
         let entities = message.textEntitiesAttribute?.entities ?? []
         for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
         let allowsLinks = !incoming || !hidesIncomingLinks
         let todo = item == nil ? ClientTodo(message) : nil
         var paragraphs = todo?.paragraphs(labels, message: message, side: side) ?? ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
-        let label = item != nil || todo != nil || poll != nil || call != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        let label = item != nil || todo != nil || poll != nil || call != nil || giveaway != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
         func task(_ index: Int) -> ClientTodo.Item? {
             guard let todo, todo.items.indices.contains(index - 2) else { return nil }
@@ -203,7 +209,7 @@ struct ClientBubble {
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
         let meta = clock + editWidth + (incoming ? 0 : 20), last = call.map { $0.subtitleX + size($0.subtitle).width } ?? (paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit)
         let ballot = poll.map { self.ballot($0, side: side, limit: limit, room: meta + 12) }
-        let chips = self.chips(message, side: side, limit: isPicture ? max(wide, 120) : limit), hasTail = call != nil || !paragraphs.isEmpty || chips != nil
+        let chips = self.chips(message, side: side, limit: isPicture ? max(wide, 120) : limit), hasTail = call != nil || giveaway != nil || !paragraphs.isEmpty || chips != nil
         let dateGap = call != nil && chips == nil ? ClientCallCard.dateGap : 12
         let line = chips.map(\.line) ?? ballot.map(\.line) ?? last, fits = hasTail && line + dateGap + meta <= limit
         let keyboard = ClientKeyboard.inline(message)
@@ -249,6 +255,17 @@ struct ClientBubble {
             checks += call.marks.map { placed($0.frame.offsetBy(dx: x, dy: callTop), ["n": .string($0.name)]) }
             if call.canCall { regions.append(ClientRegion(frame: CGRect(x: x, y: callTop, width: content, height: call.height), action: .call)) }
         }
+        if let giveaway {
+            let corner = CGPoint(x: x + ((content - giveaway.size.width) / 2).rounded(.down), y: giveawayTop)
+            func region(_ title: String, _ frame: CGRect, _ action: ClientRegion.Action) {
+                regions.append(ClientRegion(frame: frame.offsetBy(dx: corner.x, dy: corner.y), action: action))
+                actions.append((title, action))
+            }
+            elements = giveaway.elements(at: corner)
+            texts += giveaway.texts.map { ["k": .string($0.key), "s": $0.spans, "x": number(corner.x + $0.origin.x), "y": number(corner.y + $0.origin.y), "f": ["block": .string($0.key)]] }
+            for (peer, frame) in giveaway.peers { region(labels.title(peer), frame, .peer(peer.id)) }
+            if let (title, frame) = giveaway.button { region(title, frame, .giveaway(message.id)) }
+        }
         if let poll, let ballot {
             top += 4
             for (index, (option, block)) in zip(poll.options, ballot.names).enumerated() {
@@ -273,7 +290,7 @@ struct ClientBubble {
             top += 16
         }
         if let chips {
-            if call != nil || !paragraphs.isEmpty { top += 6 }
+            if call != nil || giveaway != nil || !paragraphs.isEmpty { top += 6 }
             chipsTop = top
             top += chips.size.height
         }
@@ -555,18 +572,8 @@ struct ClientBubble {
         return Card(name: name, download: download, reveal: reveal, line: line, width: max(line, 50 + width([name])))
     }
 
-    private func shortened(_ run: ClientRun, _ limit: CGFloat, keeping ending: Int = 10) -> ClientRun {
-        guard size(run).width > limit else { return run }
-        let tail = run.text.suffix(ending)
-        var low = 0, high = run.text.count - tail.count, result = run
-        while low < high {
-            let middle = (low + high + 1) / 2
-            result.text = run.text.prefix(middle) + "…" + tail
-            if size(result).width > limit { high = middle - 1 } else { low = middle }
-        }
-        result.text = run.text.prefix(low) + "…" + tail
-        return result
-    }
+    private func shortened(_ run: ClientRun, _ limit: CGFloat, keeping ending: Int = 10) -> ClientRun { run.shortened(screen, limit, keeping: ending) }
+
 
     private func audio(_ item: ClientItem, _ card: Card?, _ place: CGRect, row: Int, incoming: Bool, keys: [Value], titles: [Value]) -> Value {
         let accent = incoming ? "palette.fileActivityBackgroundBubble_incoming" : "palette.fileActivityBackgroundBubble_outgoing", side = incoming ? "incoming" : "outgoing", wave = place.width - 50
@@ -654,7 +661,7 @@ struct ClientBubble {
     }
 
     private func replied(_ message: Message, incoming: Bool) -> Reply? {
-        guard let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
+        guard !(message.media.first is TelegramMediaGiveawayResults), let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
         let side = media.item(message)?.isFloating == true ? "" : incoming ? "Bubble_incoming" : "Bubble_outgoing"
         let source = message.associatedMessages[reply.messageId], ink = Self.quoteColor(source?.author, incoming: incoming, side: side)
         let text = reply.quote.flatMap { $0.text.isEmpty ? nil : labels.veiled($0.text, $0.entities) } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")

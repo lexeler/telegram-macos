@@ -66,6 +66,7 @@ final class ClientMain {
     private lazy var draftStore = ClientDraftStore(engine: engine)
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
     let answering = MetaDisposable()
+    lazy var giveawayInfo: (Message) -> Signal<PremiumGiveawayInfo?, NoError> = { [engine] in engine.payments.premiumGiveawayInfo(peerId: $0.id.peerId, messageId: $0.id) }
     private let offering = MetaDisposable()
     private var available: AvailableReactions?
     private var isPremium = false
@@ -112,7 +113,10 @@ final class ClientMain {
         offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
         app.show(["stage": "main"])
-        if app.sample { ClientSample.arrange(engine) }
+        if app.sample {
+            giveawayInfo = { .single(ClientSampleChannels.info($0)) }
+            ClientSample.arrange(engine)
+        }
     }
 
     deinit {

@@ -45,6 +45,16 @@ final class ClientLabels {
         }
     }
 
+    func fullDate(_ timestamp: Int32) -> String {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: date(timestamp))
+        return text("Time.PreciseDate_m\(parts.month ?? 1)", String(parts.day ?? 1), String(parts.year ?? 1970), clock(timestamp))
+    }
+
+    func country(_ code: String) -> String {
+        guard let name = grouped.locale.localizedString(forRegionCode: code) else { return code }
+        return String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap { UnicodeScalar($0.value + 127_397) })) + name
+    }
+
     private func date(_ timestamp: Int32) -> Date { Date(timeIntervalSince1970: Double(timestamp)) }
 
     func text(_ key: String, _ arguments: String...) -> String {

@@ -4,7 +4,7 @@ import TelegramCore
 
 enum ClientSampleChannels {
     private enum Item {
-        case photo(Int), video, file(String, Int64), link(String, String, String), track(String, String, Int), voice(Int), text(String)
+        case photo(Int), video, file(String, Int64), link(String, String, String), track(String, String, Int), voice(Int), text(String), giveaway(TelegramMediaGiveaway), winners(TelegramMediaGiveaway, Int32)
     }
 
     static let files: [(id: Int64, file: String)] = [(8910, "photo.png"), (8911, "photo.jpg"), (8912, "video.jpg"), (8913, "video.mp4"), (8914, "music.mp3"), (8915, "voice.ogg")]
@@ -48,6 +48,17 @@ enum ClientSampleChannels {
                         verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
+    private static func giveaway(_ prize: TelegramMediaGiveaway.Prize, _ quantity: Int32, until: Int32, _ channels: [Peer] = [diary], onlyNew: Bool = false, countries: [String] = [], extra: String? = nil) -> TelegramMediaGiveaway {
+        TelegramMediaGiveaway(flags: onlyNew ? [.onlyNewSubscribers] : [], channelPeerIds: channels.map(\.id), countries: countries, quantity: quantity, prize: prize, untilDate: until, prizeDescription: extra)
+    }
+
+    static func info(_ message: Message) -> PremiumGiveawayInfo? {
+        guard let giveaway = message.media.first as? TelegramMediaGiveaway else { return nil }
+        let start = message.timestamp
+        guard giveaway.untilDate < Int32(Date().timeIntervalSince1970) else { return .ongoing(startDate: start, status: .participating) }
+        return .finished(status: .notWon, startDate: start, finishDate: giveaway.untilDate, winnersCount: giveaway.quantity, activatedCount: nil)
+    }
+
     private static func image(_ id: Int64, _ size: PixelDimensions) -> TelegramMediaImageRepresentation {
         TelegramMediaImageRepresentation(dimensions: size, resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
     }
@@ -59,6 +70,15 @@ enum ClientSampleChannels {
         }
         switch item {
         case .text: return []
+        case let .giveaway(giveaway): return [giveaway]
+        case let .winners(giveaway, start):
+            let prize: TelegramMediaGiveawayResults.Prize
+            switch giveaway.prize {
+            case let .premium(months): prize = .premium(months: months)
+            case let .stars(amount): prize = .stars(amount: amount)
+            }
+            return [TelegramMediaGiveawayResults(flags: [], launchMessageId: MessageId(peerId: diary.id, namespace: Namespaces.Message.Cloud, id: start), additionalChannelsCount: 0, winnersPeerIds: flyers[4 ..< 9].map(\.id),
+                                                 winnersCount: giveaway.quantity, unclaimedCount: 0, prize: prize, untilDate: giveaway.untilDate, prizeDescription: nil)]
         case let .photo(index):
             return [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [image(files[index].id, shapes[index])], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
         case .video:
@@ -117,9 +137,11 @@ enum ClientSampleChannels {
                   (60_000, flyers[0].id, .link("https://example.com/tails", "Longer tails, calmer kites", "Measured on the same day with the same frame.")), (22_000, flyers[4].id, .track("Morning Tone", "Alex Sample", 184)),
                   (90_000, flyers[1].id, .track("Field Recording", "Kite Flyer 2", 65)), (23_000, flyers[5].id, .voice(7)), (25_000, flyers[6].id, .voice(21)), (15_000, flyers[0].id, .text("Saturday, ten o'clock, bring gloves"))]
         history(club.id, posts, now: now, transaction)
+        let ended = giveaway(.stars(amount: 1500), 5, until: now - 957_000), running = giveaway(.premium(months: 6), 3, until: now + 500_000, [diary, club], onlyNew: true, countries: ["NO", "DE", "BR"], extra: "handmade kites")
         history(diary.id, (0 ..< 24).map { (16_000 + $0 * 2900, diary.id, .photo($0 % 2)) } + [
             (17_000, diary.id, .file("clouds-by-shape.pdf", 2_400_000)), (31_000, diary.id, .link("https://example.org/cumulus", "Why cumulus has a flat base", "Warm air rises until the water in it can be seen.")),
             (32_000, diary.id, .voice(12)), (15_900, diary.id, .text("Mostly stratus today")),
+            (15_990, diary.id, .giveaway(ended)), (15_950, diary.id, .winners(ended, 28)), (15_940, diary.id, .giveaway(running)),
         ], now: now, transaction)
     }
 }
