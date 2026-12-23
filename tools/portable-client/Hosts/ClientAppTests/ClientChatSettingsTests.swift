@@ -121,8 +121,10 @@ final class ClientChatSettingsTests: SampleProfileTests {
         let editor = try edit(run, group.id)
         XCTAssertEqual(rows(editor), ["preHistory"])
         XCTAssertEqual(editor.value("chat").fields?["editsInfo"], false)
-        XCTAssertFalse(run.shows("title"))
-        XCTAssertTrue(run.shows("preHistory"))
+        XCTAssertTrue(run.wait { run.shows("preHistory") })
+        var fields: [String] = []
+        editor.root.forEachDescendant { if ["title", "about"].contains($0.style.id) { fields.append($0.style.id) } }
+        XCTAssertEqual(fields, [])
     }
 
     func testTheHistoryForNewMembersIsSaved() throws {
@@ -255,7 +257,7 @@ final class ClientChatSettingsTests: SampleProfileTests {
             XCTAssertEqual(try run.dialog()["text"], run.labels.text(text))
             XCTAssertEqual([page.value("updating"), page.value("linking")], [false, ""])
         }
-        XCTAssertEqual(refusing.asked, ["link 10 11", "link 10 11"])
+        XCTAssertEqual(refusing.asked, ["link 10 31", "link 10 31"])
     }
 
     func testTheReactionsOfAGroupAreChosenAndSaved() throws {

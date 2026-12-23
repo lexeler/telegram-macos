@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientSampleChatSettings: LoomChatSettingsRequests {
-    static let talk = ClientSampleChannels.group(11, "Cloud Talk"), tape = basic(12, "String and Tape")
+    static let talk = ClientSampleChannels.group(31, "Cloud Talk"), tape = basic(32, "String and Tape")
     static let reactions = AvailableReactions(hash: 0, reactions: zip(ClientReactions.usual, ["Thumbs Up", "Thumbs Down", "Red Heart", "Fire", "Smiling Face with Hearts", "Clapping Hands", "Beaming Face"]).enumerated().map { index, item in
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: Int64(9500 + index)), partialReference: nil, resource: LocalFileMediaResource(fileId: Int64(9500 + index)), previewRepresentations: [], videoThumbnails: [],
                                      immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
