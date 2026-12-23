@@ -41,6 +41,7 @@ final class ClientMain {
     private let avatars: ClientAvatars
     let media: ClientMedia
     let pages: ClientPages
+    let pinned: ClientPins
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
@@ -83,6 +84,7 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
+        pinned = try ClientPins(app, account: account, engine: engine, labels: labels, media: media, avatars: avatars)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
@@ -95,6 +97,7 @@ final class ClientMain {
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
         let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
+        pinned.main = self
         attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
         let data = engine.data
@@ -297,6 +300,7 @@ final class ClientMain {
 
     func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil) {
         routing.set(nil)
+        pinned.closeList()
         if !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
             drafts[place]?.edit = nil
@@ -331,7 +335,9 @@ final class ClientMain {
                 app.show(["keyboard": .null])
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
+                made.looked = { [weak self] in self?.pinned.look($0) }
                 app.place(made.screen, "history")
+                pinned.follow(place)
                 app.show(["newest": .null])
                 chats?.select(place)
                 watchDraft(for: place)
@@ -450,6 +456,7 @@ final class ClientMain {
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
+        case "pinnedClosed": pinned.closeList()
         default: return pages.handle(name)
         }
         return true
@@ -566,7 +573,7 @@ extension ClientMain: ClientHistoryDelegate {
     }
 
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId) {
-        guard history === self.history, id.peerId == history.peerId, pendingTasks.begin(id, item: item.task.id) else { return }
+        guard shows(history), id.peerId == history.peerId, pendingTasks.begin(id, item: item.task.id) else { return }
         let finish = { [weak self] (failed: Bool) in
             guard let self, self.pendingTasks.finish(id, item: item.task.id, failed: failed) else { return }
             let reloaded: () -> Void = { [weak self] in self?.pendingTasks.reloaded(id) }
@@ -575,7 +582,7 @@ extension ClientMain: ClientHistoryDelegate {
         }
         let current = engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id), TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
         let _ = (current |> deliverOnMainQueue).start(next: { [weak self, weak history] message, peer in
-            guard let self, let history, history === self.history, let message = message?._asMessage() else { return finish(false) }
+            guard let self, let history, self.shows(history), let message = message?._asMessage() else { return finish(false) }
             switch ClientTodo.change(item, in: message, account: self.account.peerId, premium: peer?.isPremium == true) {
             case .stale: break
             case .forwarded: self.notice("Chat.Message.Todo.EditForwardedError")
@@ -585,7 +592,7 @@ extension ClientMain: ClientHistoryDelegate {
                 let update = self.engine.messages.requestUpdateTodoMessageItems(messageId: id, completedIds: completed, incompletedIds: incompleted)
                 let _ = (update |> deliverOnMainQueue).start(error: { [weak self, weak history] _ in
                     finish(true)
-                    if let self, let history, history === self.history { self.failed() }
+                    if let self, let history, self.shows(history) { self.failed() }
                 }, completed: { finish(false) })
                 return
             }
@@ -606,8 +613,8 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool) {
         let photos = history.albumPhotos(containing: message.id)
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
-        let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
+        let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty).merging(pinned.list === history ? ["showsPinnedSource": true, "canReply": false, "mode": "pinned", "chatMode": "pinned"] : [:]) { $1 }
+        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll", "showMessage"]
         app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
             ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
         }) { [weak self, weak history] in
@@ -618,7 +625,7 @@ extension ClientMain: ClientHistoryDelegate {
             }
             let action = ClientMenus.name($0)
             if action == "forward" {
-                guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
+                guard let history, self.shows(history), !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
                 let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
                 self.carry(forward, preview: preview)
                 return
@@ -627,7 +634,7 @@ extension ClientMain: ClientHistoryDelegate {
             let sources = photos.compactMap(self.media.source)
             guard sources.count == photos.count else { return }
             self.saver.savePhotos(sources) { [weak self, weak history] in
-                guard let history, self?.history === history else { return false }
+                guard let history, self?.shows(history) == true else { return false }
                 return history.albumPhotos(containing: message.id).elementsEqual(photos) {
                     $0.message == $1.message && $0.key == $1.key && $0.original?.resource.id == $1.original?.resource.id
                 }
@@ -650,7 +657,7 @@ extension ClientMain: ClientHistoryDelegate {
         let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
         let editable = cloud && !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
-        let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
+        let pins = ClientPins.allows(peer)
         return [
             "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
             "canReply": .bool(cloud && !service && !header.isClosed && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
@@ -680,7 +687,9 @@ extension ClientMain: ClientHistoryDelegate {
 
     private func perform(_ action: String, _ message: Message) {
         let id = message.id
+        if action == "edit" { pinned.closeList() }
         switch action {
+        case "showMessage": pinned.show(id)
         case "reply":
             draft {
                 $0.edit = nil
@@ -699,8 +708,7 @@ extension ClientMain: ClientHistoryDelegate {
             draft { $0.edit = (id, labels.preview(message), Updated_ChatTextInputState(message)) }
             app.focus("draft")
         case "pin":
-            let update: PinnedMessageUpdate = message.tags.contains(.pinned) ? .clear(id: id) : .pin(id: id, silent: true, forThisPeerOnlyIfPossible: false)
-            let _ = (engine.messages.requestUpdatePinnedMessage(peerId: id.peerId, update: update) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+            message.tags.contains(.pinned) ? pinned.unpin(id) : pinned.update(.pin(id: id, silent: true, forThisPeerOnlyIfPossible: false), id)
         case "saveFile", "saveImage": if let source = media.item(message).flatMap(media.source) { saver.saveAs(source) }
         case "unvote":
             vote([], message) { [weak self] _ in self?.failed() }
@@ -825,6 +833,7 @@ extension ClientMain {
     private func close() {
         history?.type(false)
         history = nil
+        pinned.follow(nil)
         keyboard = nil
         chats?.select(nil)
         pages.location.set(.single([:]))

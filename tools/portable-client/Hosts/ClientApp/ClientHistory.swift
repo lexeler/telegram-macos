@@ -74,6 +74,9 @@ final class ClientHistory {
     private var missesLater = false
     private var loading = true
     private let isQuiet: Bool
+    private let tag: HistoryViewInputTag?
+    private var visible: [MessageId] = []
+    var looked: (([MessageId]) -> Void)?
     private let presence: ClientPresence
     var isLoading: Bool { loading }
     var count: Int { rows.count }
@@ -89,8 +92,8 @@ final class ClientHistory {
 
     var peerId: PeerId { place.peerId }
 
-    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
-        (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
+    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, tag: HistoryViewInputTag? = nil, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
+        (self.media, self.avatars, self.tag, isQuiet, presence) = (media, avatars, tag, app.isWalking || tag != nil, app.presence)
         self.account = account
         self.place = place
         let peerId = place.peerId
@@ -102,11 +105,7 @@ final class ClientHistory {
         screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
         })
-        media.changed = { [weak self] in
-            self?.layout()
-            self?.advance()
-        }
-        media.advanced = { [weak self] in self?.advance() }
+        attach()
         screen.draw { [weak screen] name, canvas, rect in media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
         screen.repainted = { [weak self] in self?.layout() }
         screen.resized = { [weak self] size in
@@ -194,12 +193,20 @@ final class ClientHistory {
         }))
         disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
         if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
-        load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page))
+        load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page, tag: tag))
     }
 
     deinit {
         view.dispose()
         disposables.dispose()
+    }
+
+    func attach() {
+        media.changed = { [weak self] in
+            self?.layout()
+            self?.advance()
+        }
+        media.advanced = { [weak self] in self?.advance() }
     }
 
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
@@ -268,7 +275,7 @@ final class ClientHistory {
     }
 
     private func load(around index: MessageHistoryAnchorIndex) {
-        load(account.viewTracker.aroundMessageHistoryViewForLocation(place.location, index: index, anchorIndex: index, count: Self.page * 2, fixedCombinedReadStates: nil))
+        load(account.viewTracker.aroundMessageHistoryViewForLocation(place.location, index: index, anchorIndex: index, count: Self.page * 2, fixedCombinedReadStates: nil, tag: tag))
     }
 
     private func apply(_ view: MessageHistoryView) {
@@ -340,7 +347,7 @@ final class ClientHistory {
         if message(id) != nil {
             loom_host_redraw()
         } else {
-            load(account.viewTracker.aroundIdMessageHistoryViewForLocation(place.location, count: Self.page, ignoreRelatedChats: false, messageId: id))
+            load(account.viewTracker.aroundIdMessageHistoryViewForLocation(place.location, count: Self.page, ignoreRelatedChats: false, messageId: id, tag: tag))
         }
     }
 
@@ -524,14 +531,20 @@ final class ClientHistory {
     }
 
     private func look(_ list: Element) {
-        var y = top(list), last: MessageId?, reachesEnd = later == nil
+        var y = top(list), last: MessageId?, reachesEnd = later == nil, visible: [MessageId] = []
         for row in rows {
+            let start = y
             y += row.height.rounded(.up)
+            if y > 0, start < list.frame.height { visible += row.tiles.isEmpty ? messages[row.key].map { [$0] } ?? [] : row.tiles.map(\.id) }
             if y > list.frame.height + 8 {
                 reachesEnd = false
                 break
             }
             last = row.tiles.last?.id ?? messages[row.key] ?? last
+        }
+        if visible != self.visible {
+            self.visible = visible
+            looked?(visible)
         }
         if let index = reachesEnd ? entries.last?.index : entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }

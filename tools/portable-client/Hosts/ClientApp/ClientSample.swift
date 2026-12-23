@@ -193,7 +193,7 @@ enum ClientSample {
             + ([own] + [people[1], people[3], people[4]]).map { .member(id: $0.peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil) }, version: 1)
         transaction.updatePeerCachedData(peerIds: [group.id, people[0].peer.id]) { id, _ -> CachedPeerData? in
             if id == group.id { return CachedGroupData().withUpdatedAbout("Layouts, spacing and colours for every screen.").withUpdatedParticipants(members) }
-            return CachedUserData().withUpdatedAbout("Type, grids and long walks").withUpdatedBirthday(TelegramBirthday(day: 14, month: 5, year: nil))
+            return CachedUserData().withUpdatedAbout("Type, grids and long walks").withUpdatedCanPinMessages(true).withUpdatedBirthday(TelegramBirthday(day: 14, month: 5, year: nil))
         }
         let presences = [own] + people
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : seen[$0.peer.id.id._internalGetInt64Value()].map { .present(until: now - $0) } ?? .recently(isHidden: false), lastActivity: $0.online ? now : now - 3_600)) }), merge: { $1 })
@@ -223,7 +223,7 @@ enum ClientSample {
                 id += 1
                 let item = attachments[index], author = item.author < 0 ? own.peer.id : people[item.author].peer.id, media = [attachment(index)]
                 stored.append(StoreMessage(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil,
-                                           timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
+                                           timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: ClientSampleChannels.tags(media).union(item.file == pinnedPhoto ? .pinned : []), globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
                                            attributes: [], media: media))
             }
             if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count, accountId: own.peer.id) }
@@ -260,7 +260,7 @@ enum ClientSample {
             let source = forward.map { StoreMessageForwardInfo(authorId: $0.id, sourceId: $0.id, sourceMessageId: nil, date: now - 90_000, authorSignature: nil, psaType: nil, flags: []) }
             let media: [Media] = action.map { [TelegramMediaAction(action: $0)] } ?? [], flags: StoreMessageFlags = author < 0 ? [] : [.Incoming]
             let writer: PeerId = author < 0 ? accountId : people[author].peer.id, place = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: id)
-            return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: ClientSampleChannels.tags(media, attributes), globalTags: [], localTags: [],
+            return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: ClientSampleChannels.tags(media, attributes).union(pinnedLines.contains(id) ? .pinned : []), globalTags: [], localTags: [],
                                 forwardInfo: source, authorId: writer, text: text, attributes: attributes, media: media)
         }
         let topics = ["Spacing on the login page", "The badge colour", "Icons for the menu", "Contrast at night", "The empty search", "Wording of the error"]
