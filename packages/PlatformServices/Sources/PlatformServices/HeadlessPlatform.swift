@@ -414,14 +414,24 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func activateCooperatively() {}
     func hide() {}
     func terminate() {}
-    func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
-    let deviceModelName = ""
+    static var identity: PlatformApplicationIdentity?
+    func relaunchAfterExit() throws {
+        guard let identity = Self.identity else { throw CocoaError(.featureUnsupported) }
+        try identity.relaunchAfterExit()
+    }
+    var deviceModelName: String { Self.identity?.deviceModelName ?? "" }
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }
-    var accentColor: PlatformDeviceRGBA?
+    private var assignedAccentColor: PlatformDeviceRGBA?
+    var accentColor: PlatformDeviceRGBA? {
+        get { assignedAccentColor ?? (appearance as? PlatformAccentSource)?.platformAccentColor }
+        set { assignedAccentColor = newValue }
+    }
     func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
+        PlatformSystemColorValues.color(color, appearance: appearance ?? effectiveAppearance, accent: accentColor ?? Platform.current.application.accentColor)
+    }
     func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
 
     let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
