@@ -1,3 +1,4 @@
+#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomTelegram; import LoomUI; import PlatformServices
 
 @available(macOS 12, *)
@@ -86,3 +87,4 @@ final class CanvasMediaSelectionSurface {
 
     func selectionFrame(_ key: String) -> CGRect? { frames.first { $0.key == key }?.frame }
 }
+#endif
