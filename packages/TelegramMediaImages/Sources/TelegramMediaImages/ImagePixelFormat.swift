@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import OpaquePixels
 import TelegramTheme
 
 #if canImport(CoreGraphics)
@@ -24,7 +25,7 @@ extension LoomPixelImage {
 }
 #else
 extension LoomPixelImage {
-    var isOpaque: Bool { !stride(from: 3, to: pixels.count, by: 4).contains { $0 % bytesPerRow < width * 4 && pixels[$0] < 255 } }
+    var isOpaque: Bool { OpaquePixels.isOpaque(pixels, width: width, bytesPerRow: bytesPerRow) }
     var utType: String? { nil }
     var hasFloatComponents: Bool { false }
     var isByteRGB: Bool { true }

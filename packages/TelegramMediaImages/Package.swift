@@ -30,11 +30,14 @@ let package = Package(
         .testTarget(name: "ImageBoxBlurTests", dependencies: ["ImageBoxBlur"]),
         .target(name: "VideoThumbnailTiming"),
         .testTarget(name: "VideoThumbnailTimingTests", dependencies: ["VideoThumbnailTiming"]),
+        .target(name: "OpaquePixels"),
+        .testTarget(name: "OpaquePixelsTests", dependencies: ["OpaquePixels"]),
     ] + (standalone ? [] : [
         .target(
             name: "TelegramMediaImages",
             dependencies: [
                 "ImageBoxBlur",
+                "OpaquePixels",
                 "VideoThumbnailTiming",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
