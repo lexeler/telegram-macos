@@ -38,6 +38,7 @@ final class ClientAppearance {
     init(manager: AccountManager<TelegramAccountManagerTypes>, assets: URL, root: URL, forced: Bool?) {
         (self.manager, self.forced) = (manager, forced)
         source = assets.appendingPathComponent("theme/themes.json")
+        ClientBackdrop.folder = source.deletingLastPathComponent()
         cache = root.appendingPathComponent("theme-cache", isDirectory: true)
         let keys = [ApplicationSharedPreferencesKeys.themeSettings, ApplicationSharedPreferencesKeys.autoNight]
         let ready = DispatchSemaphore(value: 0), stored = Atomic<(ThemePaletteSettings?, AutoNightThemePreferences?)>(value: (nil, nil))
@@ -204,17 +205,16 @@ final class ClientAppearance {
         let palette = shown.palette
         guard shown.bubbled else { return ClientBackdrop([palette.background.argb]) }
         switch shown.wallpaper.wallpaper {
-        case .builtin where !palette.isDark: return ClientBackdrop(ClientBackdrop.classic)
+        case .builtin: return .builtin(isDark: palette.isDark)
         case let .color(color): return ClientBackdrop([color])
-        case let .gradient(_, colors, rotation) where !colors.isEmpty: return ClientBackdrop(colors, rotation: Int(rotation ?? 0))
+        case let .gradient(_, colors, rotation) where !colors.isEmpty: return ClientBackdrop(colors, rotation: rotation)
         default: return ClientBackdrop([palette.chatBackground.argb])
         }
     }
 
     func thumbnail(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
         guard name.hasPrefix("theme:"), let palette = Self.local.first(where: { $0.name == name.dropFirst(6) }).map(painted) else { return false }
-        let isClassic = shown.bubbled && palette.wallpaper == .builtin && !palette.isDark
-        (isClassic ? ClientBackdrop(ClientBackdrop.classic) : ClientBackdrop([palette.chatBackground.argb])).draw(canvas, rect)
+        (shown.bubbled && palette.wallpaper == .builtin ? .builtin(isDark: palette.isDark) : ClientBackdrop([palette.chatBackground.argb])).draw(canvas, rect)
         return true
     }
 

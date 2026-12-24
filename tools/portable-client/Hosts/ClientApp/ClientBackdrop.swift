@@ -1,57 +1,57 @@
+import CLoomHost
 import Foundation
 import LoomCore
+import Svg
+import ThemeSettings
 
-struct ClientBackdrop: Hashable {
-    private static let side = 96
-    private static let points: [(x: Double, y: Double)] = [(0.80, 0.90), (0.35, 0.75), (0.20, 0.10), (0.65, 0.25)]
-    private static var pictures: [ClientBackdrop: ClientImage] = [:]
-    static let classic: [UInt32] = [0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884]
-    static var current = ClientBackdrop(classic)
+struct ClientBackdrop: Equatable {
+    static var current = ClientBackdrop([])
+    static var folder: URL?
+    private static var pictures: [Bool: ClientImage] = [:]
 
     let colors: [UInt32]
-    let rotation: Int
+    let rotation: Int32
+    let darkens: Bool?
 
-    init(_ colors: [UInt32], rotation: Int = 0) {
-        self.colors = colors.prefix(4).map { $0 & 0xff_ffff }
-        self.rotation = rotation
+    init(_ colors: [UInt32], rotation: Int32? = nil, darkens: Bool? = nil) { (self.colors, self.rotation, self.darkens) = (colors.prefix(4).map { $0 & 0xff_ffff }, rotation ?? 0, darkens) }
+
+    static func builtin(isDark: Bool) -> ClientBackdrop { ClientBackdrop(BuiltinWallpaper.colors, darkens: isDark) }
+
+    var pattern: WallpaperPattern? {
+        guard let darkens else { return nil }
+        let size = BuiltinWallpaper.size, intensity = Int(BuiltinWallpaper.intensity)
+        return WallpaperPattern(BuiltinWallpaper.file, LoomRecord(["patternSize": .list([.double(size.width), .double(size.height)]), "intensity": .int(intensity), "invert": .bool(darkens)]), colors: colors.count, dark: darkens)
     }
 
     func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii()) {
-        guard Set(colors).count > 1 else { return canvas.fill(rect, radii, Ink(rgb: colors.first ?? 0)) }
-        if let picture = Self.pictures[self] { return picture.draw(canvas, rect, radii) }
-        let picture = ClientImage()
-        picture.show(Self.side, Self.side, pixels(Self.side))
-        if Self.pictures.count >= 256 { Self.pictures = [:] }
-        Self.pictures[self] = picture
-        picture.draw(canvas, rect, radii)
-    }
-
-    func pixels(_ side: Int) -> [UInt8] {
-        let inks = colors.map { [Double($0 >> 16 & 255), Double($0 >> 8 & 255), Double($0 & 255)] }
-        var result: [UInt8] = []
-        result.reserveCapacity(side * side * 4)
-        for row in 0 ..< side {
-            for column in 0 ..< side {
-                let x = (Double(column) + 0.5) / Double(side), y = (Double(row) + 0.5) / Double(side)
-                let shares = inks.count > 2 ? spread(x, y) : slope(x, y)
-                for part in 0 ..< 3 { result.append(UInt8(max(0, min(255, zip(inks, shares).reduce(0) { $0 + $1.0[part] * $1.1 }.rounded())))) }
-                result.append(255)
-            }
+        let inks = colors.map { Ink(rgb: $0) }
+        switch inks.count {
+        case 0, 1: canvas.fill(rect, radii, inks.first ?? Ink(rgb: 0))
+        case 2:
+            let (from, to) = LoomWallpaperLayout.points(size: rect.size, rotation: CGFloat(rotation))
+            func point(_ share: CGPoint) -> CGPoint { CGPoint(x: share.x * rect.width, y: share.y * rect.height) }
+            canvas.fill(rect, radii, nil, gradient: Painter.linear(point(from), point(to), [(0, inks[1]), (1, inks[0])], rect.size))
+        default:
+            let size = LoomWallpaperGradient.imageSize(rect.size)
+            guard size.width > 0, size.height > 0 else { return }
+            let picture = WallpaperMotion.picture(size, inks.map { [Float($0.r), Float($0.g), Float($0.b)] }, LoomWallpaperGradient.positions(0))
+            canvas.pixels(picture.bgra, width: picture.width, rect, picture: picture.frame(over: rect), radii)
         }
-        return result
+        guard let pattern, let picture = Self.picture(isDark: !pattern.blends), let blend = WallpaperPattern.blend, case let tiles = pattern.tiles(BuiltinWallpaper.size, in: rect), let first = tiles.first else { return }
+        guard pattern.blends else { return canvas.clipping(rect, radii) { clipped in tiles.forEach { picture.draw(clipped, $0) } } }
+        canvas.pattern(picture.id, blend, rect, tile: first, columns: tiles.count, radii, opacity: pattern.opacity)
     }
 
-    private func slope(_ x: Double, _ y: Double) -> [Double] {
-        let angle = Double(rotation) * .pi / 180
-        let share = max(0, min(1, 0.5 - (x - 0.5) * sin(angle) + (y - 0.5) * cos(angle)))
-        return [1 - share, share]
-    }
-
-    private func spread(_ x: Double, _ y: Double) -> [Double] {
-        let dx = x - 0.5, dy = y - 0.5, swirl = 0.35 * hypot(dx, dy), turn = swirl * swirl * 6.4
-        let px = max(0, min(1, 0.5 + dx * cos(turn) - dy * sin(turn))), py = max(0, min(1, 0.5 + dx * sin(turn) + dy * cos(turn)))
-        let shares = zip(colors, Self.points).map { pow(max(0, 0.92 - hypot(px - $1.x, py - $1.y)), 3) }
-        let whole = shares.reduce(0, +)
-        return shares.map { $0 / (whole > 0 ? whole : 1) }
+    private static func picture(isDark: Bool) -> ClientImage? {
+        if let known = pictures[isDark] { return known.bytes > 0 ? known : nil }
+        let picture = ClientImage(), file = folder?.appendingPathComponent(BuiltinWallpaper.file)
+        pictures[isDark] = picture
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = file.flatMap({ try? Data(contentsOf: $0) }).flatMap({ createSvgImageNano($0, BuiltinWallpaper.size, nil) }) else { return Log.warn("no pattern for the chat background") }
+            var pixels = image.pixels
+            if isDark { for alpha in stride(from: 3, to: pixels.count, by: 4) { pixels[alpha] = UInt8((BuiltinWallpaper.darkness(over: Float(pixels[alpha]) / 255) * 255).rounded()) } }
+            DispatchQueue.main.async { picture.show(image.width, image.height, pixels); loom_host_redraw() }
+        }
+        return nil
     }
 }

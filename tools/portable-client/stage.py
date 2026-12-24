@@ -83,6 +83,7 @@ PORTABLE = {
     "HLSPlayback": PACKAGES / "HLSPlayback/Sources/HLSPlayback",
     "ContentDigest": PACKAGES / "BoundedInflate/Sources/ContentDigest",
     **{name: PACKAGES / "SettingsUI/Sources" / name for name in ("SettingsRules", "SettingsState")},
+    **{name: PACKAGES / "Svg/Sources" / name for name in ("Svg", "SvgPlayback")},
 }
 LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
@@ -448,6 +449,8 @@ def build_app(base, cache):
         write(app / name, APP_IMPORTS.sub("", read(source)))
     for name, source in PORTABLE.items():
         copy(source, base / "Sources" / name)
+    for source in (base / "Sources/Svg").glob("*.swift"):
+        write(source, read(source).replace("os(macOS)", "false"))
     bundled = base / "Sources/TelegramMediaResources/LocalBundleResources.swift"
     text = read(bundled)
     for pattern, replacement in RENAMES:
@@ -461,6 +464,7 @@ def build_app(base, cache):
     for name in WINDOWS:
         copy(HERE / f"Loom/{name}.loom", output / f"fixtures/{name}.loom")
     app_colors(output / "assets/theme/themes.json")
+    copy(REPO / "Resources/data/builtin-wallpaper-svg", output / "assets/theme/builtin-wallpaper-svg")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()
     files.use_unix_newlines(output)

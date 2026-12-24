@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientImage {
-    private let id = loom_image_create()
+    let id = loom_image_create()
     private(set) var bytes = 0
     private(set) var size = CGSize.zero
 

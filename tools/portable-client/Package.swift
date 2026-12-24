@@ -245,6 +245,7 @@ let package = Package(
         module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
         .target(name: "CurrencyFormat", dependencies: ["PortableFoundation"], path: "Sources/CurrencyFormat", exclude: ["GramsText.swift", "Strings+CurrencyFormat.swift"], resources: [.copy("Resources/currencies.json")], swiftSettings: portable),
         module("SettingsState"),
+        module("SvgPlayback"), module("Svg", ["SvgPlayback"]),
         module("SettingsRules", ["LoomCore", "LoomTelegramAPI", "NetworkPrimitives", "Postbox", "SettingsState", "SwiftSignalKit", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
         service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
@@ -275,7 +276,7 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "SettingsRules", "Svg", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
             ],
             path: "Sources/ClientApp",
             exclude: ["Calls/OngoingCallContext.swift", "Calls/Group"],
