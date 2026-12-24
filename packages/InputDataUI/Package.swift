@@ -19,7 +19,7 @@ let package = Package(
         .target(name: "InputDataUI", dependencies: [
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
-            .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "ChatBackground", package: "TelegramTheme"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),

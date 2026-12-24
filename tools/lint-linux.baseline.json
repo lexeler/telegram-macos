@@ -1,5 +1,5 @@
 {
-  "total": 176,
+  "total": 177,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -103,7 +103,7 @@
     "TelegramMedia": ["GIFTiming", "WallpaperCacheCore"],
     "TelegramMediaImages": ["ImageBoxBlur", "VideoThumbnailTiming"],
     "TelegramMediaResources": ["TelegramMediaResources"],
-    "TelegramTheme": ["TelegramTheme", "TelegramThemeShare", "ThemeInk"],
+    "TelegramTheme": ["ChatBackground", "TelegramTheme", "TelegramThemeShare", "ThemeInk"],
     "TelegramUtils": ["LocalizedDateFormatting", "PeerPresenceRefresh", "RepliesPeerIds"],
     "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", "WidgetEngineContract", "WidgetEngineCore"],
     "ThemeSettings": ["ThemeSettings"],

@@ -1,3 +1,4 @@
+import ChatBackground
 import Foundation
 import Colors
 import LoomCore
@@ -41,7 +42,7 @@ public struct ChatScreenWallpaper: Equatable {
         case let .gradient(colors, rotation): return ChatScreenWallpaper(colors: opaque(colors), rotation: Double(rotation ?? 0), pattern: "", patternSize: nil, intensity: 50, invert: isDark)
         case let .background(image, intensity, colors, rotation):
             let colors = opaque(colors ?? [])
-            return ChatScreenWallpaper(colors: colors, rotation: Double(rotation ?? 0), pattern: pattern(image), patternSize: image.size, intensity: Double(abs(intensity ?? 50)), invert: isDark || colors.count == 1)
+            return ChatScreenWallpaper(colors: colors, rotation: Double(rotation ?? 0), pattern: pattern(image), patternSize: image.size, intensity: Double(abs(intensity ?? 50)), invert: ChatBackground.isInverted(isDark: isDark, colorCount: colors.count))
         }
     }
 

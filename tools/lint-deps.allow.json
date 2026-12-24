@@ -110,6 +110,8 @@
   "LottiePlayer -> TelegramMediaPlayer": "Uses MediaTrackFrame for animated WebM sticker frame delivery.",
   "SceneEffects -> LottiePlayer": "Plays confetti and emoji effect animations without depending on video or HLS playback.",
   "TelegramTheme -> ApiCredentials": "Wallpaper image and metadata paths use the configured application container.",
+  "ChatBackground -> LoomCoreShared": "Takes the gradient and the tile layout of the chat background from Loom",
+  "InputDataUI -> ChatBackground": "The Mac chat and Linux share the rule for when the pattern of a wallpaper is inverted",
   "TelegramTheme -> BoundedInflateNative": "Unpacks the gzipped built-in wallpaper with the bounded system zlib",
   "TelegramThemeShare -> BoundedInflateNative": "Compiles the same theme source as TelegramTheme",
   "InstantPageRendering -> CodeHighlightXPC": "Requests validated syntax spans for rich messages and Instant View.",

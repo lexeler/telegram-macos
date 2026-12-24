@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/InputDataUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "ChatBackgroundTests"
+               BuildableName = "ChatBackgroundTests"
+               BlueprintName = "ChatBackgroundTests"
+               ReferencedContainer = "container:packages/TelegramTheme">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

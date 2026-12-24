@@ -7,13 +7,14 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let nativePackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
+let nativePackages: [Package.Dependency] = portableOnly ? [.package(name: "Svg", path: "../Svg")] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 let nativeTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomCompiler", package: "Loom")]
 let nativeThemeTests = ["AvatarBackdropTests.swift", "ChatPresentationTests.swift", "MediaArtworkTests.swift", "MessageBubbleMaskTests.swift", "PlatformImageDefaultTests.swift", "SkinIconsTests.swift", "ThemeTextBadgeTests.swift", "ThemeThumbnailTests.swift"]
 let nativeShareTests = ["MediaCacheTests.swift", "MessageBubbleGeometryTests.swift", "ShareThemeAssets.swift", "ShareThemeConstructionTests.swift", "ThemeImageDrawingTests.swift"]
 
 let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "SharedCore")
 let loomCore: Target.Dependency = .product(name: "LoomCoreShared", package: "Loom")
+let chatBackground: [Target.Dependency] = [loomCore] + (portableOnly ? [.product(name: "Svg", package: "Svg"), .product(name: "BoundedInflate", package: "BoundedInflate")] : [])
 let loomGeometry: Target.Dependency = .product(name: "LoomGeometry", package: "Loom")
 let loomNavigation: Target.Dependency = .product(name: "LoomNavigation", package: "Loom")
 let loomUI: Target.Dependency = .product(name: "LoomUI", package: "Loom")
@@ -27,6 +28,7 @@ let package = Package(
     name: "TelegramTheme",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "ChatBackground", targets: ["ChatBackground"]),
         .library(name: "ThemeInk", targets: ["ThemeInk"]),
         .library(name: "TelegramTheme", targets: ["TelegramTheme"]),
         .library(name: "TelegramThemeShare", targets: ["TelegramThemeShare"]),
@@ -40,6 +42,8 @@ let package = Package(
         .package(path: "../ApiCredentials"),
     ] + nativePackages,
     targets: [
+        .target(name: "ChatBackground", dependencies: chatBackground),
+        .testTarget(name: "ChatBackgroundTests", dependencies: ["ChatBackground", loomCore]),
         .target(
             name: "ThemeInk",
             dependencies: [loomCore, loomUI],
