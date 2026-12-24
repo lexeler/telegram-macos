@@ -19,7 +19,7 @@ final class PeerInfoPageHeaderActions {
     private var analytics: AnalyticsScreen = .peerInfo
     private let works = PeerInfoWorks()
     private lazy var state = PeerInfoHeaderActionState(perform: works.perform, wait: works.wait, cancel: works.cancelAll, opened: { [weak self] in
-        let via: AnalyticsValues.Via = Platform.current.input.nativeEvent?.type == .rightMouseDown ? .rightClick : .click
+        let via: AnalyticsValues.Via = Platform.current.input.currentEvent?.kind == .rightMouseDown ? .rightClick : .click
         Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self?.analytics ?? .peerInfo, via: via))
     }, selected: { [weak self] name in
         if let event = AnalyticsMenuItems.PeerInfoMore(rawValue: name) { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self?.analytics ?? .peerInfo)) }

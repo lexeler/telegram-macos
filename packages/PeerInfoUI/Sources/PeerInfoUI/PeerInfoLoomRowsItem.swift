@@ -302,7 +302,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         }
         guard let target = linkTarget(value) else { return }
         if let date = target.value as? TextViewFormattedDateData {
-            guard let control, let event = Platform.current.input.nativeEvent else { return }
+            guard let control, let event = Platform.current.input.currentEvent else { return }
             let items = date.contextMenuItems()
             guard !items.isEmpty else { return }
             LoomMenuHost.present(items, event: event, for: control)
@@ -349,7 +349,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
             row.launchApp?()
         case "menu":
             if row.profileRole["kind"] != nil, row.canCopy,
-               let event = (control as? LoomView)?.menuEvent ?? Platform.current.input.nativeEvent {
+               let event = (control as? LoomView)?.menuEvent ?? Platform.current.input.currentEvent {
                 scrollHost?.peerInfoShowMenu(for: self, event: event)
             }
         case "qr":
