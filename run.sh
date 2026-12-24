@@ -24,4 +24,23 @@ else
     swiftc -O "$here/main.swift" "$repo/packages/StarsUI/Sources/StripeTokens/StripeToken.swift" -o "$build/new-token"
     options=()
 fi
-python3 "$here/compare.py" "$build/old-token" "$build/new-token" "${2:-5000}" ${options[@]+"${options[@]}"}
+# The old SDK never closes its sessions, so one program can only handle a part of the cards before it runs out of open files.
+total=${2:-5000} seed=${SEED:-1} part=${PART:-100}
+[ "$(ulimit -n)" = unlimited ] || [ "$(ulimit -n)" -ge 1024 ] || ulimit -n 1024 2>/dev/null || part=40
+done=0 failed=0
+while [ "$done" -lt "$total" ]; do
+    count=$((total - done < part ? total - done : part))
+    SEED=$((seed * 100000 + done)) python3 "$here/compare.py" "$build/old-token" "$build/new-token" "$count" ${options[@]+"${options[@]}"} > "$build/part" || { cat "$build/part"; failed=1; }
+    cat "$build/part" >> "$build/all"
+    done=$((done + count))
+done
+python3 - "$build/all" <<'END'
+import ast, collections, re, sys
+cards, different, answers = 0, collections.Counter(), collections.Counter()
+for line in open(sys.argv[1]):
+    match = re.match(r"(\d+) cards; different: (\{.*?\}) ; answers: (\{.*\})$", line)
+    if match:
+        cards += int(match[1]); different.update(ast.literal_eval(match[2])); answers.update(ast.literal_eval(match[3]))
+print("Total:", cards, "cards; different:", dict(different), "; answers:", dict(answers))
+END
+exit $failed
