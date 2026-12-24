@@ -20,11 +20,26 @@ private extension LoomPictureDrawing {
 private struct ThemeArtworkCanvas {
     enum Blend { case normal, copy, difference, erase }
 
+    private struct Paint {
+        let bytes: [UInt8]
+        let bytesPerRow: Int
+        let bytesPerPixel: Int
+    }
+
+    private struct Tap {
+        let first: Int
+        let second: Int
+        let weight: UInt16
+    }
+
+    private static let sixteenths: [UInt16] = [0, 1, 2, 4, 8, 12, 14, 15, 16]
+
     private let size: CGSize
     private let scale: CGFloat
     private let rotated: Bool
     private let width: Int
     private let height: Int
+    private let fillsWholePixels: Bool
     private var pixels: [UInt8]
     private var coverage: [UInt8]?
     private var isFlipped = false
@@ -33,6 +48,8 @@ private struct ThemeArtworkCanvas {
     init(size: CGSize, scale: CGFloat, rotated: Bool) {
         let blank = LoomPictureDrawing(size: size, scale: scale)
         (self.size, self.scale, self.rotated, width, height) = (size, blank.scale, rotated, blank.pixelWidth, blank.pixelHeight)
+        fillsWholePixels = size.width * blank.scale == CGFloat(blank.pixelWidth) && size.height * blank.scale == CGFloat(blank.pixelHeight)
+            && LoomRuntimeLimits.bitmap(width: CGFloat(blank.pixelWidth), height: CGFloat(blank.pixelHeight), scale: 1) != nil
         pixels = [UInt8](repeating: 0, count: width * height * 4)
     }
 
@@ -43,30 +60,30 @@ private struct ThemeArtworkCanvas {
         switch layer {
         case let .shape(svg, color, copy):
             guard let mask = shapeMask(svg) else { return }
-            composite(picture { $0.fill($0.bounds, color.cgColor) }, copy ? .copy : .normal, mask: mask)
+            composite(paint(color.cgColor), copy ? .copy : .normal, mask: mask)
         case let .clip(svg):
             if let mask = shapeMask(svg) { clip(mask) }
         case let .mask(image):
             if rotated { isFlipped.toggle() }
-            clip(alpha(of: picture { $0.stencil(image, in: $0.bounds) }))
+            clip(stretchedAlpha(of: image) ?? alpha(of: picture { $0.stencil(image, in: $0.bounds) }))
         case .difference:
             blend = .difference
         case let .fill(color):
-            composite(picture { $0.fill($0.bounds, color) }, blend)
+            composite(paint(color), blend)
         case .clear:
-            composite(picture { $0.fill($0.bounds, .black) }, .erase)
+            composite(paint(.black), .erase)
         case let .stroke(color, lineWidth, inset):
             let outer = alpha(of: picture { $0.fillEllipse(bounds.insetBy(dx: inset - lineWidth / 2, dy: inset - lineWidth / 2), .black) })
             let inner = alpha(of: picture { $0.fillEllipse(bounds.insetBy(dx: inset + lineWidth / 2, dy: inset + lineWidth / 2), .black) })
-            composite(picture { $0.fill($0.bounds, color.cgColor) }, blend, mask: zip(outer, inner).map { Self.product($0, 255 - $1) })
+            composite(paint(color.cgColor), blend, mask: zip(outer, inner).map { Self.product($0, 255 - $1) })
         case let .gradient(colors, cornerRadius):
             let mask = cornerRadius.flatMap { shapeMask("<rect width=\"\(size.width)\" height=\"\(size.height)\" rx=\"\($0)\"/>") }
             let start = CGPoint(x: 0, y: cornerRadius == nil ? 0 : size.height), end = CGPoint(x: cornerRadius == nil ? 0 : size.width, y: size.height)
-            composite(picture(flipped: isFlipped != rotated) { $0.fillGradient(colors.map(\.cgColor), from: start, to: end) }, blend, mask: mask)
+            composite(paint(picture(flipped: isFlipped != rotated) { $0.fillGradient(colors.map(\.cgColor), from: start, to: end) }), blend, mask: mask)
         case let .image(source, frame):
-            composite(picture(flipped: isFlipped != rotated) { $0.draw(source, in: frame) }, blend)
+            composite(paint(picture(flipped: isFlipped != rotated) { $0.draw(source, in: frame) }), blend)
         case let .imageCutout(source, frame):
-            composite(picture(flipped: isFlipped != rotated) { $0.stencil(source, in: frame) }, .erase)
+            composite(paint(picture(flipped: isFlipped != rotated) { $0.stencil(source, in: frame) }), .erase)
         }
     }
 
@@ -77,8 +94,56 @@ private struct ThemeArtworkCanvas {
         return drawing.image()
     }
 
+    private func paint(_ image: LoomPixelImage?) -> Paint? {
+        guard let image, image.width == width, image.height == height else { return nil }
+        return Paint(bytes: image.pixels, bytesPerRow: image.bytesPerRow, bytesPerPixel: 4)
+    }
+
+    private func paint(_ color: LoomColor) -> Paint? {
+        guard fillsWholePixels else { return paint(picture { $0.fill($0.bounds, color) }) }
+        var dot = LoomPictureDrawing(size: CGSize(width: 1, height: 1))
+        dot.fill(dot.bounds, color)
+        return dot.image().map { Paint(bytes: $0.pixels, bytesPerRow: 0, bytesPerPixel: 0) }
+    }
+
     private func shapeMask(_ svg: String) -> [UInt8]? {
-        ThemeShapeMasks.shared.mask(svg, size: size, scale: scale).map { mask in alpha(of: picture { $0.draw(mask, in: $0.bounds) }) }
+        ThemeShapeMasks.shared.mask(svg, size: size, scale: scale).map { mask in
+            stretchedAlpha(of: mask) ?? alpha(of: picture { $0.draw(mask, in: $0.bounds) })
+        }
+    }
+
+    private func stretchedAlpha(of image: LoomPixelImage) -> [UInt8]? {
+        guard fillsWholePixels, image.width <= width, image.height <= height else { return nil }
+        var drawing = LoomPictureDrawing(size: size, scale: scale)
+        if isFlipped { drawing.mirror(vertically: true) }
+        let place = drawing.transform.concatenating(CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: 0, ty: CGFloat(height))).inverted()
+        let across = CGFloat(image.width) / size.width, down = CGFloat(image.height) / size.height
+        let left = (place.a * 0.5 + place.tx) * across, top = (size.height - place.d * 0.5 - place.ty) * down
+        let columns = (0 ..< width).map { Self.tap(left + CGFloat($0) * place.a * across, of: image.width) }
+        var line = [UInt16](repeating: 0, count: image.width)
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        for row in 0 ..< height {
+            let rows = Self.tap(top - CGFloat(row) * place.d * down, of: image.height)
+            let upper = rows.first * image.bytesPerRow + 3, lower = rows.second * image.bytesPerRow + 3
+            for column in 0 ..< image.width {
+                line[column] = UInt16(image.pixels[upper + column * 4]) &* (16 - rows.weight) &+ UInt16(image.pixels[lower + column * 4]) &* rows.weight
+            }
+            let start = row * width
+            for (column, tap) in columns.enumerated() {
+                alpha[start + column] = UInt8(truncatingIfNeeded: (line[tap.first] &* (16 - tap.weight) &+ line[tap.second] &* tap.weight &+ 128) >> 8)
+            }
+        }
+        return alpha
+    }
+
+    private static func tap(_ center: CGFloat, of count: Int) -> Tap {
+        let center = max(0, min(Double(count), Double(center))), left = (center - 0.5).rounded(.down), low = Int(left)
+        let weight = sixteenths[Int((max(0, min(1, center - 0.5 - left)) * 8).rounded())]
+        guard weight > 0, low >= 0, low + 1 < count else {
+            let only = max(0, min(count - 1, low))
+            return Tap(first: only, second: only, weight: 0)
+        }
+        return Tap(first: low, second: low + 1, weight: weight)
     }
 
     private func alpha(of image: LoomPixelImage?) -> [UInt8] {
@@ -90,31 +155,58 @@ private struct ThemeArtworkCanvas {
         coverage = coverage.map { zip($0, mask).map(Self.product) } ?? mask
     }
 
-    private mutating func composite(_ source: LoomPixelImage?, _ blend: Blend, mask: [UInt8]? = nil) {
-        guard let source, source.width == width, source.height == height else { return }
+    private mutating func composite(_ paint: Paint?, _ blend: Blend, mask: [UInt8]? = nil) {
+        guard let paint else { return }
+        let covers = mask.map { mask in coverage.map { zip($0, mask).map(Self.product) } ?? mask } ?? coverage
+        var canvas: [UInt8] = []
+        swap(&canvas, &pixels)
+        defer { swap(&canvas, &pixels) }
+        if covers == nil, paint.bytesPerPixel == 0, paint.bytes[3] == 255, blend == .normal || blend == .copy {
+            let (first, second, third) = (paint.bytes[0], paint.bytes[1], paint.bytes[2])
+            for start in stride(from: 0, to: canvas.count, by: 4) { (canvas[start], canvas[start + 1], canvas[start + 2], canvas[start + 3]) = (first, second, third, 255) }
+            return
+        }
         for row in 0 ..< height {
             for column in 0 ..< width {
                 let place = row * width + column
-                let covered = Self.product(coverage?[place] ?? 255, mask?[place] ?? 255)
+                let covered = covers.map { UInt16($0[place]) } ?? 255
                 guard covered > 0 else { continue }
-                let from = row * source.bytesPerRow + column * 4, to = place * 4
-                let sourceAlpha = Self.product(source.pixels[from + 3], covered), alpha = pixels[to + 3]
-                for channel in 0 ..< 4 {
-                    let ink = Self.product(source.pixels[from + channel], covered), paper = pixels[to + channel]
-                    pixels[to + channel] = switch blend {
-                    case .normal: Self.sum(ink, Self.product(paper, 255 - sourceAlpha))
-                    case .copy: Self.sum(ink, Self.product(paper, 255 - covered))
-                    case .erase: Self.product(paper, 255 - sourceAlpha)
-                    case .difference where channel == 3: Self.sum(ink, Self.product(paper, 255 - sourceAlpha))
-                    case .difference: Self.difference(ink, paper, min(Self.product(ink, alpha), Self.product(paper, sourceAlpha)))
-                    }
+                var ink = Self.channels(paint.bytes, row * paint.bytesPerRow + column * paint.bytesPerPixel)
+                if covered < 255 { ink = Self.scaled(ink, covered) }
+                let to = place * 4, open = 255 - ink.w
+                switch blend {
+                case .normal where open == 0, .copy where covered == 255: break
+                case .normal: ink = Self.sum(ink, Self.scaled(Self.channels(canvas, to), open))
+                case .copy: ink = Self.sum(ink, Self.scaled(Self.channels(canvas, to), 255 - covered))
+                case .erase: ink = Self.scaled(Self.channels(canvas, to), open)
+                case .difference: ink = Self.difference(ink, Self.channels(canvas, to))
                 }
+                canvas[to] = UInt8(truncatingIfNeeded: ink.x)
+                canvas[to + 1] = UInt8(truncatingIfNeeded: ink.y)
+                canvas[to + 2] = UInt8(truncatingIfNeeded: ink.z)
+                canvas[to + 3] = UInt8(truncatingIfNeeded: ink.w)
             }
         }
     }
 
     private static func product(_ lhs: UInt8, _ rhs: UInt8) -> UInt8 { UInt8((Int(lhs) * Int(rhs) + 127) / 255) }
-    private static func sum(_ lhs: UInt8, _ rhs: UInt8) -> UInt8 { UInt8(min(255, Int(lhs) + Int(rhs))) }
-    private static func difference(_ ink: UInt8, _ paper: UInt8, _ shared: UInt8) -> UInt8 { UInt8(max(0, min(255, Int(ink) + Int(paper) - 2 * Int(shared)))) }
+
+    private static func channels(_ bytes: [UInt8], _ start: Int) -> SIMD4<UInt16> {
+        SIMD4(UInt16(bytes[start]), UInt16(bytes[start + 1]), UInt16(bytes[start + 2]), UInt16(bytes[start + 3]))
+    }
+
+    private static func scaled(_ channels: SIMD4<UInt16>, _ factor: UInt16) -> SIMD4<UInt16> {
+        let value = channels &* factor &+ 128
+        return (value &+ (value &>> 8)) &>> 8
+    }
+
+    private static func sum(_ lhs: SIMD4<UInt16>, _ rhs: SIMD4<UInt16>) -> SIMD4<UInt16> { pointwiseMin(lhs &+ rhs, SIMD4(repeating: 255)) }
+
+    private static func difference(_ ink: SIMD4<UInt16>, _ paper: SIMD4<UInt16>) -> SIMD4<UInt16> {
+        let shared = pointwiseMin(scaled(ink, paper.w), scaled(paper, ink.w))
+        var result = pointwiseMin(ink &+ paper &- shared &* 2, SIMD4(repeating: 255))
+        result.w = sum(ink, scaled(paper, 255 - ink.w)).w
+        return result
+    }
 }
 #endif
