@@ -29,7 +29,8 @@ MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK fro
            "~/Library/org.swift.swiftpm/swift-sdks, or set LINUX_SWIFT_TOOLCHAIN and LINUX_SWIFT_SDK to their folders")
 CACHE_DAYS = 7
 CHECKED = ("regular", "executable")
-HOST_VIEW = {"packages/Loom"}
+MODULE_TYPES = (*CHECKED, "system", "binary")
+HOST_VIEW = {"packages/InstantPageRendering", "packages/Loom"}
 HOST = "PlatformMac"
 ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
@@ -119,10 +120,10 @@ def view(source, system):
     return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
-def dump(folder, linux, cache):
+def dump(folder, linux, cache, *, macos=False):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = handle.read()
-    if linux or "TELEGRAM_ENGINE" in source:
+    if linux or macos or "TELEGRAM_ENGINE" in source:
         source = view(source, "Linux" if linux else "macOS")
     key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
@@ -187,6 +188,7 @@ class Graph:
             links = [dependency_folder(engine, dependency) for dependency in manifest["dependencies"]]
             manifest["links"] = {name: os.path.join(root, "packages", os.path.basename(path)) for name, path in links if path}
             packages.append(engine)
+        self.packages = {self.label(folder): folder for folder in packages}
         for folder in packages:
             self.add(folder, manifests[folder])
         if engine:
@@ -207,9 +209,26 @@ class Graph:
     def recordable(self, module):
         return self.ours(module.folder) and module.kind in CHECKED and "Tests" not in os.path.relpath(module.path, module.folder).split(os.sep)
 
+    def check_allowlist(self, cache):
+        known = {f"{module.package}/{module.name}" for module in self.modules.values()}
+        missing_mac = set(self.mac) - known
+        missing_by_package = {}
+        for entry in missing_mac:
+            package, _, name = entry.rpartition("/")
+            missing_by_package.setdefault(package, set()).add(name)
+        confirmed = set()
+        for package in sorted(missing_by_package.keys() & self.packages.keys()):
+            manifest = dump(self.packages[package], False, cache, macos=True)
+            targets = {target["name"] for target in manifest["targets"] if target["type"] in MODULE_TYPES}
+            confirmed.update(f"{package}/{name}" for name in missing_by_package[package] & targets)
+        gone = (missing_mac - confirmed) | (self.libraries.keys() - known)
+        if gone:
+            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
+        return confirmed
+
     def add(self, folder, manifest):
         for record in manifest["targets"]:
-            if record["type"] in (*CHECKED, "system", "binary"):
+            if record["type"] in MODULE_TYPES:
                 module = Module(self.label(folder), folder, record, manifest)
                 module.mac = module.mac or f"{module.package}/{module.name}" in self.mac
                 self.modules[folder, module.name] = module
@@ -528,7 +547,7 @@ def main(argv):
     parser.add_argument("--errors", type=int, default=5, help="errors to print per module (default 5, 0 for all)")
     parser.add_argument("--update-baseline", action="store_true", help="record the modules that pass now; never drops one that fails")
     parser.add_argument("--engine", default=os.environ.get("LINUX_ENGINE_TREE"),
-                        help="tree staged by tools/portable-client/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
+                        help="folder staged by tools/engine/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
     parser.add_argument("--arch", default="x86_64" if platform.machine() == "x86_64" else "aarch64", choices=["x86_64", "aarch64"], help="Linux processor (default: this machine's)")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3), help="modules compiled at once")
     parser.add_argument("--cache", default=os.path.expanduser("~/Library/Caches/telegram-lint-linux" if sys.platform == "darwin" else "~/.cache/telegram-lint-linux"))
@@ -540,12 +559,14 @@ def main(argv):
         mac, libraries = load_allowed(root)
         toolchain = Toolchain(args.arch)
         graph = Graph(root, args.cache, os.path.realpath(args.engine) if args.engine else None, mac, libraries)
-        gone = {*mac, *libraries} - {f"{module.package}/{module.name}" for module in graph.modules.values()}
-        if gone:
-            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
+        hidden_mac = graph.check_allowlist(args.cache)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
         return 2
+    recorded_mac = sorted(f"{package}/{name}" for package, names in recorded.items() for name in names if f"{package}/{name}" in hidden_mac)
+    if recorded_mac:
+        print(f"error: recorded Linux modules are Mac only: {', '.join(recorded_mac)}")
+        return 1
     known = {(module.package, module.name): key for key, module in graph.modules.items() if graph.recordable(module)}
     kept = [(package, name) for package, names in recorded.items() for name in names if (package, name) in known]
     if args.names:
@@ -599,7 +620,7 @@ def main(argv):
     print(f"linux: {count} modules compile, {len(whole)} whole packages ({len(kept)} recorded, {len(mac)} Mac only), in {time.time() - started:.0f} s")
     if skipped:
         needs = sorted({name for pair in skipped for name in checker.results[known[pair]]["by"]})
-        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/portable-client/stage.py <folder> stages the engine into <folder>/tree, "
+        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/engine/stage.py <folder> stages the engine for --engine, "
               "scripts/configure_frameworks.sh builds the native libraries")
     unchecked = [pair for pair in failed if checker.results[known[pair]].get("absent")]
     if unchecked:
