@@ -126,4 +126,30 @@ final class ExportJsonWriterBufferTests: XCTestCase {
         XCTAssertEqual(messages.map { $0["id"] as? Int }, [1, nil, nil, 4])
         XCTAssertEqual(messages.map(\.count), [1, 0, 0, 1])
     }
+
+    #if os(Linux)
+    func testAFullDiskIsReportedWithItsErrorAndKeepsTheBytesThatFitted() throws {
+        let directory = makeDirectory()
+        let writer = ExportJsonWriter(baseURL: directory)
+        try writer.begin(about: "x")
+        writer.beginChats(about: "y")
+        writer.beginChat(name: "n", type: "personal_chat", id: 1)
+        let working = writer.handle
+        writer.handle = try FileHandle(forWritingTo: URL(fileURLWithPath: "/dev/full"))
+        defer { writer.handle?.closeFile() }
+        var messages = 0
+        while writer.writeError == nil, messages < 1_000 {
+            writer.appendMessage(message(messages))
+            messages += 1
+        }
+        let error = try XCTUnwrap(writer.writeError as NSError?)
+        XCTAssertEqual(error.domain, NSPOSIXErrorDomain)
+        XCTAssertEqual(error.code, Int(ENOSPC))
+        XCTAssertGreaterThan(messages, 10)
+        writer.endChat()
+        writer.finish()
+        XCTAssertTrue(writer.writeError as NSError? === error)
+        working?.closeFile()
+    }
+    #endif
 }
