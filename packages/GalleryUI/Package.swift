@@ -17,12 +17,13 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let galleryRules: Target = .target(
     name: "GalleryRules",
     dependencies: [
+        .product(name: "HLSPlayback", package: "HLSPlayback"),
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])
 let galleryRulesTests: Target = .testTarget(
     name: "GalleryRulesTests",
-    dependencies: ["GalleryRules", .product(name: "SharedCore", package: "SharedCore")])
+    dependencies: ["GalleryRules", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")])
 
 let package: Package
 if !portableOnly {
@@ -108,11 +109,17 @@ package = Package(name: "GalleryUI", targets: recognition + [
 ])
 if engine.isEmpty {
     galleryRules.dependencies = []
-    galleryRules.exclude = ["GalleryPhotoCaption.swift", "GallerySaveNotice.swift"]
+    galleryRules.exclude = [
+        "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift",
+        "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",
+    ]
     galleryRulesTests.dependencies = ["GalleryRules"]
-    galleryRulesTests.exclude = ["GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift"]
+    galleryRulesTests.exclude = [
+        "FramePreviewSourceTests.swift", "GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift",
+        "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
+    ]
 } else {
     package.products = [.library(name: "GalleryRules", targets: ["GalleryRules"])]
-    package.dependencies = ["Loom", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = ["HLSPlayback", "Loom", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
 }
 }
