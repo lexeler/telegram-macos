@@ -13,7 +13,7 @@ public enum LinuxRelaunchError: Error, Equatable {
     case noLock
 }
 
-final class LinuxRelaunch {
+public final class LinuxRelaunch: PlatformRelaunching {
     private static let lock = NSLock()
     private static var held: Int32?
 
@@ -29,6 +29,14 @@ final class LinuxRelaunch {
 
     init(_ system: System = System()) {
         self.system = system
+    }
+
+    public static func install() {
+        Platform.installRelaunch(LinuxRelaunch())
+    }
+
+    public func relaunchAfterExit() throws {
+        try schedule()
     }
 
     func program() throws -> String {

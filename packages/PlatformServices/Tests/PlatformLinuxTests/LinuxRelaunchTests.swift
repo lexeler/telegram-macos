@@ -3,7 +3,7 @@ import Foundation
 import PlatformServices
 import XCTest
 
-final class LinuxApplicationIdentityTests: XCTestCase {
+final class LinuxRelaunchTests: XCTestCase {
     private func relaunch(_ change: (inout LinuxRelaunch.System) -> Void = { _ in }) -> LinuxRelaunch {
         var system = LinuxRelaunch.System()
         system.environment = [:]
@@ -57,19 +57,12 @@ final class LinuxApplicationIdentityTests: XCTestCase {
         XCTAssertThrowsError(try failures[0].0.schedule()) { XCTAssertEqual($0 as? LinuxRelaunchError, .flatpak) }
     }
 
-    func testAnInstalledIdentityAnswersForEveryPlatformAndReadsTheNameOnce() throws {
-        defer { Platform.installApplicationIdentity(nil) }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("identity-\(UUID().uuidString)")
-        let model = root.appendingPathComponent("proc/device-tree/model")
-        try FileManager.default.createDirectory(at: model.deletingLastPathComponent(), withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try Data("First board".utf8).write(to: model)
+    func testAnInstalledRelaunchAnswersForEveryPlatform() {
+        defer { Platform.installRelaunch(nil) }
         let earlier = Platform.headless().application
-        let identity = LinuxApplicationIdentity(computer: LinuxComputerName(root: root, userNames: []), relaunch: relaunch { $0.exists = { _ in true } })
-        Platform.installApplicationIdentity(identity)
-        XCTAssertEqual(earlier.deviceModelName, "First board")
-        try Data("Second board".utf8).write(to: model)
-        XCTAssertEqual(Platform.headless().application.deviceModelName, "First board")
-        XCTAssertThrowsError(try earlier.relaunchAfterExit()) { XCTAssertEqual($0 as? LinuxRelaunchError, .flatpak) }
+        Platform.installRelaunch(relaunch { $0.exists = { _ in true } })
+        for application in [earlier, Platform.headless().application] {
+            XCTAssertThrowsError(try application.relaunchAfterExit()) { XCTAssertEqual($0 as? LinuxRelaunchError, .flatpak) }
+        }
     }
 }

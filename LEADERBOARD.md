@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 8768 | Legend | 701 | 91 | 70 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 8818 | Legend | 702 | 92 | 70 |
 | 2 🥈 | [@lexeler](https://github.com/lexeler) | 8561 | Legend | 122 | 91 | 18 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7719 | Legend | 368 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7198 | Legend | 330 | 59 | 3431 |
@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 15 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 16 | [@CBEPX](https://github.com/CBEPX) | 1688 | Legend | 27 | 17 | 12 |
-| 17 | [@Jevga22](https://github.com/Jevga22) | 1584 | Legend | 36 | 16 | 57 |
+| 17 | [@Jevga22](https://github.com/Jevga22) | 1594 | Legend | 37 | 16 | 57 |
 | 18 | [@null00x](https://github.com/null00x) | 1545 | Legend | 29 | 16 | 353 |
 | 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 20 | [@fizicore](https://github.com/fizicore) | 1457 | Legend | 28 | 17 | 51 |
@@ -86,13 +86,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 48 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 49 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 50 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
-| 51 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
-| 52 | [@vezmenov](https://github.com/vezmenov) | 533 | Core | 12 | 5 | – |
-| 53 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 54 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
-| 56 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
+| 50 | [@le-sanzhar](https://github.com/le-sanzhar) | 584 | Core | 10 | 7 | 9 |
+| 51 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
+| 52 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
+| 53 | [@vezmenov](https://github.com/vezmenov) | 533 | Core | 12 | 5 | – |
+| 54 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 55 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
 | 57 | [@korolevpavel](https://github.com/korolevpavel) | 500 | Core | 26 | 0 | 6 |
 | 58 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 59 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |

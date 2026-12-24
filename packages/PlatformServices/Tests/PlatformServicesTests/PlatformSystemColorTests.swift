@@ -74,10 +74,8 @@ final class PlatformSystemColorTests: XCTestCase {
         assert(under.systemColor(.selection, appearance: .light), [1, 0.702, 0.702, 1], accuracy: 0.004, "red under")
     }
 
-    func testWithoutAnInstalledIdentityThereIsNoNameAndNoRelaunch() {
-        Platform.installApplicationIdentity(nil)
-        let application = Platform.headless().application
-        XCTAssertEqual(application.deviceModelName, "")
-        XCTAssertThrowsError(try application.relaunchAfterExit())
+    func testWithoutAnInstalledRelaunchItIsRefused() {
+        Platform.installRelaunch(nil)
+        XCTAssertThrowsError(try Platform.headless().application.relaunchAfterExit())
     }
 }
