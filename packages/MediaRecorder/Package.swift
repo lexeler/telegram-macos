@@ -14,7 +14,6 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
-    ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
 ]
 
 let package = Package(
@@ -24,7 +23,11 @@ let package = Package(
         .library(name: "AppTooltips", targets: ["AppTooltips"]),
         .library(name: "MediaRecorder", targets: ["MediaRecorder"]),
     ],
-    dependencies: [.package(name: "Loom", path: "../Loom")] + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
@@ -38,9 +41,17 @@ let package = Package(
             name: "MediaRecorderTests",
             dependencies: [
                 "MediaRecorder", "VoiceRecording",
-                .product(name: "OpusBinding", package: "OpusBinding"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
+            ]),
+        .testTarget(
+            name: "OpusBindingTests",
+            dependencies: [
+                "MediaRecorder", "VoiceRecording",
+                .product(name: "OpusBinding", package: "OpusBinding"),
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformVoiceMac", package: "PlatformMac"),
             ]),
     ]
 )

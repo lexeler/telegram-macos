@@ -20,10 +20,12 @@ let package = Package(
         .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
         .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
+        .library(name: "PlatformVoiceMac", targets: ["PlatformVoiceMac"]),
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
@@ -109,9 +111,16 @@ let package = Package(
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
             ]),
         .target(
+            name: "PlatformVoiceMac",
+            dependencies: [
+                .product(name: "OpusBinding", package: "OpusBinding"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
             name: "PlatformMac",
             dependencies: [
                 "IsolatedXPC",
+                "PlatformVoiceMac",
                 "MacPixels",
                 "PlatformMacSystem",
                 "AssetBytes",
