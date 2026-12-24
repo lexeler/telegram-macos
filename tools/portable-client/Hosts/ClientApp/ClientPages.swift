@@ -19,7 +19,7 @@ final class ClientPages {
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
-    private unowned let app: ClientApp
+    unowned let app: ClientApp
     let account: ClientAccount
     let labels: ClientLabels
     let avatars: ClientAvatars
@@ -35,6 +35,8 @@ final class ClientPages {
         var facts: ClientProfile?
         var title = ""
         var focus: [String] = []
+        var header: Screen?
+        var button = ""
     }
 
     private var stack: [Page] = []
@@ -146,9 +148,11 @@ final class ClientPages {
         while !stack.isEmpty { back() }
     }
 
-    func push(_ id: String, _ screen: Screen, title: String = "") {
+    var current: String? { stack.last?.id }
+
+    func push(_ id: String, _ screen: Screen, title: String = "", header: Screen? = nil, button: String = "") {
         _ = stack.last?.screen.send("willDisappear")
-        push(Page(id: id, screen: screen, title: title))
+        push(Page(id: id, screen: screen, title: title, header: header, button: button))
         guard screen.value("bar") == .null, screen.value("canSave") != .null, let settled = screen.settled else { return }
         screen.settled = { [weak self, weak screen] in
             let isChanged = settled()
@@ -176,6 +180,7 @@ final class ClientPages {
         case "contactAdd": show("contacts.add", [:])
         case "pageClosed": if stack.last?.screen.send("back") != true { back() }
         case "pageAction": act()
+        case "pageButton": _ = stack.last?.screen.send("rightButton")
         case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
         case "modalPrimary": _ = modal?.screen.send("primary")
         default: return false
@@ -234,11 +239,13 @@ final class ClientPages {
 
     private func showTitle() {
         let action = action.map { ["title": .string($0.title), "enabled": .bool($0.enabled), "loading": .bool($0.loading)] as Value } ?? .null
-        app.show(["page": stack.isEmpty ? .null : ["title": .string(title), "action": action]])
+        let button = stack.last.map { $0.screen.value($0.button) } ?? .null
+        app.show(["page": stack.isEmpty ? .null : ["title": .string(title), "action": action, "header": .bool(stack.last?.header != nil), "button": button]])
     }
 
     private func present() {
         app.place(stack.last?.screen, "page")
+        app.place(stack.last?.header, "page-header")
         destination.set(.single(stack.first.map { ["screen": .string($0.id), "ownProfile": .bool($0.peer == account.account.peerId)] } ?? .null))
         showTitle()
     }

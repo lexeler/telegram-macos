@@ -89,6 +89,10 @@ final class ClientApp {
             settings.key("escape", modifiers: 0)
             return true
         }
+        if let header = screens["page-header"], header.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
+            header.key("escape", modifiers: 0)
+            return true
+        }
         escaped = true
         return window?.send("escape") == true && escaped
     }

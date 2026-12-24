@@ -16,6 +16,7 @@ final class ClientLabels {
     private let year = DateFormatter()
     private let grouped = NumberFormatter()
     private let cash = NumberFormatter()
+    let dateSettings: Value
 
     init(_ strings: Environment, events: ClientEvents, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
         self.strings = strings
@@ -23,6 +24,7 @@ final class ClientLabels {
         self.account = account
         let order = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? "", mark = [".", "/", "-"].first(where: order.contains) ?? "."
         let numeric = order.contains("M\(mark)d") ? "M\(mark)d\(mark)yy" : "d\(mark)MM\(mark)yy"
+        dateSettings = ["h12": false, "monthFirst": .bool(order.contains("M\(mark)d")), "separator": .string(mark)]
         for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, numeric), (seen, "d.MM.yy")] {
             formatter.locale = locale
             formatter.dateFormat = format

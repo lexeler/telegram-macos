@@ -56,6 +56,7 @@ struct ClientParagraph {
             return entity.isShownFromSuspiciousPeer
         }
         var paragraphs = read(message.text, shown, side: side)
+        if let original = message.originalText { return paragraphs + [preview(original.heading, title: nil, body: original.text, side: side)] }
         guard allowsLinks, message.media.count == 1, let page = message.media.first as? TelegramMediaWebpage,
               case let .Loaded(content) = page.content, message.adAttribute == nil, !message.containsSecretMedia,
               let url = URL(string: content.url), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
@@ -192,6 +193,13 @@ extension ClientRun {
         default: break
         }
         if !link.isEmpty { color = "palette.linkBubble_" + side }
+    }
+}
+
+extension Message {
+    var originalText: (heading: String, text: String?)? {
+        guard case let .Loaded(page)? = media.lazy.compactMap({ $0 as? TelegramMediaWebpage }).first?.content, page.url.isEmpty, let heading = page.websiteName else { return nil }
+        return (heading, page.text.flatMap { $0.isEmpty ? nil : $0 })
     }
 }
 

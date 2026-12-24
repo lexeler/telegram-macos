@@ -10,7 +10,9 @@ struct ClientStructure {
         let open: (ClientPages, PeerId) -> Void
     }
 
-    static let pages: [String: Page] = [:]
+    static let pages: [String: Page] = [
+        "recentActions": Page(icon: "Icon_Profile_RecentLog") { $0.openEventLog($1) },
+    ]
 
     private let peer: Peer
     private let data: CachedPeerData?

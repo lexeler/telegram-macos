@@ -52,6 +52,10 @@ enum ClientSampleChannels {
         TelegramMediaImageRepresentation(dimensions: size, resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
     }
 
+    static func photo(_ index: Int, id: Int64? = nil) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id ?? Int64(index)), representations: [image(files[index].id, shapes[index])], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+
     private static func media(_ item: Item, _ id: Int64) -> [Media] {
         func file(_ type: String, _ resource: Int64, size: Int64? = nil, preview: TelegramMediaImageRepresentation? = nil, _ attributes: [TelegramMediaFileAttribute]) -> [Media] {
             [TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: resource), previewRepresentations: preview.map { [$0] } ?? [], videoThumbnails: [],
@@ -59,8 +63,7 @@ enum ClientSampleChannels {
         }
         switch item {
         case .text: return []
-        case let .photo(index):
-            return [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [image(files[index].id, shapes[index])], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
+        case let .photo(index): return [photo(index, id: id)]
         case .video:
             return file("video/mp4", files[3].id, preview: image(files[2].id, shapes[2]), [.Video(duration: 4, size: shapes[2], flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
         case let .file(name, size): return file("application/octet-stream", id, size: size, [.FileName(fileName: name)])

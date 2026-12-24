@@ -78,6 +78,8 @@ final class ClientAccount: LoomAppDataBackend {
         })
     }
 
+    private(set) lazy var eventLogs: ClientEventLogs = sample ? ClientSampleEventLogs(account.peerId) : ClientEngineEventLogs(engine)
+
     private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {

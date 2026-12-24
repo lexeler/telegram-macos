@@ -112,6 +112,11 @@ component TitleBar(title, action = nil) {
     }.padding(h: 10).frame(height: 50).fillWidth()
 }
 
+component PageClose() {
+    IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
+        .onTap { emit("pageClosed") }
+}
+
 component QuoteLine(title, text, icon) {
     HStack(spacing: 10, alignment: .center) {
         Icon(name: icon).frame(width: 20, height: 20)
@@ -233,10 +238,21 @@ ZStack(alignment: .topLeading) {
             Divider().frame(width: 1).fillHeight()
             if page != nil {
                 VStack(spacing: 0) {
-                    TitleBar(title: page.title, action: page.action) {
-                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
-                            .onTap { emit("pageClosed") }
-                    }.id("page-top")
+                    if page.header == true {
+                        ZStack(alignment: .topLeading) {
+                            Media("screen:page-header").fillWidth().fillHeight().id("page-header")
+                            HStack(alignment: .center) {
+                                PageClose()
+                                Spacer()
+                                if page.button != nil {
+                                    IconAction(image: page.button.image, size: 32).cornerRadius(16, curve: "circular").hoverColor("track").takesFocus(false).accessibility(l10n(page.button.label), role: "button").id("page-button")
+                                        .onTap { emit("pageButton") }
+                                }
+                            }.padding(h: 10).fillWidth().fillHeight()
+                        }.frame(height: 50).fillWidth().background("card").id("page-top")
+                    } else {
+                        TitleBar(title: page.title, action: page.action) { PageClose() }.id("page-top")
+                    }
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
                 }.fillWidth().fillHeight().background("listBackground")

@@ -509,7 +509,7 @@ final class ClientMain {
         showDraft()
     }
 
-    private func saved(_ notice: FileSaver.Notice) {
+    func saved(_ notice: FileSaver.Notice) {
         switch notice {
         case let .stored(file): app.ask(ClientDialog(title: file.lastPathComponent, text: file.path, single: true)) { _ in }
         case .failed(is Downloads.Interrupted): app.ask(ClientDialog(text: labels.text("LocalAgent.EngineService.DownloadIncomplete"), single: true)) { _ in }
@@ -551,7 +551,9 @@ extension ClientMain: ClientHistoryDelegate {
         if self.history === history { close() }
     }
 
-    func history(_ history: ClientHistory, visit link: String) {
+    func history(_ history: ClientHistory, visit link: String) { visit(link) }
+
+    func visit(_ link: String) {
         if link.hasPrefix(ClientLink.masked) {
             let target = String(link.dropFirst(ClientLink.masked.count))
             guard case .web = ClientRoute(target) else { return app.visit(target) }

@@ -78,6 +78,7 @@ struct ClientBubble {
     let media: ClientMedia
     let avatars: ClientAvatars
     var hidesIncomingLinks = false
+    var isLog = false
     var votes: [MessageId: ClientVote] = [:]
 
     static func color(_ peer: Peer?) -> String {
@@ -163,15 +164,15 @@ struct ClientBubble {
         if let item, item.isFloating {
             return floating(entry, item, left: left, avatar: grouped && !joined, bottom: joined ? 1 : Self.gap, reply: reply, replyWidth: wide)
         }
-        let isPicture = item.map { !$0.isCard } ?? false
+        let isPicture = item.map { !$0.isCard } ?? false, isOriginal = message.originalText != nil
         let grid = album.map { $0.grid(width: limit + 12, scale: CGFloat(Screen.scale)) }
         if isPicture && grid == nil { item?.shrink(to: limit + 12) }
-        let itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
+        var itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
         let card = item.flatMap { $0.kind == .file ? self.card($0, side: side, limit: limit) : nil }
         if let item {
             let size = grid?.size ?? item.size
             wide = max(wide, isPicture ? size.width - 12 : card?.width ?? size.width)
-            top = itemTop + size.height + 6
+            if !isOriginal { top = itemTop + size.height + 6 }
         }
 
         var call = ClientCallCard(message, labels.events, incoming: incoming)
@@ -201,7 +202,7 @@ struct ClientBubble {
         let edit = ClientRun(text: labels.text("Chat.Message.edited"), size: 11, color: stamp.color), editWidth = edited ? ceil(size(edit).width) + 4 : 0
         let failed = album?.failed ?? message.flags.contains(.Failed)
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
-        let meta = clock + editWidth + (incoming ? 0 : 20), last = call.map { $0.subtitleX + size($0.subtitle).width } ?? (paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit)
+        let meta = clock + editWidth + (incoming || isLog ? 0 : 20), last = call.map { $0.subtitleX + size($0.subtitle).width } ?? (paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit)
         let ballot = poll.map { self.ballot($0, side: side, limit: limit, room: meta + 12) }
         let chips = self.chips(message, side: side, limit: isPicture ? max(wide, 120) : limit), hasTail = call != nil || !paragraphs.isEmpty || chips != nil
         let dateGap = call != nil && chips == nil ? ClientCallCard.dateGap : 12
@@ -240,6 +241,10 @@ struct ClientBubble {
             }
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
             top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
+        }
+        if isOriginal, let item {
+            itemTop = top + 6
+            top = itemTop + item.size.height + 6
         }
         var elements: [Value] = [], actions: [(title: String, action: ClientRegion.Action)] = []
         if let call {
@@ -302,7 +307,7 @@ struct ClientBubble {
         var data = placed(frame, fill).fields ?? [:]
         data["boxes"] = .list(boxes)
         if !checks.isEmpty { data["marks"] = .list(checks) }
-        let sent = incoming ? [] : marks(end: over ? end - 2 : end, y: metaY + 1, failed: failed, sending: sending, read: album?.last.isRead ?? entry.isRead, ink: over ? "#ffffff" : "")
+        let sent = incoming || isLog ? [] : marks(end: over ? end - 2 : end, y: metaY + 1, failed: failed, sending: sending, read: album?.last.isRead ?? entry.isRead, ink: over ? "#ffffff" : "")
         let panel = CGRect(x: frame.minX + (incoming ? 6 : 0), y: frame.maxY + 4, width: frame.width - 6, height: ClientKeyboard.height(keyboard.count))
         let keys = ClientKeyboard.keys(keyboard, in: panel), buttons = keys.enumerated().map { self.button($1, index: $0, of: keys) }, titles = keys.map { key -> Value in
             let run = caption(key)
@@ -445,7 +450,7 @@ struct ClientBubble {
     }
 
     private func chips(_ message: Message, side: String, limit: CGFloat, over: Bool = false) -> Chips? {
-        guard let attribute = message.effectiveReactionsAttribute(isTags: message.areReactionsTags(accountPeerId: account)), !attribute.reactions.isEmpty else { return nil }
+        guard !isLog, let attribute = message.effectiveReactionsAttribute(isTags: message.areReactionsTags(accountPeerId: account)), !attribute.reactions.isEmpty else { return nil }
         let named = attribute.canViewList && attribute.recentPeers.count <= 3 && attribute.reactions.reduce(0) { $0 + Int($1.count) } == attribute.recentPeers.count
         var made = Chips(), x: CGFloat = 0, y: CGFloat = 0
         for reaction in ClientReactions.ordered(attribute.reactions) {
@@ -615,9 +620,9 @@ struct ClientBubble {
 
     private func floating(_ entry: MessageHistoryEntry, _ item: ClientItem, left: CGFloat, avatar: Bool, bottom: CGFloat, reply: Reply?, replyWidth: CGFloat) -> ClientRow {
         let message = entry.message, incoming = message.effectivelyIncoming(account), stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "#ffffff")
-        let place = CGRect(x: incoming ? left + 6 : width - item.size.width - 16, y: reply == nil ? 4 : 48, width: item.size.width, height: item.size.height), clock = ceil(size(stamp).width), wide = clock + 12 + (incoming ? 0 : 20)
+        let place = CGRect(x: incoming ? left + 6 : width - item.size.width - 16, y: reply == nil ? 4 : 48, width: item.size.width, height: item.size.height), clock = ceil(size(stamp).width), wide = clock + 12 + (incoming || isLog ? 0 : 20)
         let pill = CGRect(x: incoming ? place.maxX + 4 : place.minX - wide - 4, y: place.maxY - 18, width: wide, height: 18), edge = pill.maxX - 5
-        let sent = incoming ? [] : marks(end: edge, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
+        let sent = incoming || isLog ? [] : marks(end: edge, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
         var regions: [ClientRegion] = [], chrome: [String: Value] = [:], data: [String: Value]
         if avatar { portrait(message, bottom: place.maxY, &chrome, &regions) }
         if item.kind == .round {
