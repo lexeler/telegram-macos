@@ -2,6 +2,20 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+
+let appKitPackage: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
+let appKitTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]
+let appKitTestFiles = [
+    "PaymentsUI/PaymentWebLockdownTests.swift", "PaymentsUI/UITestBootstrap.swift",
+    "ProfileGiftBackgroundTests.swift", "StarsTestTheme.swift",
+]
+
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
@@ -35,9 +49,9 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
+    ] + appKitPackage + deps.map { .package(name: $0.0, path: $0.1) },
     targets: starsRules + [
         .target(
             name: "StarsUI",
@@ -69,19 +83,14 @@ let package = Package(
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ],
-            path: "Tests/StarsUITests"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
+            ] + appKitTests,
+            path: "Tests/StarsUITests",
+            exclude: portableOnly ? appKitTestFiles : []),
     ]
 )
 
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
-if portableOnly {
+if portableOnly && engine.isEmpty {
 package.platforms = nil
 package.products = []
 package.dependencies = [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")]
