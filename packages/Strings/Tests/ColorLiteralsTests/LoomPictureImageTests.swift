@@ -28,5 +28,36 @@ final class LoomPictureImageTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(platform.imageData(native, typeIdentifier: "public.png")), platform.pngData(same))
         XCTAssertEqual(try XCTUnwrap(platform.averageColor(of: native, in: .sRGB)), platform.averageColor(of: same, in: .sRGB))
     }
+
+    func testChannelsMoveForEverySizeAndRowPadding() throws {
+        var seed: UInt64 = 7
+        func byte() -> UInt8 {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return UInt8(truncatingIfNeeded: seed >> 33)
+        }
+        for width in [1, 2, 3, 4, 5, 8, 31, 257] {
+            for height in [1, 2, 7] {
+                for padding in [0, 1, 4, 13] {
+                    for spare in [0, 9] {
+                        let stride = width * 4 + padding
+                        let source = (0 ..< stride * height + spare).map { _ in byte() }
+                        let image = try XCTUnwrap(LoomPixelImage(width: width, height: height, bytesPerRow: stride, pixels: source))
+                        var swapped: [UInt8] = [], tight: [UInt8] = []
+                        for row in 0 ..< height {
+                            for pixel in (0 ..< width).map({ row * stride + $0 * 4 }) {
+                                swapped += [source[pixel + 2], source[pixel + 1], source[pixel], source[pixel + 3]]
+                                tight += source[pixel ..< pixel + 4]
+                            }
+                        }
+                        let converted = PlatformImage(image)
+                        XCTAssertEqual(converted.pixels?.premultipliedRGBA, Data(swapped), "\(width)x\(height) \(padding) \(spare)")
+                        let back = try XCTUnwrap(converted.cgImage)
+                        XCTAssertEqual(back.pixels, tight, "\(width)x\(height) \(padding) \(spare)")
+                        XCTAssertEqual(back.bytesPerRow, width * 4)
+                    }
+                }
+            }
+        }
+    }
 }
 #endif

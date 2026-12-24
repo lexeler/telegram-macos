@@ -25,15 +25,23 @@ extension LoomPixelImage: @retroactive PlatformImageSource {
     public var platformImage: PlatformImage { PlatformImage(self) }
 }
 
+private func swapRedAndBlue(_ pixels: inout [UInt8]) {
+    for index in stride(from: 0, to: pixels.count - 3, by: 4) {
+        let first = pixels[index]
+        pixels[index] = pixels[index + 2]
+        pixels[index + 2] = first
+    }
+}
+
 public extension PlatformImage {
     init(_ image: LoomPixelImage) {
+        let row = image.width * 4
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(image.width * image.height * 4)
-        for row in 0 ..< image.height {
-            for pixel in stride(from: row * image.bytesPerRow, to: row * image.bytesPerRow + image.width * 4, by: 4) {
-                bytes += [image.pixels[pixel + 2], image.pixels[pixel + 1], image.pixels[pixel], image.pixels[pixel + 3]]
-            }
+        bytes.reserveCapacity(row * image.height)
+        for start in stride(from: 0, to: image.height * image.bytesPerRow, by: image.bytesPerRow) {
+            bytes.append(contentsOf: image.pixels[start ..< start + row])
         }
+        swapRedAndBlue(&bytes)
         self.init(width: image.width, height: image.height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)))!
     }
 
@@ -44,7 +52,7 @@ public extension PlatformImage {
 
     private var converted: LoomPixelImage? {
         guard var bytes = pixels(width: width, height: height, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
-        for index in stride(from: 0, to: bytes.count - 3, by: 4) { bytes.swapAt(index, index + 2) }
+        swapRedAndBlue(&bytes)
         return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: bytes)
     }
 }
