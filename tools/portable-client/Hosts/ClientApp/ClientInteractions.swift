@@ -100,9 +100,11 @@ extension ClientMain {
         let group = message.id.peerId.namespace != Namespaces.Peer.CloudUser
         switch button.action {
         case .text: history.send(button.title, reply: group ? message.id : nil)
-        case let .url(link), let .urlAuth(link, _): self.history(history, visit: ClientLink.masked + link)
-        case let .callback(requiresPassword, data): if !requiresPassword { call(message, isGame: false, data: data) }
-        case .openWebApp: call(message, isGame: true, data: nil)
+        case let .url(link): self.history(history, visit: ClientLink.masked + link)
+        case let .urlAuth(link, id): bots.logIn(link, for: message.id, button: id)
+        case let .callback(requiresPassword, data): bots.call(message.id, data: data, needsPassword: requiresPassword)
+        case let .requestPeer(type, id, limit): bots.choose(type, limit: limit, for: message.id, button: id)
+        case .openWebApp: bots.call(message.id, isGame: true)
         case .requestPhone: sharePhone(message, history)
         case let .switchInline(samePeer, query, _):
             guard let name = (message.attributes.lazy.compactMap { ($0 as? InlineBotMessageAttribute)?.peerId }.first.flatMap { message.peers[$0] } ?? message.author)?.addressName else { return }
@@ -121,24 +123,8 @@ extension ClientMain {
         case let .copyText(text):
             _ = Screen.copy(text)
             app.toast(labels.text("Share.Link.Copied"))
-        case .requestMap, .payment, .setupPoll, .openWebView, .requestPeer, .disabled: break
+        case .requestMap, .payment, .setupPoll, .openWebView, .disabled: break
         }
-    }
-
-    private func call(_ message: Message, isGame: Bool, data: MemoryBuffer?) {
-        let request = app.sample ? ClientSample.answer(data) : engine.messages.requestMessageActionCallback(messageId: message.id, isGame: isGame, password: nil, data: data)
-        answering.set((request |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .none: break
-            case let .alert(text): self.app.ask(ClientDialog(text: text, single: true)) { _ in }
-            case let .toast(text): self.app.toast(text)
-            case let .url(link): if let history = self.history { self.history(history, visit: ClientLink.masked + link) }
-            }
-        }, error: { [weak self] _ in
-            guard let self else { return }
-            self.app.toast(self.labels.text("BotsActions.AnswerTimedOut"))
-        }))
     }
 
     private func sharePhone(_ message: Message, _ history: ClientHistory) {

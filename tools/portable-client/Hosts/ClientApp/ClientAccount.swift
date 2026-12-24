@@ -440,8 +440,10 @@ final class ClientAccount: LoomAppDataBackend {
         }.start()
     }
 
+    func openTwoStep() { pages?.openTwoStep(passwords) }
+
     private func open(_ kind: String) {
-        if kind == "twoStep" { return pages?.openTwoStep(passwords) ?? () }
+        if kind == "twoStep" { return openTwoStep() }
         guard let settings = known else { return }
         switch kind {
         case "globalTimer":

@@ -36,9 +36,9 @@ struct ClientKeyboard {
 
     static func works(_ action: ReplyMarkupButtonAction) -> Bool {
         switch action {
-        case .text, .url, .urlAuth, .requestPhone, .switchInline, .openUserProfile, .copyText, .openWebApp: return true
-        case let .callback(requiresPassword, _): return !requiresPassword
-        case .requestMap, .payment, .setupPoll, .openWebView, .requestPeer, .disabled: return false
+        case .requestPeer(.createBot, _, _): return false
+        case .text, .url, .urlAuth, .callback, .requestPhone, .requestPeer, .switchInline, .openUserProfile, .copyText, .openWebApp: return true
+        case .requestMap, .payment, .setupPoll, .openWebView, .disabled: return false
         }
     }
 

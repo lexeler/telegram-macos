@@ -63,7 +63,7 @@ func leaveSearch() {
 
 on escape() {
     if dialog != nil {
-        emit("answered", "cancel")
+        emit("answered", dialog.dismissal)
     } else if menu != nil {
         emit("menuClosed")
     } else if modal != nil {
@@ -356,9 +356,11 @@ ZStack(alignment: .topLeading) {
         ZStack {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
-                TitleBar(title: modal.title) {
-                    IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
-                        .onTap { emit("modalClosed") }
+                if modal.title != "" {
+                    TitleBar(title: modal.title) {
+                        IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
+                            .onTap { emit("modalClosed") }
+                    }
                 }
                 if (modal.notice ?? "") != "" {
                     Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")

@@ -697,16 +697,17 @@ final class PeerPickerSession: LoomBoundLibrary {
                     return (items, prev.swap(q) != q, q)
                 }
             }
-        case let .botRequest(peerType, createGroup, createChannel, _, _):
+        case let .botRequest(peerType, createGroup, createChannel, limit, _):
+            let request = BotPeerRequest(type: peerType, limit: limit)
             return query |> mapToSignal { q in
                 return chatPeers(q) |> deliverOn(prepareQueue) |> map { peers in
-                    let (req, hasHeader) = Self.botRequirements(peerType)
-                    var items: [PickerItem] = peers.filter { Self.matchesBotRequest($0, peerType) }.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
+                    let req = request.requirements { PeerPickerHooks.shared.stringForRight($0.flag, $1, nil) }
+                    var items: [PickerItem] = peers.filter(request.allows).map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
                     if items.isEmpty && q.isEmpty {
                         let create: (() -> Void)? = switch peerType { case .channel: createChannel; case .group: createGroup; default: nil }
                         items.append(.botRequestEmpty(requirements: req, create: create))
                     }
-                    if hasHeader && !q.isEmpty {
+                    if request.hasRequirements && !q.isEmpty {
                         if items.isEmpty { items.append(.searchEmpty(theme.icons[.emptySearch])) }
                         items.insert(.requirements(req), at: 0)
                         switch peerType {
@@ -720,49 +721,6 @@ final class PeerPickerSession: LoomBoundLibrary {
             }
         case .facts:
             return .never()
-        }
-    }
-
-    private static func matchesBotRequest(_ peer: Peer, _ peerType: ReplyMarkupButtonRequestPeerType) -> Bool {
-        func matchUser(_ expected: Bool?) -> Bool {
-            guard let expected else { return true }
-            return (peer.usernames.first(where: \.isActive)?.username ?? peer.username != nil) == expected
-        }
-        func matchRights(_ required: TelegramChatAdminRights?, legacy: Bool) -> Bool {
-            guard let required else { return true }
-            if let ch = peer as? TelegramChannel { return required.rights.intersection(ch.adminRights?.rights ?? []) == required.rights }
-            return legacy && peer.isAdmin
-        }
-        switch peerType {
-        case .createBot: return false
-        case let .user(u):
-            guard (peer.isUser || peer.isBot), !peer.isDeleted, peer.isBot == (u.isBot ?? false) else { return false }
-            return u.isPremium.map { peer.isPremium == $0 } ?? true
-        case let .group(g):
-            guard peer.isGroup || peer.isSupergroup || peer.isGigagroup, !g.isCreator || peer.groupAccess.isCreator, matchUser(g.hasUsername), g.isForum.map({ peer.isForum == $0 }) ?? true, !g.botParticipant || peer.groupAccess.canAddMembers else { return false }
-            return matchRights(g.userAdminRights, legacy: true)
-        case let .channel(c):
-            guard peer.isChannel, !c.isCreator || peer.groupAccess.isCreator, matchUser(c.hasUsername) else { return false }
-            return matchRights(c.userAdminRights, legacy: false)
-        }
-    }
-
-    private static func botRequirements(_ peerType: ReplyMarkupButtonRequestPeerType) -> (Value, Bool) {
-        let base: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages, .canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins, .canBeAnonymous, .canManageCalls, .canManageTopics]
-        let groupFlags: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages, .canPostStories, .canEditStories, .canDeleteStories, .canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins, .canBeAnonymous, .canManageCalls, .canManageTopics]
-        func rights(_ r: TelegramChatAdminRights?, stories: Bool) -> [Value] {
-            guard let r else { return [] }
-            return (stories ? groupFlags : base).compactMap { r.rights.contains($0) ? .string(PeerPickerHooks.shared.stringForRight($0, true, nil)) : nil }
-        }
-        switch peerType {
-        case .createBot: return (.record(["kind": .string("createBot"), "adminRights": .list([])]), false)
-        case let .user(u): return (.record(["kind": .string("user"), "isPremium": u.isPremium.map(Value.bool) ?? .null, "adminRights": .list([])]), u.isPremium != nil)
-        case let .group(g):
-            let h = g.userAdminRights != nil || g.isForum != nil || g.isCreator || g.hasUsername != nil
-            return (.record(["kind": .string("group"), "hasUsername": g.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(g.isCreator), "isForum": g.isForum.map(Value.bool) ?? .null, "adminRights": .list(h ? rights(g.userAdminRights, stories: true) : [])]), h)
-        case let .channel(c):
-            let h = c.userAdminRights != nil || c.isCreator || c.hasUsername != nil
-            return (.record(["kind": .string("channel"), "hasUsername": c.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(c.isCreator), "adminRights": .list(h ? rights(c.botAdminRights, stories: false) : [])]), h)
         }
     }
 
@@ -856,12 +814,6 @@ public enum LoomPeerPicker {
             if modal == nil { completion(false) }
             return
         }
-        let titleKey: String = switch peerType {
-        case let .user(u): u.isBot == true ? (maxQuantity > 1 ? "ChoosePeer.Title.Bot.Multiple" : "ChoosePeer.Title.Bot") : (maxQuantity > 1 ? "ChoosePeer.Title.User.Multiple" : "ChoosePeer.Title.User")
-        case .group: "ChoosePeer.Title.Group"
-        case .channel: "ChoosePeer.Title.Channel"
-        case .createBot: ""
-        }
         var handled = false
         let invoke: ([PeerId]) -> Void = { ids in
             handled = true
@@ -881,6 +833,6 @@ public enum LoomPeerPicker {
             guard LoomScreens.open("channel.create", context: context, native: ["requiresUsername": requiresUsername, "onComplete": onComplete], presentation: .push) != nil else { return }
             LoomModals.closeAll(in: window)
         }
-        _ = present(window: window, context: context, title: translate(key: titleKey, []), source: .botRequest(peerType: peerType, createGroup: createGroup, createChannel: createChannel, limit: maxQuantity, window: window), limit: maxQuantity).start(next: invoke, completed: { if !handled { completion(false) } })
+        _ = present(window: window, context: context, title: translate(key: BotPeerRequest(type: peerType, limit: maxQuantity).title, []), source: .botRequest(peerType: peerType, createGroup: createGroup, createChannel: createChannel, limit: maxQuantity, window: window), limit: maxQuantity).start(next: invoke, completed: { if !handled { completion(false) } })
     }
 }

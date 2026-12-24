@@ -267,7 +267,7 @@ final class ClientApp {
         let cancel = dialog.single ? "" : dialog.cancel.isEmpty ? dialog.third.isEmpty ? strings.localized("Alert.Cancel") : "" : dialog.cancel
         window?.show(["dialog": [
             "title": .string(dialog.title), "text": .string(dialog.text), "ok": .string(dialog.ok.isEmpty ? strings.localized("Alert.OK") : dialog.ok),
-            "cancel": .string(cancel), "third": .string(dialog.third), "destructive": .bool(dialog.destructive),
+            "cancel": .string(cancel), "third": .string(dialog.third), "destructive": .bool(dialog.destructive), "dismissal": .string(dialog.dismissal),
         ]])
     }
 

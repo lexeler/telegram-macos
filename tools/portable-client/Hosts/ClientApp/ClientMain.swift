@@ -66,7 +66,7 @@ final class ClientMain {
     private let draftReplyLookup = MetaDisposable()
     private lazy var draftStore = ClientDraftStore(engine: engine)
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
-    let answering = MetaDisposable()
+    let bots: ClientBotRequests
     private let offering = MetaDisposable()
     private var available: AvailableReactions?
     private var isPremium = false
@@ -84,7 +84,9 @@ final class ClientMain {
         avatars = ClientAvatars(labels, pictures: pictures)
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
+        bots = ClientBotRequests(app.sample ? ClientSampleBots(account) : ClientEngineBots(engine: engine))
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
+        bots.main = self
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
@@ -137,7 +139,7 @@ final class ClientMain {
         facts.dispose()
         limiting.dispose()
         countries.dispose()
-        answering.dispose()
+        bots.cancel()
         offering.dispose()
     }
 
@@ -378,6 +380,7 @@ final class ClientMain {
     private func enter(_ place: PeerAndThreadId, isScheduled: Bool = false) -> Bool {
         history?.type(false)
         media.stop()
+        bots.cancel()
         do {
             header = ClientChatHeader()
             keyboard = nil
@@ -969,6 +972,7 @@ extension ClientMain {
         history?.type(false)
         history = nil
         keyboard = nil
+        bots.cancel()
         showTabs(false)
         chats?.select(nil)
         pages.location.set(.single([:]))

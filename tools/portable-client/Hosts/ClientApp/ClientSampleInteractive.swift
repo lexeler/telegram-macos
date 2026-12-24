@@ -5,7 +5,7 @@ import TelegramCore
 
 extension ClientSample {
     static let trip = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(12))
-    private static let guide = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(11)), accessHash: .personal(11), firstName: "Trip Guide", lastName: nil, username: "trip_guide_sample", phone: nil, photo: [],
+    static let guide = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(11)), accessHash: .personal(11), firstName: "Trip Guide", lastName: nil, username: "trip_guide_sample", phone: nil, photo: [],
                                             botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
                                             profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
@@ -39,8 +39,12 @@ extension ClientSample {
                                       recentPeers: recent.map { .init(value: $0.1, isLarge: false, isUnseen: false, isMy: false, peerId: people[$0.0].id, timestamp: now) }, topPeers: [])
         }
         let menu = keys([[("Check in", .callback(requiresPassword: false, data: MemoryBuffer(data: Data("toast".utf8))), .init(color: .success, iconFileId: nil)), ("Cancel trip", .callback(requiresPassword: false, data: MemoryBuffer(data: Data("alert".utf8))), .init(color: .danger, iconFileId: nil))],
+                         [("Change the booking", .callback(requiresPassword: true, data: MemoryBuffer(data: Data("password".utf8))), nil), ("Log in to the site", .urlAuth(url: "https://example.org/cabin", buttonId: 1), nil)],
                          [("Open the map", .url("https://telegram.org/faq"), nil)], [("Copy the code", .copyText(payload: "LAKE-42"), nil), ("Ask here", .switchInline(samePeer: true, query: "weather", peerTypes: []), nil)]], [.inline])
-        let panel = keys([[("Weather", .text, nil), ("Packing list", .text, nil)], [("Share my number", .requestPhone, nil)]], [.once])
+        let panel = keys([[("Weather", .text, nil), ("Packing list", .text, nil)], [("Share my number", .requestPhone, nil)],
+                          [("Choose the crew", .requestPeer(peerType: .user(.init(isBot: false, isPremium: nil)), buttonId: 1, maxQuantity: 3), nil),
+                           ("Choose a group", .requestPeer(peerType: .group(.init(isCreator: false, hasUsername: nil, isForum: nil, botParticipant: false, userAdminRights: TelegramChatAdminRights(rights: [.canInviteUsers, .canPinMessages]), botAdminRights: TelegramChatAdminRights(rights: [.canPinMessages]))), buttonId: 2, maxQuantity: 1), nil),
+                           ("Choose my forum", .requestPeer(peerType: .group(.init(isCreator: true, hasUsername: true, isForum: true, botParticipant: false, userAdminRights: nil, botAdminRights: nil)), buttonId: 3, maxQuantity: 1), nil)]], [.once])
         let lines: [(author: Peer, text: String, media: [Media], attributes: [MessageAttribute])] = [
             (people[0], "The cabin is booked for Saturday", [], [reactions([(.builtin("👍"), 12, false), (.builtin("❤"), 5, true), (.custom(8902), 3, false), (.builtin("🔥"), 1, false)])]),
             (own, "I can drive, three seats are free", [], [reactions([(.builtin("🔥"), 2, false)], [(0, .builtin("🔥")), (1, .builtin("🔥"))])]),
@@ -86,10 +90,5 @@ extension ClientSample {
 
     static func close(_ postbox: Postbox, _ id: MessageId) -> Signal<Void, NoError> {
         change(postbox, id) { poll($0.pollId.id, $0.text, $0.options, kind: $0.kind, publicity: $0.publicity, correct: $0.correctAnswers, results: $0.results, closed: true) } |> map { _ in }
-    }
-
-    static func answer(_ data: MemoryBuffer?) -> Signal<MessageActionCallbackResult, MessageActionCallbackError> {
-        let isAlert = data?.makeData() == Data("alert".utf8)
-        return .single(isAlert ? .alert("The trip can be cancelled until Friday.") : .toast("You are checked in")) |> delay(0.2, queue: .mainQueue())
     }
 }

@@ -1,4 +1,8 @@
+import "./channel.admin.labels.loom"
+
 state output = nil
+
+on adminRight(f) { output = permissionTitle(f.id, f.group, false, false) }
 
 func stars(amount) = l10nPlural("Star.List.Item.Count", amount)
 

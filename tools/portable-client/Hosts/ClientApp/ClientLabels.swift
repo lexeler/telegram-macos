@@ -53,6 +53,8 @@ final class ClientLabels {
 
     func text(_ key: String, _ number: Int) -> String { strings.formatted(key, [.int(number)]) ?? strings.localized(key) }
 
+    func right(_ id: String, isGroup: Bool) -> String { events.own("adminRight", ["id": .string(id), "group": .bool(isGroup)])?.asString ?? "" }
+
     func album(photos: Int, videos: Int) -> String {
         var parts: [String] = []
         if photos > 0 { parts.append(strings.formatted("PeerInfo.MediaList.Photos", [.int(photos)]) ?? text("Chat.List.Photo")) }

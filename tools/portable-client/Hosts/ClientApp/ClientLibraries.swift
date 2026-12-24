@@ -65,9 +65,10 @@ final class ClientLibraries: ScreenLibraries {
         result.implementAsync("ui.ask") { [weak self] arguments, call in
             let spec = arguments.first?.fields ?? [:]
             func field(_ name: String) -> String { spec[name]?.asString ?? "" }
-            let dialog = ClientDialog(title: field("title"), text: field("text"), ok: field("ok"), cancel: field("cancel"), third: field("third"),
-                                      single: spec["single"]?.isTruthy == true, destructive: spec["destructive"]?.isTruthy == true)
-            self?.app?.ask(dialog) { call.reply(["button": .string($0), "ok": .bool($0 != "cancel")]) }
+            let runs = spec["text"]?.asList?.compactMap { $0.fields?["text"]?.asString }.joined()
+            let dialog = ClientDialog(title: field("title"), text: runs ?? field("text"), ok: field("ok"), cancel: field("cancel"), third: field("third"),
+                                      single: spec["single"]?.isTruthy == true, destructive: spec["destructive"]?.isTruthy == true, dismissal: "dismissed")
+            self?.app?.ask(dialog) { call.reply(["button": .string($0 == "dismissed" ? "cancel" : $0), "ok": .bool(!["cancel", "dismissed"].contains($0)), "dismissed": .bool($0 == "dismissed")]) }
         }
         result.implementAction("ui.info") { [weak self] arguments, _ in
             self?.app?.ask(ClientDialog(text: text(arguments, 0), single: true)) { _ in }
@@ -109,4 +110,5 @@ struct ClientDialog {
     var third = ""
     var single = false
     var destructive = false
+    var dismissal = "cancel"
 }

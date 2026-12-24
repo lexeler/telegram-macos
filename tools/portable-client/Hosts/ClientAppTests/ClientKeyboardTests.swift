@@ -19,7 +19,8 @@ final class ClientKeyboardTests: XCTestCase {
 
     func testOnlySupportedActionsWork() {
         let data = MemoryBuffer(data: Data([1]))
-        XCTAssertTrue(ClientKeyboard.works(.callback(requiresPassword: false, data: data)))
-        for action in [ReplyMarkupButtonAction.callback(requiresPassword: true, data: data), .payment, .requestMap, .openWebView(url: "https://telegram.org", simple: true)] { XCTAssertFalse(ClientKeyboard.works(action)) }
+        func request(_ type: ReplyMarkupButtonRequestPeerType) -> ReplyMarkupButtonAction { .requestPeer(peerType: type, buttonId: 1, maxQuantity: 1) }
+        for action in [.callback(requiresPassword: false, data: data), .callback(requiresPassword: true, data: data), .urlAuth(url: "https://telegram.org", buttonId: 1), request(.user(.init(isBot: nil, isPremium: nil)))] as [ReplyMarkupButtonAction] { XCTAssertTrue(ClientKeyboard.works(action)) }
+        for action in [.payment, .requestMap, .setupPoll(isQuiz: nil), .openWebView(url: "https://telegram.org", simple: true), request(.createBot(.init(suggestedName: nil, suggestedUsername: nil)))] as [ReplyMarkupButtonAction] { XCTAssertFalse(ClientKeyboard.works(action)) }
     }
 }

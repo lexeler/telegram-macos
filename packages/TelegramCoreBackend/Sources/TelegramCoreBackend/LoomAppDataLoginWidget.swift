@@ -62,9 +62,7 @@ extension LoomAppDataAccountBackend {
             guard !accounts.isEmpty else { return }
             target.chooseAccount(accounts, inputEvent, inputSelected, call)
         case .loginWidgetDecline(let inputAccountId):
-            guard case let .url(url, _) = target.subject else { return }
-            let account = loginWidgetAccount(inputAccountId, for: call)
-            _ = TelegramEngine(account: account).messages.declineUrlAuth(url: url).startStandalone()
+            LoomLoginEngine(engine: TelegramEngine(account: loginWidgetAccount(inputAccountId, for: call)), subject: target.subject).declineLogin()
         default:
             break
         }
@@ -77,57 +75,9 @@ extension LoomAppDataAccountBackend {
         case .loginWidgetRefresh(let key), .loginWidgetVerify(let key, _), .loginWidgetAccept(let key, _, _, _): account = loginWidgetAccount(key, for: call)
         default: return call.fail("invalid")
         }
-        let targetEngine = TelegramEngine(account: account)
-        var settled = false
-        func finish(_ body: () -> Void) {
-            guard !settled else { return }
-            settled = true
-            body()
-        }
-        let disposable: Disposable
-        switch requestWrite.fields {
-        case .loginWidgetRefresh:
-            disposable = (targetEngine.messages.requestMessageActionUrlAuth(subject: target.subject) |> deliverOnMainQueue).start(next: { [hooks] result in
-                if case let .request(domain, bot, client, flags, codes, _) = result {
-                    hooks.present([bot], call)
-                    let title = bot.displayTitle
-                    let avatar = hooks.avatarName(bot.id) + ":letters:24"
-                    finish { call.reply(Self.loginWidgetPrompt(domain: domain, botTitle: title, avatar: avatar, client: client, flags: flags, codes: codes)) }
-                } else {
-                    finish { call.fail("failed") }
-                }
-            }, completed: {
-                finish { call.fail("failed") }
-            })
-        case .loginWidgetVerify(_, let inputCode):
-            guard case let .url(url, _) = target.subject else { return call.fail("failed") }
-            disposable = (targetEngine.messages.checkUrlAuthMatchCode(url: url, matchCode: inputCode) |> deliverOnMainQueue).start(next: { verified in
-                finish { call.reply(.bool(verified)) }
-            }, completed: {
-                finish { call.fail("failed") }
-            })
-        case .loginWidgetAccept(_, let inputWrite, let inputPhone, let code):
-            let signal = targetEngine.messages.acceptMessageActionUrlAuth(subject: target.subject, allowWriteAccess: Value.bool(inputWrite) == .bool(true), sharePhoneNumber: Value.bool(inputPhone) == .bool(true), matchCode: code) |> deliverOnMainQueue
-            disposable = signal.start(next: { result in
-                switch result {
-                case let .accepted(url):
-                    finish { call.reply(.record(["status": .string("accepted"), "url": url.map(Value.string) ?? .null])) }
-                case .default:
-                    finish { call.reply(.record(["status": .string("failed"), "url": .null])) }
-                default:
-                    finish { call.reply(.record(["status": .string("ignored"), "url": .null])) }
-                }
-            }, error: { _ in
-                finish { call.reply(.record(["status": .string("failed"), "url": .null])) }
-            }, completed: {
-                finish { call.reply(.record(["status": .string("ignored"), "url": .null])) }
-            })
-        default:
-            return call.fail("unsupported")
-        }
-        call.onCancel {
-            settled = true
-            disposable.dispose()
+        LoomLoginWidgetFlow.write(requestWrite, call, LoomLoginEngine(engine: TelegramEngine(account: account), subject: target.subject)) { [hooks] bot in
+            hooks.present([bot], call)
+            return (bot.displayTitle, hooks.avatarName(bot.id) + ":letters:24")
         }
     }
 
@@ -137,24 +87,5 @@ extension LoomAppDataAccountBackend {
 
     private func loginWidgetAccount(_ id: String, for call: LoomCall) -> Account {
         loginWidgetAccounts(for: call).first { String($0.0.id.int64) == id }?.0 ?? engine.account
-    }
-
-    static func loginWidgetPrompt(domain: String, botTitle: String, avatar: String, client: MessageActionUrlAuthResult.ClientData?, flags: MessageActionUrlAuthResult.Flags, codes: [String]?) -> Value {
-        .record([
-            "domain": .string(domain),
-            "bot": .string(botTitle),
-            "avatar": .string(avatar),
-            "client": client.map {
-                .record([
-                    "isApp": .bool($0.isApp), "appName": $0.appName.map(Value.string) ?? .null,
-                    "platform": .string($0.platform), "browser": .string($0.browser),
-                    "ip": .string($0.ip), "region": .string($0.region),
-                ])
-            } ?? .null,
-            "write": .bool(flags.contains(.requestWriteAccess)),
-            "phone": .bool(flags.contains(.requestPhoneNumber)),
-            "codeFirst": .bool(flags.contains(.showMatchCodesFirst)),
-            "codes": codes.map { .list($0.map(Value.string)) } ?? .null,
-        ])
     }
 }

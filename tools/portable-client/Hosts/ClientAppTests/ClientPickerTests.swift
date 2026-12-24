@@ -22,5 +22,7 @@ final class ClientPickerTests: XCTestCase {
         XCTAssertEqual(offered(["groups", "remote"]), [group.id, supergroup.id])
         XCTAssertEqual(offered(["channels", "remote"]), [news.id])
         XCTAssertEqual(offered(["contacts", "bots", "groups", "channels"], [group.id, news.id]), [person.id, bot.id, supergroup.id])
+        let users = BotPeerRequest(type: .user(.init(isBot: false, isPremium: nil)), limit: 1)
+        XCTAssertEqual(ClientPicker.offered(peers, ClientPicker.Request(title: "", kinds: [], offersOwn: true, bot: users), own: own.id).map(\.id), [person.id, own.id])
     }
 }

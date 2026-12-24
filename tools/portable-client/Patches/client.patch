@@ -1995,6 +1995,21 @@
                  return account.postbox.transaction { transaction -> AudioFileTranscription in
                      _internal_updateAudioTranscriptionTrialState(transaction: transaction) { current in
                          if let remaining = value.trialRemainsNum, remaining > 0 {
+--- a/Sources/TelegramCore/TelegramEngine/Messages/RequestMessageActionCallback.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/RequestMessageActionCallback.swift
+@@ -363,11 +363,7 @@
+             |> castError(MTRpcError.self)
+             |> mapToSignal { peer -> Signal<Api.UrlAuthResult?, MTRpcError> in
+                 if let inputPeer = apiInputPeer(peer) {
+-                    var msgFlags: Int32 = 1 << 1
+-                    if matchCode != nil {
+-                        msgFlags |= Int32(1 << 4)
+-                    }
+-                    return account.network.request(Api.functions.messages.acceptUrlAuth(flags: msgFlags, peer: inputPeer, msgId: messageId.id, buttonId: buttonId, url: nil, matchCode: matchCode, tonconnectSession: nil))
++                    return account.network.request(Api.functions.messages.acceptUrlAuth(flags: flags, peer: inputPeer, msgId: messageId.id, buttonId: buttonId, url: nil, matchCode: matchCode, tonconnectSession: nil))
+                     |> map(Optional.init)
+                 } else {
+                     return .single(nil)
 --- a/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 @@ -103,9 +103,10 @@
