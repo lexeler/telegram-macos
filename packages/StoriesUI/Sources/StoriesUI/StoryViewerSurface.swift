@@ -1616,7 +1616,7 @@ enum StoryViewerLoomLibrary {
                     self?.requestClose()
                     LoomModals.closeAll(in: context.hostWindow)
                 }
-                guard let view, let event = Platform.current.input.nativeEvent else { openForce(); return }
+                guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
                 guard let playback = self?.playback else { return }
                 _ = (playback.peer(peerId) |> deliverOnMainQueue).start(next: { [weak self, weak view] peer, about in
                     guard let view, let runtime = self?.hostScreen?.loomView?.runtime else { return }

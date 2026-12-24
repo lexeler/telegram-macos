@@ -146,7 +146,7 @@ final class StoryInputBar {
         case "more":
             if let plan = arguments.actions?.storyContextMenu(story) {
                 let anchor = controlAnchor(id: "mine.more")
-                if let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? anchor.centeredMenuEvent() {
+                if let event = screen.view.menuEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() {
                     StoryViewerLoomMenus.show(plan, event: event, for: anchor)
                 }
             }
@@ -180,7 +180,7 @@ final class StoryInputBar {
         }, pick: { _ in })
         guard !items.isEmpty else { return }
         let anchor = controlAnchor(id: "mine.views")
-        guard let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? anchor.centeredMenuEvent() else { return }
+        guard let event = screen.view.menuEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
         LoomMenuHost.present(items, event: event, for: anchor, presentation: darkAppearance.colors)
     }
 
@@ -203,7 +203,7 @@ final class StoryInputBar {
     func show(_ action: String, anchor id: String) {
         guard let story else { return }
         let anchor = controlAnchor(id: id)
-        guard let event = screen.view.menuEvent ?? Platform.current.input.nativeEvent ?? anchor.centeredMenuEvent() else { return }
+        guard let event = screen.view.menuEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
         let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: .record(["hasPeer": .bool(story.peerId != nil)]), handler: action) { [weak composer] pick in
             composer?.handle(pick.text, [])
         }

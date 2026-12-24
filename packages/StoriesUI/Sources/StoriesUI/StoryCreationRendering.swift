@@ -1,4 +1,5 @@
 import LoomCore
+import LoomUI
 import PlatformServices
 import Colors; import ImageDecodeXPC
 import Foundation
@@ -7,6 +8,12 @@ import TelegramCore
 
 let storyPictures = Platform.current.pictures
 private let storyMaskColors = (PlatformColor(red: 0, green: 0, blue: 0), PlatformColor(red: 1, green: 1, blue: 1))
+
+private extension AffineTransform {
+    init(matching transform: CGAffineTransform) {
+        self.init(m11: transform.a, m12: transform.b, m21: transform.c, m22: transform.d, tX: transform.tx, tY: transform.ty)
+    }
+}
 
 func storyPicture(_ image: PlatformImage) -> PlatformPicture { storyPictures.picture(image) }
 
@@ -70,9 +77,10 @@ struct StoryCreationColorSettings: Codable {
                 mask = storyPictures.radialGradient(storyMaskColors, center: center, radii: (inner, radius))
             } else {
                 let normal = CGPoint(x: -sin(rotation), y: -cos(rotation))
-                let sides = [CGFloat(-1), 1].map { sign in
-                    storyPictures.linearGradient(storyMaskColors, from: CGPoint(x: center.x + normal.x * inner * sign, y: center.y + normal.y * inner * sign),
-                                                 to: CGPoint(x: center.x + normal.x * radius * sign, y: center.y + normal.y * radius * sign))
+                let sides = [CGFloat(-1), 1].map { (sign: CGFloat) -> PlatformPicture in
+                    let start: CGFloat = inner * sign, end: CGFloat = radius * sign
+                    return storyPictures.linearGradient(storyMaskColors, from: CGPoint(x: center.x + normal.x * start, y: center.y + normal.y * start),
+                                                        to: CGPoint(x: center.x + normal.x * end, y: center.y + normal.y * end))
                 }
                 mask = sides[0].applying(.maximum(sides[1]))
             }
@@ -319,7 +327,7 @@ struct StoryDualCameraVideo: Codable, Equatable {
             .rotated(by: rotation.isFinite ? -rotation : 0)
             .scaledBy(x: scale, y: scale)
             .translatedBy(x: -image.extent.midX, y: -image.extent.midY)
-        return image.transformed(by: transform).cropped(to: rect)
+        return image.transformed(by: AffineTransform(matching: transform)).cropped(to: rect)
     }
 
     private static func overlay(_ source: PlatformPicture, on base: PlatformPicture, in rect: CGRect, radius: CGFloat, alpha: CGFloat, rotation: CGFloat = 0) -> PlatformPicture {
@@ -391,7 +399,7 @@ struct StoryCaptureZoom: Codable, Equatable {
         let bounds = image.extent
         let transform = CGAffineTransform(a: factor, b: 0, c: 0, d: factor,
                                           tx: bounds.midX * (1 - factor), ty: bounds.midY * (1 - factor))
-        return image.transformed(by: transform).cropped(to: bounds)
+        return image.transformed(by: AffineTransform(matching: transform)).cropped(to: bounds)
     }
 }
 
@@ -814,9 +822,9 @@ enum StoryCreationRendering {
         let center = CGPoint(x: image.extent.midX, y: image.extent.midY)
         let rotation = CGAffineTransform(translationX: center.x, y: center.y)
             .rotated(by: angle).translatedBy(x: -center.x, y: -center.y)
-        let output = (angle == 0 ? image : image.transformed(by: rotation)).cropped(to: crop)
-            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
-            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let output = (angle == 0 ? image : image.transformed(by: AffineTransform(matching: rotation))).cropped(to: crop)
+            .transformed(by: AffineTransform(matching: CGAffineTransform(translationX: -crop.minX, y: -crop.minY)))
+            .transformed(by: AffineTransform(matching: CGAffineTransform(scaleX: scale, y: scale)))
         return backdrop.map { output.composited(over: $0) } ?? output
     }
 

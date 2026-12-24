@@ -163,7 +163,7 @@ final class StoryStreamMessages {
     }
 
     private func showMenu(id: String) {
-        guard let target = session.target(id: id), let event = Platform.current.input.nativeEvent ?? screen.view.menuEvent else { return }
+        guard let target = session.target(id: id), let event = Platform.current.input.currentEvent ?? screen.view.menuEvent else { return }
         let message = target.message
         let text = target.text
         let arguments = self.arguments
