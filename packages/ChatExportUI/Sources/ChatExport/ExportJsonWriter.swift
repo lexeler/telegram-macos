@@ -66,14 +66,14 @@ package final class ExportJsonWriter {
         }
         buffer.append(contentsOf: (messagesNeedComma ? ",\n" : "\n").utf8)
         messagesNeedComma = true
-        #if os(Linux)
+        #if canImport(Darwin)
+        buffer.append(contentsOf: serialize(object).utf8)
+        #else
         if let bytes = ExportJsonText.prettySorted(object) {
             buffer.append(contentsOf: bytes)
         } else {
             buffer.append(contentsOf: serialize(object).utf8)
         }
-        #else
-        buffer.append(contentsOf: serialize(object).utf8)
         #endif
         if buffer.count >= Self.flushBytes {
             flush()

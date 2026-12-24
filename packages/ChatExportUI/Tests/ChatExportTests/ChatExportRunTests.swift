@@ -306,7 +306,7 @@ final class ChatExportRunTests: XCTestCase {
         XCTAssertEqual(saved, [["first_name": "Ada", "last_name": "Park", "phone_number": "15550100"], ["first_name": "", "last_name": "", "phone_number": "15550101"]])
     }
 
-    #if os(Linux)
+    #if !canImport(Darwin)
     func testTheLinuxSerializerWritesEveryKindOfSavedMessageLikeFoundation() throws {
         let options = ["Soup", "Rice"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
         let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: options, correctAnswers: nil,

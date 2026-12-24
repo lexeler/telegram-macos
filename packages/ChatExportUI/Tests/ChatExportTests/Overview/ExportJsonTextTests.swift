@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ChatExport
 
-#if os(Linux)
+#if !canImport(Darwin)
 final class ExportJsonTextTests: XCTestCase {
     private func expected(_ object: [String: Any]) throws -> [UInt8] {
         [UInt8](try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]))
