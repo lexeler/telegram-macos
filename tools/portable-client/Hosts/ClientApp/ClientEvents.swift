@@ -1,12 +1,15 @@
+import ChatModeTypes
+import CurrencyFormat
 import Foundation
 import LoomCompiler
 import LoomCore
 import PlatformServices
 import Postbox
 import TelegramCore
+import TelegramUtils
 
 final class ClientEvents {
-    private let shared, own, calls, separators: LoomDocumentEvaluator
+    private let rows, calls, separators: LoomDocumentEvaluator
     private let separatorMetrics: Value
     private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
 
@@ -18,16 +21,14 @@ final class ClientEvents {
         func evaluator(_ id: String) throws -> LoomDocumentEvaluator {
             LoomDocumentEvaluator(id: id, document: try document(id), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
         }
-        shared = try evaluator("chat.service.presentation")
-        own = try evaluator("client.service")
+        rows = try evaluator("chat.service.presentation")
         calls = try evaluator("chat.call.presentation")
         separators = try evaluator("chat.history.separator.layout")
         let metrics = try document("chat.history.metrics").meta
         separatorMetrics = .record(LoomRecord(Self.metrics.compactMapValues { metrics[$0] }))
     }
 
-    func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
-    func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
+    func row(_ handler: String, _ facts: [String: Value]) -> Value? { value(rows, handler, facts) }
     func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
 
     func separatorSize(width: CGFloat) -> [String: Value]? {
@@ -56,6 +57,16 @@ struct ClientEvent {
     private(set) var links: [(words: Range<String.Index>, target: String)] = []
 
     init(_ text: String) { self.text = text }
+
+    init(_ words: String, _ entities: [MessageTextEntity]) {
+        var text = words
+        for case let (.CustomEmoji(_, id), range) in entities.map({ ($0.type, Range(NSRange($0.range), in: words)) }) {
+            guard let range else { continue }
+            icon = id
+            text = words.replacingCharacters(in: range, with: ClientRun.object)
+        }
+        self.text = text.replacingOccurrences(of: "**", with: "")
+    }
 
     init?(_ value: Value?) {
         guard var text = value?.asString ?? value?.fields?["text"]?.asString, !text.isEmpty else { return nil }
@@ -86,19 +97,25 @@ struct ClientEvent {
 extension ClientLabels {
     private func optional(_ text: String?) -> Value { text.map(Value.string) ?? .null }
 
-    private func name(_ gift: StarGift) -> String? {
-        guard case let .unique(gift) = gift else { return nil }
-        return "\(gift.title) #\(gift.number)"
+    private func money(_ amount: Int64, _ currency: String) -> String {
+        switch currency {
+        case TON: return formatTonAmountText(amount) + " TON"
+        case XTR: return text("Star.List.Item.Count", Int(amount))
+        default: return formatCurrencyAmount(amount, currency: currency)
+        }
     }
 
     func composed(_ action: TelegramMediaActionType, _ message: Message) -> ClientEvent? {
-        let peer = message.peers[message.id.peerId], channel = !isGroup(peer) && peer is TelegramChannel, saved = message.id.peerId == account
+        let peer = message.peers[message.id.peerId], channel = !isGroup(peer) && peer is TelegramChannel
         let replied = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId] }
         let common: [String: Value] = ["author": .string(actor(message.author)), "byAccount": .bool(message.author?.id == account), "peer": .string(person(peer)), "channel": .bool(channel)]
-        func shared(_ handler: String, _ facts: [String: Value] = [:]) -> ClientEvent? { ClientEvent(events.shared(handler, common.merging(facts) { $1 })) }
-        func own(_ handler: String, _ facts: [String: Value] = [:]) -> ClientEvent? { ClientEvent(events.own(handler, common.merging(facts) { $1 })) }
+        func shared(_ handler: String, _ facts: [String: Value] = [:]) -> ClientEvent? { ClientEvent(events.row(handler, common.merging(facts) { $1 })) }
         func known(_ id: PeerId?) -> Value { optional(id.flatMap { message.peers[$0] }.map(person)) }
         func number(_ value: Int64?) -> Value { value.map { .int(Int($0)) } ?? .null }
+        func members(_ ids: [PeerId], adding: Bool) -> ClientEvent? {
+            let list = ids.map { ["id": .string(String($0.toInt64())), "available": true] as Value }, author = message.author.map { Value.string(String($0.id.toInt64())) } ?? .null
+            return shared("memberChange", ["adding": .bool(adding), "authorId": author, "members": .list(list)]).map { ClientEvent($0.text + (ids.first == message.author?.id ? "" : ids.map { person(message.peers[$0]) }.joined(separator: ", "))) }
+        }
         func tasks(_ items: [TelegramMediaTodo.Item]) -> Value {
             .list(items.enumerated().map { ["index": .int($0), "id": .int(Int($1.id)), "text": .string($1.text)] })
         }
@@ -107,8 +124,10 @@ extension ClientLabels {
         case let .groupCreated(title): return shared("groupCreated", ["title": .string(title)])
         case let .titleUpdated(title): return shared("title", ["title": .string(title)])
         case let .photoUpdated(image): return shared("photo", ["hasImage": .bool(image != nil), "hasVideo": .bool(image?.videoRepresentations.isEmpty == false)])
-        case .channelMigratedFromGroup, .groupMigratedToChannel: return ClientEvent(events.shared("migrated", [:]))
+        case .channelMigratedFromGroup, .groupMigratedToChannel: return ClientEvent(events.row("migrated", [:]))
         case .historyScreenshot: return shared("screenshot")
+        case let .messageAutoremoveTimeoutUpdated(period, source):
+            return shared("timer", ["hasAuthor": .bool(message.author != nil), "group": .bool(isGroup(peer)), "seconds": .int(Int(period)), "global": .bool(source != nil && source == message.author?.id)])
         case .pinnedMessageUpdated: return shared("pinned", ["text": .string(replied.map(preview) ?? text("Messages.DeletedMessage")), "restricted": .null])
         case let .geoProximityReached(from, to, distance):
             return shared("proximity", ["from": .string(person(message.peers[from])), "to": .string(person(message.peers[to])), "fromAccount": .bool(from == account), "toAccount": .bool(to == account),
@@ -121,10 +140,10 @@ extension ClientLabels {
         case let .setChatWallpaper(_, forBoth): return shared("wallpaper", ["same": false, "forBoth": .bool(forBoth)])
         case .setSameChatWallpaper: return shared("wallpaper", ["same": true, "forBoth": false])
         case let .copyProtectionToggle(_, disabled): return shared("copyProtection", ["disabled": .bool(disabled)])
-        case let .copyProtectionRequest(expired, _, disabling):
-            return shared("copyRequest", ["expired": .bool(expired), "period": 86_400, "timestamp": .int(Int(message.timestamp)), "now": .int(Int(Date().timeIntervalSince1970))]) ?? own("copyRequest", ["disabling": .bool(disabling)])
-        case .suggestedBirthday: return own("suggestedBirthday")
-
+        case let .copyProtectionRequest(expired, _, _):
+            return shared("copyRequest", ["expired": .bool(expired), "period": 86_400, "timestamp": .int(Int(message.timestamp)), "now": .int(Int(Date().timeIntervalSince1970))])
+        case let .addedMembers(ids): return members(ids, adding: true)
+        case let .removedMembers(ids): return members(ids, adding: false)
         case .joinedByLink: return shared("memberNotice", ["kind": "joinedByLink"])
         case .peerJoined: return shared("memberNotice", ["kind": "joinedTelegram"])
         case .joinedByRequest: return shared("memberNotice", ["kind": "joinedByRequest"])
@@ -137,7 +156,6 @@ extension ClientLabels {
         case let .botAppAccessGranted(name, _): return shared("botNotice", ["kind": "app", "value": optional(name)])
         case let .webViewData(button): return shared("botNotice", ["kind": "webData", "value": .string(button)])
         case .attachMenuBotAllowed: return shared("botNotice", ["kind": "writeAccess"])
-        case .phoneNumberRequest: return own("phoneNumberRequest")
         case let .gameScore(_, score):
             let game = replied?.media.lazy.compactMap { $0 as? TelegramMediaGame }.first
             return shared("gameScore", ["score": .int(Int(score)), "game": .string(game?.name ?? text("Messages.DeletedMessage"))]).map { ClientEvent(actor(message.author) + " " + $0.line) }
@@ -145,8 +163,6 @@ extension ClientLabels {
         case let .requestedPeer(_, ids): return shared("requestedPeer", ["bot": .string(person(peer)), "names": .list(ids.map { .string(person(message.peers[$0])) })])
         case let .botInvite(inviter): return shared("botInvitation", ["inviter": known(inviter), "forBot": .bool((peer as? TelegramUser)?.botInfo != nil)])
         case let .managedBotCreated(bot): return shared("managedBot", ["bot": .string(person(message.peers[bot]))])
-        case .conferenceCall: return own("groupCall")
-
         case let .topicCreated(title, _, icon): return shared("topic", ["created": true, "title": .string(title), "icon": optional(icon.map { String($0) })])
         case let .topicEdited(components):
             let changes = components.map { component -> Value in
@@ -178,39 +194,20 @@ extension ClientLabels {
             return shared("currencyGift", ["kind": "stars", "stars": .int(Int(count)), "amount": .string(money(amount, currency)), "servicePeer": .bool(message.author?.id.isTelegramNotifications == true)])
         case let .giftTon(currency, amount, _, _, _):
             return shared("currencyGift", ["kind": "ton", "amount": .string(money(amount, currency)), "servicePeer": .bool(message.author?.id.isTelegramNotifications == true)])
-        case .giftCode: return own("giftCode")
-        case let .prizeStars(stars, _, boosted, _, _): return own("prizeStars", ["author": .string(person(boosted.flatMap { message.peers[$0] } ?? message.author)), "stars": .int(Int(stars))])
         case let .giveawayLaunched(stars): return shared("giveawayStarted", ["stars": number(stars)])
         case let .giveawayResults(winners, unclaimed, stars): return shared("giveawayResults", ["winners": .int(Int(winners)), "unclaimed": .int(Int(unclaimed)), "stars": .bool(stars)])
         case let .boostsApplied(boosts): return shared("boostsApplied", ["count": .int(Int(boosts)), "sender": .string(actor(message.author))])
         case let .paidMessagesRefunded(_, stars): return shared("paidMessage", ["stars": .int(Int(stars)), "refund": true])
         case let .paidMessagesPriceEdited(stars, _): return shared("paidMessage", ["stars": .int(Int(stars)), "refund": false])
         case .noPaidMessagesTokenUsed: return shared("noPaidMessages")
-        case let .suggestedPostApprovalStatus(status):
-            if case .approved = status { return own("suggestedPost", ["approved": true]) }
-            return own("suggestedPost", ["approved": false])
-        case let .suggestedPostSuccess(amount): return shared("suggestedPostSuccess", ["channel": .string(person(peer)), "amount": .string(price(amount))])
+        case let .suggestedPostSuccess(amount): return shared("suggestedPostSuccess", ["channel": .string(person(peer)), "amount": .string(amount.fullyFormatted)])
         case let .suggestedPostRefund(refund):
             let chat = peer as? TelegramChannel, linked = chat?.linkedMonoforumId.flatMap { message.peers[$0] as? TelegramChannel }
             return shared("suggestedPostRefund", ["userInitiated": .bool(refund.isUserInitiated), "monoforum": .bool(chat?.isMonoForum == true), "canManageLinked": .bool(linked?.hasPermission(.manageDirect) == true)])
 
-        case let .starGift(gift, _, _, _, _, _, _, _, _, upgrade, _, prepaid, _, recipient, sender, _, _, _, separate, auction, _, _):
-            guard case let .generic(gift) = gift else { return nil }
-            return own("gift", ["saved": .bool(saved), "price": .int(Int(gift.price)), "upgrade": number(upgrade), "prepaid": .bool(prepaid), "separate": .bool(separate), "auction": .bool(auction),
-                                "sender": known(sender), "senderIsAccount": .bool(sender == account), "recipient": known(recipient)])
-        case let .starGiftUnique(gift, upgraded, transferred, _, _, _, _, prepaid, _, sender, _, resale, _, _, _, assigned, fromOffer, _, crafted, _, _, _):
-            let grams = assigned && (saved || !fromOffer) && resale?.currency == .ton
-            return own("uniqueGift", ["gift": optional(name(gift)), "sender": known(sender), "saved": .bool(saved), "price": optional(resale.map { grams ? self.grams($0.amount.value) : price($0) }), "fromOffer": .bool(fromOffer && !grams),
-                                      "upgraded": .bool(upgraded), "prepaid": .bool(prepaid), "transferred": .bool(transferred), "crafted": .bool(crafted)])
-        case let .starGiftPurchaseOffer(gift, amount, _, _, _): return name(gift).flatMap { own("giftOffer", ["gift": .string($0), "price": .string(price(amount))]) }
-        case let .starGiftPurchaseOfferDeclined(gift, amount, expired): return name(gift).flatMap { own("giftOfferEnded", ["gift": .string($0), "price": .string(price(amount)), "expired": .bool(expired)]) }
-        case let .starGiftOnchainOffer(offer):
-            var facts: [String: Value] = ["price": .string(grams(offer.amount)), "bought": .bool(offer.statusShowsBoughtGift)]
-            if case let .unique(gift) = offer.gift { (facts["title"], facts["number"]) = (.string(gift.title), .int(Int(gift.number))) }
-            return own("onchainOffer", facts)
         case let .walletTonConnectRequest(flags, _, _, _, _, dapp): return shared("walletRequest", ["flags": .int(Int(flags)), "dapp": optional(dapp)])
         case let .gramTransfer(amount, _, _, comment, _, provider):
-            return shared("gramTransfer", ["amount": .string(grams(amount)), "incoming": .bool(message.author?.id != account), "unknown": .bool(message.id.peerId.isTelegramNotifications), "provider": optional(provider), "comment": optional(comment)])
+            return shared("gramTransfer", ["amount": .string(formatGramsText(amount, maxDecimalPositions: 3)), "incoming": .bool(message.author?.id != account), "unknown": .bool(message.id.peerId.isTelegramNotifications), "provider": optional(provider), "comment": optional(comment)])
         default: return nil
         }
     }

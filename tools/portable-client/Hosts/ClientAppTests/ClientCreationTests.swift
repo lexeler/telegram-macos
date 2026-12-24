@@ -240,14 +240,14 @@ final class ClientCreationTests: XCTestCase {
         try sample.settle("question") { !sample.dialog.isEmpty }
         try sample.tap("primary")
         try direct(sample, mira)
-        try sample.settle("a week") { sample.texts("timer").contains("1 weeks") }
+        try sample.settle("a week") { sample.texts("timer").contains("1 week") }
         try create(sample, groups)
         groups.refuse(.generic)
         try sample.settle("refusal") { !sample.dialog.isEmpty }
         try sample.tap("primary")
         try sample.tap("timer")
-        try sample.pick("1 days")
-        try sample.settle("a day") { sample.texts("timer").contains("1 days") }
+        try sample.pick("1 day")
+        try sample.settle("a day") { sample.texts("timer").contains("1 day") }
         try create(sample, groups)
         groups.refuse(.generic)
         try sample.settle("refusal") { !sample.dialog.isEmpty }
@@ -276,7 +276,7 @@ final class ClientCreationTests: XCTestCase {
         try direct(sample, mira)
         try sample.settle("name field") { sample.page?.editing == true && sample.page?.value("name").asString == "Alex & Mira" }
         try sample.tap("timer")
-        try sample.pick("1 days")
+        try sample.pick("1 day")
         let reasons: [(CreateGroupError, String)] = [
             (.privacy, "Sorry, you can't create a group with these users due to their privacy settings."), (.tooMuchJoined, "Sorry, you are a member of too many groups and channels. Please leave some before creating a new one."),
             (.serverProvided("Groups are closed until Monday."), "Groups are closed until Monday."), (.restricted, sample.app.strings.strings["UnknownError"] ?? ""), (.generic, sample.app.strings.strings["UnknownError"] ?? ""),

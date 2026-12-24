@@ -67,6 +67,17 @@ PORTABLE = {
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
     "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
+    "Localization": PACKAGES / "Localization/Sources/Localization",
+    **{name: PACKAGES / "NumberPluralization/Sources" / name for name in ("NumberPluralization", "PluralizationRules")},
+    **{name: PACKAGES / "TelegramUtils/Sources" / name for name in ("LocalizedDateFormatting", "RepliesPeerIds")},
+    **{f"TelegramContext/{name}.swift": PACKAGES / f"TelegramContext/Sources/TelegramContext/{name}.swift" for name in ("AppConfigurationValues", "MessageTextContext", "RelativeUserPresence")},
+    **{f"TelegramTheme/{name}.swift": PACKAGES / f"TelegramTheme/Sources/TelegramTheme/{name}.swift" for name in ("ChatTypeExtensions", "PeerKinds")},
+    **{f"TelegramUtils/{name}.swift": PACKAGES / f"TelegramUtils/Sources/TelegramUtils/{name}.swift" for name in ("CurrencyFormatting", "PeerNames", "PeerStatusWords", "PresenceStrings", "ServiceTextParts", "Strings+TelegramUtils", "TelegramBirthday", "TimeFormatting", "WellKnownPeerIds")},
+    "TelegramMediaImages": PACKAGES / "TelegramMediaImages/Sources/TelegramMediaImages/MessageMedia",
+    "MessageTypes": PACKAGES / "ChatModeTypes/Sources/MessageTypes",
+    **{f"ChatModeTypes/{name}.swift": PACKAGES / f"ChatModeTypes/Sources/ChatModeTypes/{name}.swift" for name in ("MessageTypesExports", "MessageUtils/MessageExtensions", "Strings+ChatModeTypes")},
+    **{f"ChatModeTypes/{name}.swift": PACKAGES / f"ChatModeTypes/Sources/ChatModeTypes/MessageTextUtils/{name}.swift" for name in ("BotInvitationServiceText", "MessageTextHooks", "NoPaidMessagesTokenUsedText", "PullText", "ServiceMessageText")},
+    "ChatModeTypes/ServiceText": PACKAGES / "ChatModeTypes/Sources/ChatModeTypes/MessageTextUtils/ServiceText",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
@@ -104,7 +115,6 @@ APP = {
     **{f"Polls/{name}.swift": PACKAGES / f"PollResultsUI/Sources/PollResultsUI/{name}.swift" for name in ("NewPollDraft", "NewPollModel", "PollAgentPayload")},
     "Polls/LoomInputRichText.swift": PACKAGES / "InputDataUI/Sources/InputDataUI/LoomInputRichText.swift",
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
-    "Account/TelegramBirthday.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/TelegramBirthday.swift",
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
     **{f"Emoji/{name}.swift": PACKAGES / f"EntertainmentUI/Sources/EntertainmentUI/{name}.swift" for name in ("EmojiesItemStore", "EmojiesPack")},
     **{f"Calls/{name}.swift": PACKAGES / f"TelegramCallsCore/Sources/TelegramCallsCore/{name}.swift" for name in "CallKeyEmoji CallState OngoingCallContext".split()},
@@ -127,7 +137,7 @@ AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 WINDOWS = ("client.attach", "client.profile", "client.seek", "client.window")
 DOCUMENTS = {
-    **{f"client.{name}": "tools/portable-client/Loom" for name in ("general", "seek.field", "service")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("general", "seek.field")},
     **{f"theme.{name}": "packages/TelegramTheme/Sources/ThemeInk/Loom" for name in ("topic-icon", "text-badge")},
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders", "header-control")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
@@ -164,6 +174,7 @@ DOCUMENTS = {
 STORAGE_COLORS = {"photos": "#5ac8fa", "videos": "#3478f6", "files": "#34c759", "music": "#ff2d55", "other": "#c4c4c6", "stickers": "#5856d6", "avatars": "#af52de", "misc": "#ff9500", "stories": "#3478f6"}
 STORAGE_PARTICLES = {**{name: "Icon_Svg_Particle_Other" for name in ("other", "misc", "stories")}, **{name: f"Icon_Svg_Particle_{name.capitalize()}" for name in ("photos", "videos", "files", "music")},
                      **{name: f"StorageParticle{name.capitalize()}" for name in ("stickers", "avatars")}}
+SINGULAR = {"Chat.List.Photo1": "Photo", "Chat.List.Video1": "Video", "Timer.Days": "%d day", "Timer.Weeks": "%d week", "Timer.Months": "%d month", "Timer.Years": "%d year"}
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"call": "callNavigationHeader", "videoCall": "VideoCall", "callIn": "MessageCallIncoming", "callOut": "MessageCallOutgoing", "play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
          **{f"client.poll.{name}.{side}": {"file": f"Icon_{file}.svg", "tint": "#ffffff" if side == "incoming" and color != "webPreviewActivityBubble" else f"palette.bubbleBackground_{side}", "plate": f"{shape}:palette.{color}_{side}:0:20"}
@@ -468,7 +479,8 @@ def build_app(base, cache):
     copy(REPO / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png", output / "icon.png")
     table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16")
     lines = (re.sub(r'"\s*=\s*"', '" = "', line.strip(), count=1) for line in table.splitlines())
-    write(output / "assets/Localizable.strings", "\n".join(line for line in lines if re.fullmatch(r'".+" = ".*";', line)) + "\n")
+    singular = [f'"{key}_one" = "{value}";' for key, value in SINGULAR.items() if f'"{key}_one"' not in table]
+    write(output / "assets/Localizable.strings", "\n".join([line for line in lines if re.fullmatch(r'".+" = ".*";', line)] + singular) + "\n")
     icons = output / "assets/icons"
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     named = {f"{name}.svg" for window in WINDOWS for name in re.findall(r"theme:(\w+)", read(HERE / f"Loom/{window}.loom"))}

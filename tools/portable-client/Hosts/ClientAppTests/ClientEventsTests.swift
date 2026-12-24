@@ -25,7 +25,7 @@ final class ClientEventsTests: XCTestCase {
         let labels = try SamplePeers.labels()
         for (action, expected) in cases {
             let message = SamplePeers.service(action, in: peer, by: author, with: [own, ada, bob, bot], replying: replying)
-            XCTAssertEqual(labels.service(message), expected, "\(action)", line: line)
+            XCTAssertEqual(labels.event(message)?.line, expected, "\(action)", line: line)
         }
     }
 
@@ -141,33 +141,83 @@ final class ClientEventsTests: XCTestCase {
             (collectible(), "Gift Swan #7"),
             (collectible(upgraded: true), "Ada turned the gift from you into a unique collectible"),
             (collectible(transferred: true), "Ada transferred a unique collectible to you"),
-            (collectible(resale: stars), "Ada bought Swan #7 for 1,500 Stars and gifted it to you"),
+            (collectible(resale: stars), "Gift Swan #7"),
             (.starGiftPurchaseOffer(gift: unique, amount: grams, expireDate: 0, isAccepted: false, isDeclined: false), "Ada offered you 2 TON for your gift Swan #7."),
-            (.starGiftPurchaseOfferDeclined(gift: unique, amount: stars, hasExpired: true), "Ada didn't respond to your offer for Swan #7 - your 1,500 Stars have been refunded."),
+            (.starGiftPurchaseOfferDeclined(gift: unique, amount: stars, hasExpired: true), "Ada didn't respond to your offer for Swan #7 - your 1 500 Stars have been refunded."),
             (.gramTransfer(amount: 1_000_000_000, peerAddress: "", transactionId: "", comment: nil, commentEncrypted: false), "Ada sent you 1 Gram"),
             (.walletTonConnectRequest(flags: 4, sessionId: 1, expires: 0, topic: nil, traceId: nil, dappName: "Market"), "Wallet request from Market accepted"),
             (.paidMessagesPriceEdited(stars: 10, broadcastMessagesAllowed: false), "Ada changed price to 10 Stars per message"),
             (.noPaidMessagesTokenUsed, "Ada used your link to message you for free"),
         ], in: ada, by: ada)
         try check([
-            (given(), "You sent a gift for 50 Stars"),
+            (given(), "50 Stars gift sent"),
             (.paymentSent(currency: "USD", totalAmount: 500, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), "You have successfully transferred $5.00 to Ada"),
         ], in: ada, by: own)
-        try check([(collectible(resale: grams, assigned: true, fromOffer: true), "You bought this gift for 2 Grams")], in: own, by: own)
-        try check([(.paymentRefunded(peerId: bot.id, currency: "XTR", totalAmount: 1500, payload: nil, transactionId: ""), "Helper refunded 1,500 Stars")], in: bot, by: bot)
+        try check([(collectible(resale: grams, assigned: true, fromOffer: true), "Gift Swan #7")], in: own, by: own)
+        try check([(.paymentRefunded(peerId: bot.id, currency: "XTR", totalAmount: 1500, payload: nil, transactionId: ""), "Helper refunded 1500 Stars")], in: bot, by: bot)
         try check([
             (.giveawayLaunched(stars: nil), "Channel just started a giveaway of Telegram Premium subscriptions for its followers."),
             (.giveawayResults(winners: 2, unclaimed: 0, stars: false), "2 winners of the giveaway were randomly selected by Telegram and received their gift links in private messages."),
             (.suggestedPostApprovalStatus(status: .approved(timestamp: nil, amount: nil)), "🤝 Post approved."),
-            (.suggestedPostSuccess(amount: stars), "Channel received 1,500 Stars for publishing this post"),
+            (.suggestedPostSuccess(amount: stars), "Channel received 1 500 Stars for publishing this post"),
             (.suggestedPostRefund(.init(isUserInitiated: false)), "Suggested post was refunded because the message was deleted"),
         ], in: channel, by: channel)
     }
 
-    func testPricesAreTheAppsInEveryLanguage() throws {
-        for language in ["en_US", "de_DE"] {
-            let labels = try SamplePeers.labels(language)
-            XCTAssertEqual([labels.money(1199, "USD"), labels.money(500, "JPY"), labels.money(119_900, "EUR")], ["$11.99", "¥500", "1\u{a0}199,00 €"])
+    func testPricesAreThoseOfTheMacAppInEveryLanguage() throws {
+        for locale in ["en_US", "de_DE"] {
+            let labels = try SamplePeers.labels(locale)
+            for (currency, amount, price) in [("USD", 1199, "$11.99"), ("JPY", 500, "¥500")] as [(String, Int64, String)] {
+                let message = SamplePeers.service(.giftPremium(currency: currency, amount: amount, days: 90, cryptoCurrency: nil, cryptoAmount: nil, text: nil, entities: nil), in: ada, by: ada)
+                XCTAssertEqual(labels.event(message)?.line, "Ada sent you a gift for " + price, locale)
+            }
+        }
+    }
+
+    func testThePinnedTextIsLongerInAChatThanInTheList() throws {
+        let labels = try SamplePeers.labels()
+        func named(_ name: String) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: file.fileId, partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [.FileName(fileName: name)],
+                              alternativeRepresentations: [])
+        }
+        for (name, list, chat) in [("fifteen letters", "fifteen letters", "fifteen letters"), ("sixteen letters.", "sixteen lett...", "sixteen letters."), ("exactly thirty letters in here", "exactly thir...", "exactly thirty letters in here"),
+                                   ("New layouts are out for every size", "New layouts ...", "New layouts are out for eve...")] {
+            let message = SamplePeers.service(.pinnedMessageUpdated, in: group, by: ada, replying: named(name))
+            XCTAssertEqual(labels.preview(message), "Ada pinned \"\(list)\"")
+            XCTAssertEqual(labels.event(message)?.line, "Ada pinned \"\(chat)\"")
+        }
+    }
+
+    func testTheListAndTheChatEachUseTheWordsOfTheMacApp() throws {
+        let labels = try SamplePeers.labels()
+        func timer(_ period: Int32) -> TelegramMediaActionType { .messageAutoremoveTimeoutUpdated(period: period, autoSettingSource: nil) }
+        func call(_ reason: PhoneCallDiscardReason?, _ duration: Int32?) -> TelegramMediaActionType { .phoneCall(callId: 1, discardReason: reason, duration: duration, isVideo: false) }
+        for (action, peer, author, list, chat) in [
+            (.paymentSent(currency: "USD", totalAmount: 500, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), ada, own, "Payment: $5.00", "You have successfully transferred $5.00 to Ada"),
+            (.paymentSent(currency: "XTR", totalAmount: 1500, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), ada, own, "You have successfully transferred 1500 Stars to Ada", "You have successfully transferred 1500 Stars to Ada"),
+            (.paymentRefunded(peerId: bot.id, currency: "XTR", totalAmount: 1500, payload: nil, transactionId: ""), bot, bot, "Helper refunded 1500 Stars", "Helper refunded 1500 Stars"),
+            (.giveawayLaunched(stars: 500), channel, channel, "Channel just started a giveaway of 500 Telegram Stars for its followers.", "Channel just started a giveaway of 500 Telegram Stars for its followers."),
+            (.giftTon(currency: "TON", amount: 2_000_000_000, cryptoCurrency: nil, cryptoAmount: nil, transactionId: nil), ada, ada, "Ada sent you a gift for 2 TON", "Ada sent you a gift for 2 TON"),
+            (.giftTon(currency: "USD", amount: 500, cryptoCurrency: "TON", cryptoAmount: 2_000_000_000, transactionId: nil), ada, ada, "Ada sent you a gift for $5.00", "Ada sent you a gift for $5.00"),
+            (.setChatTheme(chatTheme: .gift(unique, [])), ada, ada, "Ada set Swan #7 as a new theme for this chat.", "Ada set Swan #7 as a new theme for this chat."),
+            (.geoProximityReached(from: own.id, to: bob.id, distance: 120), group, own, "You are now within \(Platform.current.distanceString(meters: 120)) from Bob", "You are now within \(Platform.current.distanceString(meters: 120)) from Bob"),
+            (.groupMigratedToChannel(channelId: channel.id), group, ada, "This group was upgraded to a supergroup", "This group was upgraded to a supergroup"),
+            (.addedMembers(peerIds: [bob.id, bot.id]), group, ada, "Ada invited Bob, Helper", "Ada invited Bob, Helper"),
+            (.addedMembers(peerIds: [ada.id]), group, ada, "Ada joined the group", "Ada joined the group"),
+            (.removedMembers(peerIds: [bob.id]), group, own, "You removed Bob", "You removed Bob"),
+            (.removedMembers(peerIds: [ada.id]), group, ada, "Ada left the group", "Ada left the group"),
+            (timer(86_400), group, ada, "Ada set messages to auto-delete after 1 day", "A group admin set messages to auto-delete after 1 day"),
+            (timer(604_800), channel, channel, "Channel set messages to auto-delete after 1 week", "Messages in this channel will be automatically deleted after 1 week"),
+            (timer(0), group, ada, "Ada disabled the auto-delete timer", "A group admin disabled the auto-delete timer"),
+            (timer(2_678_400), ada, own, "You set messages to auto-delete after 1 month", "You set messages to auto-delete after 1 month"),
+            (call(nil, 75), ada, ada, "Incoming Call (1 min)", "Incoming Call (1 min)"),
+            (call(nil, nil), ada, own, "Canceled Call", "Canceled Call"),
+            (.gameScore(gameId: 1, score: 1), group, ada, "Ada scored 1 in Deleted message", "Ada scored 1 in Deleted message"),
+            (.pinnedMessageUpdated, group, ada, "Ada pinned \"Deleted message\"", "Ada pinned \"Deleted message\""),
+        ] as [(TelegramMediaActionType, Peer, Peer, String, String)] {
+            let message = SamplePeers.service(action, in: peer, by: author, with: [own, ada, bob, bot])
+            XCTAssertEqual(labels.preview(message), list)
+            XCTAssertEqual(labels.event(message)?.line, chat)
         }
     }
 
