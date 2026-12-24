@@ -49,7 +49,7 @@ final class WallpaperValueTests: XCTestCase {
 
     #if !canImport(CoreGraphics)
     func testTheDarkPatternFollowsTheRuleThatThePortableClientUses() throws {
-        let pixels = (0 ... 255).flatMap { [0, 0, 0, UInt8($0)] }
+        let pixels = (0 ... 255).flatMap { ink -> [UInt8] in [0, 0, 0, UInt8(ink)] }
         let ramp = try XCTUnwrap(LoomPixelImage(width: 256, height: 1, bytesPerRow: 1024, pixels: pixels))
         let mask = generateDarkPatternMask(ramp, intensity: CGFloat(BuiltinWallpaper.intensity) / 100)
         for ink in 0 ... 255 {
