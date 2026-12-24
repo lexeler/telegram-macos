@@ -143,16 +143,6 @@ public extension StarGift.Gift {
 }
 
 public extension StarGift {
-    var generic: StarGift.Gift? {
-        if case let .generic(gift) = self { return gift }
-        return nil
-    }
-
-    var unique: StarGift.UniqueGift? {
-        if case let .unique(unique) = self { return unique }
-        return nil
-    }
-
     var backdropColor: [PlatformColor]? {
         guard let unique else { return nil }
         for attribute in unique.attributes {
@@ -203,10 +193,6 @@ public func freeMediaFileResourceInteractiveFetched(postbox: Postbox, userLocati
 public func uniquePeers(from peers: [Peer]) -> [Peer] {
     var seen = Set<PeerId>()
     return peers.filter { seen.insert($0.id).inserted }
-}
-
-public func peerCompactDisplayTitles(_ peerIds: [PeerId], _ dict: SimpleDictionary<PeerId, Peer>) -> String {
-    return peerIds.compactMap { dict[$0]?.compactDisplayTitle }.joined(separator: ", ")
 }
 
 public extension Peer {
