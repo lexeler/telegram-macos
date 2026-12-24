@@ -11,6 +11,8 @@ import XCTest
 final class SampleApp {
     private static let parts = [("dialog", "dialog-page"), ("call", "call"), ("callbar", "callbar"), ("reactions", "reactions"), ("sheet", "sheet-page"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("suggestions", "suggestions"), ("chats", "chats"), ("seek", "seek"), ("selection", "selection"), ("history", "history"), ("topics", "topics")]
 
+    private static var closing: [Postbox] = []
+
     let app: ClientApp
     let account: Account
     private let root: URL
@@ -32,6 +34,9 @@ final class SampleApp {
 
     deinit {
         if Screen.colors?.path.hasPrefix(root.path) == true { Screen.colors = nil }
+        var open: [Postbox] = []
+        app.session.activeAccounts.start(next: { open = $0.accounts.map(\.1.postbox) }).dispose()
+        Self.closing = open
         try? FileManager.default.removeItem(at: root)
     }
 
