@@ -1,6 +1,6 @@
 import Foundation
 import OpusBinding
-import PlatformMac
+@testable import PlatformMac
 import PlatformServices
 @testable import MediaRecorder
 @testable import PlatformVoiceMac
