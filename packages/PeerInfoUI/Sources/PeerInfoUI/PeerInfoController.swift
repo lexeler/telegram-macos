@@ -560,7 +560,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     private func updateNavigationBackdrop() {
         guard let runtime = page?.loomView?.runtime, case let .record(geometry)? = runtime.value(of: "geometry"), let cover = geometry["cover"] else { return }
-        guard cover.isTruthy, runtime.handle("navigationEffect", [cover, .bool(System.blurEnabled)]),
+        guard cover.isTruthy, runtime.handle("navigationEffect", [cover, .bool(Platform.current.glass.blurEnabled)]),
               case let .record(edge)? = runtime.value(of: "edge") else { return list.setNavigationCover(cover) }
         let background = Value.string(PeerInfoLoomRowsItem.hex(profileColor(at: geometry.dimension("sampleY")) ?? theme.colors.listBackground))
         list.setNavigationCover(cover, edge: edge, background: background)
