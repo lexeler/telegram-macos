@@ -20,6 +20,8 @@ package final class ExportJsonWriter {
     private var chatsOpen = false
     private var chatsListNeedsComma = false
     private var messagesNeedComma = false
+    private var buffer: [UInt8] = []
+    private static let flushBytes = 1 << 16
 
     package init(baseURL: URL) {
         self.baseURL = baseURL
@@ -34,14 +36,20 @@ package final class ExportJsonWriter {
         write("\"about\": \(jsonScalar(about))")
     }
 
+    deinit {
+        flush()
+    }
+
     package func writeSection(_ key: String, object: Any) {
         write(",\n\(jsonScalar(key)): \(serialize(object))")
+        flush()
     }
 
     package func beginChats(about: String) {
         write(",\n\"chats\": {\n\"about\": \(jsonScalar(about)),\n\"list\": [")
         chatsOpen = true
         chatsListNeedsComma = false
+        flush()
     }
 
     package func beginChat(name: String, type: String, id: Int64) {
@@ -49,16 +57,32 @@ package final class ExportJsonWriter {
         chatsListNeedsComma = true
         write("{\n\"name\": \(jsonScalar(name)),\n\"type\": \(jsonScalar(type)),\n\"id\": \(id),\n\"messages\": [")
         messagesNeedComma = false
+        flush()
     }
 
     package func appendMessage(_ object: [String: Any]) {
-        write(messagesNeedComma ? ",\n" : "\n")
+        guard writeError == nil, handle != nil else {
+            return
+        }
+        buffer.append(contentsOf: (messagesNeedComma ? ",\n" : "\n").utf8)
         messagesNeedComma = true
-        write(serialize(object))
+        #if os(Linux)
+        if let bytes = ExportJsonText.prettySorted(object) {
+            buffer.append(contentsOf: bytes)
+        } else {
+            buffer.append(contentsOf: serialize(object).utf8)
+        }
+        #else
+        buffer.append(contentsOf: serialize(object).utf8)
+        #endif
+        if buffer.count >= Self.flushBytes {
+            flush()
+        }
     }
 
     package func endChat() {
         write("]\n}")
+        flush()
     }
 
     package func endChats() {
@@ -72,6 +96,7 @@ package final class ExportJsonWriter {
     package func finish() -> URL {
         endChats()
         write("\n}\n")
+        flush()
         handle?.closeFile()
         handle = nil
         return url
@@ -111,11 +136,19 @@ package final class ExportJsonWriter {
     }
 
     private func write(_ string: String) {
-        guard writeError == nil, let handle else {
+        guard writeError == nil, handle != nil else {
+            return
+        }
+        buffer.append(contentsOf: string.utf8)
+    }
+
+    private func flush() {
+        defer { buffer.removeAll(keepingCapacity: true) }
+        guard writeError == nil, let handle, !buffer.isEmpty else {
             return
         }
         do {
-            try handle.writeUTF8(string)
+            try handle.writeAll(buffer)
         } catch {
             writeError = error
         }
@@ -143,10 +176,14 @@ extension FileHandle {
     }
 
     func writeUTF8(_ string: String) throws {
+        try writeAll(Array(string.utf8))
+    }
+
+    func writeAll(_ bytes: [UInt8]) throws {
         #if os(Windows)
-        try write(contentsOf: Data(string.utf8))
+        try write(contentsOf: Data(bytes))
         #else
-        var pending = Array(string.utf8)
+        var pending = bytes
         while !pending.isEmpty {
             let written = writeBytes(fileDescriptor, pending, pending.count)
             if written > 0 {

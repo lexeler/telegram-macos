@@ -96,7 +96,7 @@ if engine.isEmpty {
     chatExport.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
     chatExport.exclude = [
         "ChatExportHtmlWriter.swift", "ChatExportManager.swift", "ChatExportSelection.swift",
-        "EncryptedExportSupport.swift", "ExportJsonWriter.swift",
+        "EncryptedExportSupport.swift",
     ]
     chatExportTests.dependencies = ["ChatExport"]
     chatExportTests.path = "Tests/ChatExportTests/Overview"
