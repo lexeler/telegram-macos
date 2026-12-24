@@ -38,8 +38,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 8818 | Legend | 702 | 92 | 70 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 8561 | Legend | 122 | 91 | 18 |
-| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7719 | Legend | 368 | 88 | 1309 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 8636 | Legend | 123 | 92 | 18 |
+| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7729 | Legend | 369 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7198 | Legend | 330 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4600 | Legend | 82 | 56 | 50 |
@@ -101,12 +101,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 63 | [@DemidPT](https://github.com/DemidPT) | 440 | Core | 7 | 6 | – |
 | 64 | [@vitalikgpt](https://github.com/vitalikgpt) | 431 | Core | 14 | 3 | – |
-| 65 | [@Zeosp](https://github.com/Zeosp) | 418 | Core | 15 | 4 | 50 |
-| 66 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 67 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 68 | [@larrymandes](https://github.com/larrymandes) | 395 | Core | 23 | 1 | 29 |
-| 69 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 70 | [@tkorsi](https://github.com/tkorsi) | 378 | Core | 5 | 5 | 3 |
+| 65 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
+| 66 | [@Zeosp](https://github.com/Zeosp) | 418 | Core | 15 | 4 | 50 |
+| 67 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 68 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 69 | [@larrymandes](https://github.com/larrymandes) | 395 | Core | 23 | 1 | 29 |
+| 70 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 71 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 72 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 363 | Core | 11 | 3 | – |
 | 73 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
