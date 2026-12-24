@@ -1,5 +1,6 @@
 {
   "mac_only": {
+    "AssistantStudio/AssistantStudioEditor": "The developer window for macOS, built on the text editor view of LoomTools; the session, the panels and the tools it drives are in AssistantStudio",
     "BoundedInflate/BoundedMemoryNative": "IOSurface, CoreVideo and CGContext memory with checked bounds for the Mac services; the package's Linux manifest leaves it out",
     "DocumentXPC/DocumentNative": "IOSurface and CommonCrypto helpers of the document XPC service",
     "DocumentXPC/DocumentServer": "The document XPC service; the Linux helper is DocumentPortableServer",
@@ -10,9 +11,7 @@
     "LoomAppKit/LoomAppKit": "The AppKit platform layer; packages leave it instead of porting it (#2816)",
     "LoomApps/LoomAppsHost": "The sandboxed Mac process a Loom app runs in, with its own window and Dock icon; the portable parts are LoomAppsCore and LoomAppsBridge",
     "LoomApps/LoomAppHostCLI": "Entry point of the Mac Loom app process",
-    "LoomCompilerXPC/LoomAssetHelperServer": "The Loom asset XPC service; the Linux helper starts LoomAssetHelper in a process",
     "LoomCompilerXPC/LoomCMSHelperServer": "The Loom signature XPC service, built on the Security framework",
-    "LoomCompilerXPC/LoomCompilerServer": "The Loom compiler XPC service; the compiler itself is LoomCompilerCore",
     "MediaDecodeXPC/MediaDecodeFFmpeg": "FFmpeg output in CoreVideo buffers, part of the media XPC service",
     "MediaDecodeXPC/MediaDecodeServer": "The media XPC service, built on IOSurface, CoreMedia and AVFoundation",
     "MediaDecodeXPC/MediaDecodeTransport": "IOSurface and CoreVideo memory of the media XPC service",
