@@ -40,7 +40,6 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("TelegramCallsCore", "../TelegramCallsCore"),
-    ("TelegramMediaPlayer", "../../submodules/telegram-ios/submodules/MediaPlayer"),
 ]
 
 package = Package(
