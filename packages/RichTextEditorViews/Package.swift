@@ -34,51 +34,62 @@ let nativeTests: [Target.Dependency] = [
     .product(name: "SwiftMath", package: "SwiftMath"),
 ]
 
+let products: [Product] = !hasCore ? [] : [
+    .library(name: "RichTextEditorViews", targets: ["RichTextEditorViews"]),
+]
+
+let dependencies: [Package.Dependency] = !hasCore ? [] : (portableOnly ? portablePackages : nativePackages) + [
+    .package(name: "PlatformServices", path: "../PlatformServices"),
+    .package(name: "TelegramTheme", path: "../TelegramTheme"),
+    .package(name: "Loom", path: "../Loom"),
+    .package(name: "LoomTelegram", path: "../LoomTelegram"),
+]
+
+let portableTargets: [Target] = [
+    .target(name: "EditorButtonLayout"),
+    .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
+    .target(name: "EditorButtonColors"),
+    .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
+    .target(name: "EditorTextGeometry"),
+    .testTarget(name: "EditorTextGeometryTests", dependencies: ["EditorTextGeometry"]),
+]
+
+let viewsTarget: Target = .target(
+    name: "RichTextEditorViews",
+    dependencies: [
+        "EditorButtonLayout",
+        "EditorButtonColors",
+        "EditorTextGeometry",
+        colors,
+        .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "ThemeInk", package: "TelegramTheme"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomUI", package: "Loom"),
+        .product(name: "LoomTelegram", package: "LoomTelegram"),
+        core,
+    ],
+    exclude: ["Loom"],
+    plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+
+let testDependencies: [Target.Dependency] = [
+    "RichTextEditorViews",
+    colors,
+    .product(name: "LoomUI", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
+    core,
+] + (portableOnly ? [] : nativeTests)
+
+let viewsTestTarget: Target = .testTarget(
+    name: "RichTextEditorViewsTests",
+    dependencies: testDependencies,
+    exclude: portableOnly ? nativeEditorTests : [])
+
+let viewsTargets: [Target] = !hasCore ? [] : [viewsTarget, viewsTestTarget]
+
 let package = Package(
     name: "RichTextEditorViews",
     platforms: [.macOS(.v10_13)],
-    products: !hasCore ? [] : [
-        .library(name: "RichTextEditorViews", targets: ["RichTextEditorViews"]),
-    ],
-    dependencies: !hasCore ? [] : (portableOnly ? portablePackages : nativePackages) + [
-        .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-    ],
-    targets: [
-        .target(name: "EditorButtonLayout"),
-        .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
-        .target(name: "EditorButtonColors"),
-        .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
-        .target(name: "EditorTextGeometry"),
-        .testTarget(name: "EditorTextGeometryTests", dependencies: ["EditorTextGeometry"]),
-    ] + (!hasCore ? [] : [
-        .target(
-            name: "RichTextEditorViews",
-            dependencies: [
-                "EditorButtonLayout",
-                "EditorButtonColors",
-                "EditorTextGeometry",
-                colors,
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "ThemeInk", package: "TelegramTheme"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
-                core,
-            ],
-            exclude: ["Loom"],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(
-            name: "RichTextEditorViewsTests",
-            dependencies: [
-                "RichTextEditorViews",
-                colors,
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
-                core,
-            ] + (portableOnly ? [] : nativeTests),
-            exclude: portableOnly ? nativeEditorTests : []),
-    ])
+    products: products,
+    dependencies: dependencies,
+    targets: portableTargets + viewsTargets
 )
