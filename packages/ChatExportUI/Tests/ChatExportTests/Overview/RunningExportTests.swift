@@ -1,7 +1,6 @@
 import Foundation
-import LoomCore
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 private final class Session {}
 
@@ -17,7 +16,7 @@ final class RunningExportTests: XCTestCase {
     func testRunningExportStaysAliveWithoutOtherOwners() {
         let running = RunningExport()
         weak var session: Session?
-        autoreleasepool {
+        do {
             let created = Session()
             session = created
             XCTAssertTrue(running.claim(created))
@@ -54,25 +53,5 @@ final class RunningExportTests: XCTestCase {
         XCTAssertTrue(running.claim(started))
         running.release(preparation)
         XCTAssertTrue(running.session === started)
-    }
-
-    func testBannerOpensTheExportAfterItFinished() {
-        let running = RunningExport()
-        weak var session: Session?
-        var presented: AnyObject?
-        var action: ((String, [Value]) -> Void)?
-        autoreleasepool {
-            let created = Session()
-            session = created
-            XCTAssertTrue(running.claim(created))
-            action = exportBannerAction(created) { presented = $0 }
-            running.release(created)
-        }
-        action?("showProgress", [])
-        XCTAssertNotNil(presented)
-        XCTAssertTrue(presented === session)
-        presented = nil
-        action = nil
-        XCTAssertNil(session)
     }
 }

@@ -1,10 +1,15 @@
+import Foundation
 
-final class RunningExport {
-    final class Preparation {}
+package final class RunningExport {
+    package final class Preparation {
+        package init() {}
+    }
 
-    private(set) var session: AnyObject?
+    package private(set) var session: AnyObject?
 
-    func claim(_ session: AnyObject) -> Bool {
+    package init() {}
+
+    package func claim(_ session: AnyObject) -> Bool {
         if self.session != nil {
             return false
         }
@@ -12,11 +17,11 @@ final class RunningExport {
         return true
     }
 
-    func release(_ session: AnyObject) {
+    package func release(_ session: AnyObject) {
         if self.session === session {
             self.session = nil
         }
     }
 }
 
-let runningExport = RunningExport()
+package let runningExport = RunningExport()

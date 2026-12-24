@@ -138,7 +138,7 @@ extension ExportState {
 
 private func exportNotice(_ event: String, _ arguments: [Value] = [], context: any AccountContextProtocol) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
-    LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: event, arguments: arguments, for: context.window)
+    LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: event, arguments: arguments, for: context.hostWindow)
 }
 
 func exportBannerAction(_ session: AnyObject, present: @escaping (AnyObject) -> Void) -> (String, [Value]) -> Void {
