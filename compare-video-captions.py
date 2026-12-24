@@ -6,7 +6,7 @@ import tempfile
 parser = argparse.ArgumentParser(description="Runs the captions and frame previews of two revisions of GalleryUI side by side on the same random videos.")
 parser.add_argument("before")
 parser.add_argument("after")
-parser.add_argument("--signals", default="submodules/telegram-ios/submodules/SSignalKit/SwiftSignalKit/Source", help="sources of SwiftSignalKit")
+parser.add_argument("--signals", default="submodules/telegram-ios/submodules/SSignalKit/SwiftSignalKit2/Source", help="sources of SwiftSignalKit")
 parser.add_argument("--count", default="200")
 parser.add_argument("--seed", default="1")
 parser.add_argument("--folder")
@@ -42,8 +42,7 @@ WANTED = ("VideoCaptions/", "IsolatedMediaFramePreviewSource.swift", "MediaPlaye
 
 for name in files(args.after, "packages/HLSPlayback/Sources"):
     write("HLSPlayback", Path(name).name, read(args.after, name))
-for name in ("MediaDecodeBackoff.swift", "MediaDecodeError.swift"):
-    write("MediaDecodeXPC", name, read(args.after, "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/" + name))
+write("MediaDecodeXPC", "MediaDecodeError.swift", read(args.after, "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeError.swift"))
 for revision, target in ((args.before, "Before"), (args.after, "After")):
     for folder, module in (("GalleryUI", target), ("GalleryRules", "GalleryRules" + target)):
         for name in files(revision, f"{GALLERY}/{folder}"):
@@ -221,6 +220,17 @@ import Foundation
 import Postbox
 public protocol MediaDecodeInputSource: AnyObject { func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) }
 public struct MediaDecodeInfo {}
+public struct MediaDecodeBackoff {
+    let initial: Double, maximum: Double
+    var attempt = 0
+    public init(initial: Double, maximum: Double) { self.initial = initial; self.maximum = maximum }
+    public static func delay(attempt: Int, initial: Double, maximum: Double, jitter: Double) -> Double {
+        World.current.log("decode", "delay \\(attempt) \\(initial) \\(maximum)")
+        return initial < 0.1 ? 0.002 : 0
+    }
+    public mutating func next() -> Double { attempt += 1; return Self.delay(attempt: attempt - 1, initial: initial, maximum: maximum, jitter: 0) }
+    public mutating func reset() { attempt = 0 }
+}
 public struct MediaDecodeAudioFrame { public let data: Data; public let sampleCount, sampleRate, channels: Int; public let presentationTimeSeconds: Double }
 public struct MediaDecodeVideoFrame { public let text: String }
 public enum MediaDecodeOutput { case video(MediaDecodeVideoFrame), audio(MediaDecodeAudioFrame) }
