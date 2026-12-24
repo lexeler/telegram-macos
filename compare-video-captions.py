@@ -237,9 +237,9 @@ public enum MediaDecodeOutput { case video(MediaDecodeVideoFrame), audio(MediaDe
 public final class MediaDecodeStream {
     public let info = MediaDecodeInfo()
     private let identity: String, content: String, audio: Bool
-    private let queue = DispatchQueue(label: "stream")
+    private let queue: DispatchQueue
     private var step = 0, seekIndex = 0, position = 0.0
-    init(identity: String, content: String, audio: Bool) { self.identity = identity; self.content = content; self.audio = audio }
+    init(identity: String, content: String, audio: Bool) { self.identity = identity; self.content = content; self.audio = audio; queue = audio ? DispatchQueue(label: "stream") : .main }
     private func roll(_ text: String) -> UInt64 { World.current.hash("\\(identity) \\(content) \\(text)") }
     public func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) {
         World.current.log("decode", "seek \\(identity) \\(seconds) \\(preferredTimescale)")
@@ -594,7 +594,8 @@ func previews(_ side: Side, _ number: UInt64) {
         switch Int.random(in: 0 ..< 8, using: &random) {
         case 0: cancel()
         case 1: generate([Double.nan, -3, .infinity].randomElement(using: &random)!)
-        case 2: pump(1)
+        case 2, 3:
+            for _ in 0 ..< 4 { generate(Double.random(in: 0 ... 100, using: &random)) }
         default: generate(Double.random(in: 0 ... 100, using: &random))
         }
         settle()
