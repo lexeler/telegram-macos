@@ -58,7 +58,7 @@ final class ClientHistory {
     let labels: ClientLabels
     private let account: Account
     private let engine: TelegramEngine
-    private let thread: ClientThread?
+    let thread: ClientThread?
     private let cache = ClientRows()
     private let media: ClientMedia
     private let avatars: ClientAvatars
@@ -171,7 +171,7 @@ final class ClientHistory {
         }
         screen.opened = { [weak self] in self?.visit($0) }
         let labels = labels
-        disposables.add((combineLatest(account.postbox.peerView(id: peerId), thread?.data ?? .single(nil)) |> deliverOnMainQueue).start(next: { [weak self] view, topic in
+        disposables.add((combineLatest(account.viewTracker.peerView(peerId, updateData: true), thread?.data ?? .single(nil)) |> deliverOnMainQueue).start(next: { [weak self] view, topic in
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
@@ -218,7 +218,6 @@ final class ClientHistory {
                 self?.present()
             }))
         }
-        disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
         if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
         if isScheduled {
             load(planned)

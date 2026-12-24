@@ -29,6 +29,7 @@ state reactions = []
 state keyboard = nil
 state topics = false
 state toast = ""
+state stranger = false
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
@@ -272,6 +273,10 @@ ZStack(alignment: .topLeading) {
                     Divider().fillWidth()
                     if topics {
                         Media("screen:topics").frame(height: 40).fillWidth().id("topics")
+                        Divider().fillWidth()
+                    }
+                    if stranger {
+                        Media("screen:stranger").frame(height: 36).fillWidth().id("stranger")
                         Divider().fillWidth()
                     }
                     ZStack(alignment: .bottomTrailing) {

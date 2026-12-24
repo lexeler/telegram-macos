@@ -29,6 +29,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let rules: ClientPrivacyRules
     let folders: ClientFolderSettings
     private let passwords: any LoomPasswordRequests
+    private(set) lazy var safety = sample ? ClientSample.safety(engine) : ChatPeerSafety(engine, blocked: blocked)
     private lazy var contacts = ClientContacts(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
@@ -279,7 +280,7 @@ final class ClientAccount: LoomAppDataBackend {
                 let user = peer as? TelegramUser
                 let kind = user.map { $0.botInfo == nil ? "user" : "bot" } ?? (labels.isGroup(peer) ? "group" : peer is TelegramChannel ? "channel" : "user")
                 return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "isSelf": .bool(peer.id == own), "presence": ["status": .string(labels.seen(view))], "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
-                        "avatar": .string(avatars.name(peer)), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
+                        "firstName": .string(user?.firstName ?? ""), "lastName": .string(user?.lastName ?? ""), "phone": .string(user?.phone ?? ""), "avatar": .string(avatars.name(peer)), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
                         "bot": .bool(user?.botInfo != nil), "user": .bool(user != nil), "group": .bool(labels.isGroup(peer)), "channel": .bool(peer is TelegramChannel && !labels.isGroup(peer))]
             })
         }

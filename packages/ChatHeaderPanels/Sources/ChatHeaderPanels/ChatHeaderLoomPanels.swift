@@ -351,29 +351,22 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
     }
 
     private static func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction, size: CGSize) -> Value {
-        var fields: [String: Value] = ["dismissIcon": ChatHeaderLoomPanels.dismissIcon]
+        var fields: LoomRecord
         switch state.main {
         case let .addContact(canBlock, autoArchived):
-            fields["kind"] = .string("contact")
-            fields["canBlock"] = .bool(canBlock)
-            fields["autoArchived"] = .bool(autoArchived)
-            fields["peerTitle"] = chatInteraction.peer.map { .string($0.compactDisplayTitle) } ?? .null
+            fields = ChatPeerPanelRecords.contact(canBlock: canBlock, autoArchived: autoArchived, title: chatInteraction.peer?.compactDisplayTitle)
         case .shareInfo:
-            fields["kind"] = .string("share")
-            fields["panelHeight"] = .double(Double(size.height))
+            fields = ChatPeerPanelRecords.share(height: Double(size.height))
         case let .report(autoArchived, status, invitedBot):
-            fields["kind"] = .string("report")
-            fields["autoArchived"] = .bool(autoArchived)
-            fields["hasInvitedBotFlags"] = .bool(!invitedBot.isEmpty)
-            fields["canReport"] = .bool(invitedBot.contains(.canReport))
-            fields["canBlock"] = .bool(invitedBot.contains(.canBlock))
+            fields = ChatPeerPanelRecords.report(autoArchived: autoArchived, invitedBot: invitedBot)
             fields["statusFileId"] = status.map { .string(String($0.fileId)) } ?? .null
             fields["border"] = .double(Double(CGFloat.borderSize))
         case .setBotPhoto:
-            fields["kind"] = .string("photo")
+            fields = ["kind": "photo"]
         default:
-            fields["kind"] = .string("empty")
+            fields = ["kind": "empty"]
         }
+        fields["dismissIcon"] = ChatHeaderLoomPanels.dismissIcon
         return .record(fields)
     }
 
@@ -475,13 +468,9 @@ final class ChatRequestChatLoomView: ChatHeaderLoomPanelView {
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
         guard case let .requestChat(requester, chat, timestamp, isChannel) = state.main else { return .null }
-        return .record([
-            "requester": .string(requester),
-            "chat": .string(chat),
-            "isChannel": .bool(isChannel),
-            "timestamp": .int(Int(timestamp)),
-            "dismissIcon": ChatHeaderLoomPanels.dismissIcon,
-        ])
+        var fields = ChatPeerPanelRecords.request(requester: requester, chat: chat, isChannel: isChannel, date: timestamp)
+        fields["dismissIcon"] = ChatHeaderLoomPanels.dismissIcon
+        return .record(fields)
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {

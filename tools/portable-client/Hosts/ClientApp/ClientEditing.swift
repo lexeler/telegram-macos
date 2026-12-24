@@ -45,7 +45,10 @@ final class ClientEditing {
                 return (peerViewMainPeer(view) as? TelegramUser).map { Self.profile($0, view.cachedData as? CachedUserData, avatar: avatars.name($0), birthdayRule: rule, limits) } ?? .null
             }
         case let .chat(id):
-            return Int64(id).map { view(PeerId($0)) |> map { ["id": .string(id), "about": .string(($0.cachedData as? CachedGroupData)?.about ?? ($0.cachedData as? CachedChannelData)?.about ?? "")] } }
+            return Int64(id).map { view(PeerId($0)) |> map { view in
+                ["id": .string(id), "about": .string((view.cachedData as? CachedGroupData)?.about ?? (view.cachedData as? CachedChannelData)?.about ?? ""),
+                 "needPhoneException": .bool((view.cachedData as? CachedUserData)?.peerStatusSettings?.contains(.addExceptionWhenAddingContact) == true)]
+            } }
         case let .usernames(id):
             guard let id = Int64(id).map({ PeerId($0) }) else { return nil }
             return view(id) |> map { [weak self] view in

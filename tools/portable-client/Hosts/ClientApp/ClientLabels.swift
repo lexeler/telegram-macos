@@ -106,6 +106,11 @@ final class ClientLabels {
 
     func person(_ peer: Peer?) -> String { peer.map { EnginePeer($0).displayTitle(strings: strings) }.flatMap { $0.isEmpty ? nil : $0 } ?? text("Peer.DeletedUser") }
 
+    func brief(_ peer: Peer) -> String {
+        let user = peer as? TelegramUser
+        return [user?.firstName, user?.lastName, user?.phone].compactMap { $0 }.first { !$0.isEmpty } ?? person(peer)
+    }
+
     func sender(_ peer: Peer) -> String { peer.id == account ? text("ChatList.You") : person(peer) }
 
     func actor(_ peer: Peer?) -> String { peer?.id == account ? text("Chat.Service.You") : person(peer) }

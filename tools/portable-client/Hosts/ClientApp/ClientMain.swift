@@ -41,6 +41,7 @@ final class ClientMain {
     private let avatars: ClientAvatars
     let media: ClientMedia
     let pages: ClientPages
+    let strangers: ClientStrangers
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
@@ -85,6 +86,7 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
+        strangers = ClientStrangers(app, account: account, labels: labels, pages: pages)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
@@ -94,6 +96,8 @@ final class ClientMain {
             self?.pages.leaveSettings()
             self?.chats?.enter(.folder(id))
         }
+        strangers.left = { [weak self] in self?.forget($0) }
+        strangers.share = { [weak self] in self?.sendOwnContact(to: $0) }
         pages.topic = { [weak self] in self?.open($0) }
         pages.icon = { [weak self] in self?.chats?.topics.draw($0, $1, $2, on: $3) == true }
         pages.media = media
@@ -387,6 +391,7 @@ final class ClientMain {
             history = made
             tabs?.select(place.threadId)
             app.place(made.screen, "history")
+            strangers.follow(made)
             app.show(["newest": .null])
             return true
         } catch {
@@ -955,19 +960,26 @@ extension ClientMain {
             app.ask(ClientDialog(title: title, text: labels.title(chat.peer), ok: title, destructive: true)) { [weak self] in
                 guard let self, $0 == "ok" else { return }
                 let _ = self.engine.peers.removePeerChat(peerId: id, reportChatSpam: false).start()
-                self.attachments.clear(id)
                 self.pages.clear()
-                self.chats?.leave(id)
-                if self.peerId == id { self.close() }
+                self.forget(id)
             }
         default: break
         }
+    }
+
+    private func forget(_ id: PeerId) {
+        attachments.clear(id)
+        chats?.leave(id)
+        guard peerId == id else { return }
+        pages.clear()
+        close()
     }
 
     private func close() {
         leaveScheduled()
         history?.type(false)
         history = nil
+        strangers.follow(nil)
         keyboard = nil
         showTabs(false)
         chats?.select(nil)

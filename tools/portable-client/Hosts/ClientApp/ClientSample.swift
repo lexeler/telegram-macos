@@ -234,6 +234,7 @@ enum ClientSample {
         ClientSampleChannels.fill(transaction, now: now)
         sort(transaction, now, own: own.peer.id)
         fillInteractive(transaction, own: own.peer, people: people.map(\.peer), now: now)
+        fillStrangers(transaction, now: now)
     }
 
     static func call(_ id: MessageId, from author: PeerId, incoming: Bool, at time: Int32, _ action: TelegramMediaActionType) -> StoreMessage {

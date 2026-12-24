@@ -145,13 +145,16 @@ extension ClientMain {
         let bot = labels.title(message.author)
         let text = app.strings.formatted("Conversation.ShareBotContactConfirmation", [.string(bot)]) ?? ""
         app.ask(ClientDialog(title: labels.text("Conversation.ShareBotContactConfirmationTitle"), text: text, ok: labels.text("Conversation.ShareBotContactConfirmationOK"))) { [weak self, weak history] in
-            guard $0 == "ok", let self else { return }
-            let _ = (self.account.postbox.loadedPeerWithId(self.account.peerId) |> take(1) |> deliverOnMainQueue).start(next: { [weak history] peer in
-                guard let user = peer as? TelegramUser, let phone = user.phone else { return }
-                let contact = TelegramMediaContact(firstName: user.firstName ?? "", lastName: user.lastName ?? "", phoneNumber: phone, peerId: user.id, vCardData: nil)
-                history?.send([.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: contact), threadId: history?.place.threadId, replyToMessageId: EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil), replyToStoryId: nil,
-                                        localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
-            })
+            if $0 == "ok", let history { self?.sendOwnContact(to: history, reply: message.id) }
         }
+    }
+
+    func sendOwnContact(to history: ClientHistory, reply: MessageId? = nil) {
+        let _ = (account.postbox.loadedPeerWithId(account.peerId) |> take(1) |> deliverOnMainQueue).start(next: { [weak history] peer in
+            guard let user = peer as? TelegramUser, let phone = user.phone else { return }
+            let contact = TelegramMediaContact(firstName: user.firstName ?? "", lastName: user.lastName ?? "", phoneNumber: phone, peerId: user.id, vCardData: nil)
+            history?.send([.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: contact), threadId: history?.place.threadId, replyToMessageId: reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) },
+                                    replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+        })
     }
 }

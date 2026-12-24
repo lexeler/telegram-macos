@@ -50,6 +50,12 @@ final class ClientContacts {
             }
         case let .importContact(firstName, lastName, phone, note, _):
             found = sample ? ClientSample.importContact(phone, account.postbox) : engine.contacts.importContact(firstName: firstName, lastName: lastName, phoneNumber: phone, noteText: note, noteEntities: [])
+        case let .addContact(id, firstName, lastName, phone, note, sharesPhone, _):
+            guard let id = Int64(id).map({ PeerId($0) }) else { return false }
+            let added = sample ? ClientSample.addContact(id, firstName, lastName, note, account.postbox)
+                : engine.contacts.addContactInteractively(peerId: id, firstName: firstName, lastName: lastName, phoneNumber: phone, noteText: note, noteEntities: [], addToPrivacyExceptions: sharesPhone)
+            let _ = (added |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
+            return true
         default: return false
         }
         let _ = (found |> take(1) |> deliverOnMainQueue).start(next: { call.reply($0.map { .string(String($0.toInt64())) } ?? .null) })
