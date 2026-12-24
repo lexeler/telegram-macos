@@ -27,6 +27,7 @@ state page = nil
 state modal = nil
 state reactions = []
 state keyboard = nil
+state topics = false
 state toast = ""
 state translation = false
 state viewport = ["width": 900, "height": 640]
@@ -272,6 +273,10 @@ ZStack(alignment: .topLeading) {
                     Divider().fillWidth()
                     if translation {
                         Media("screen:translation").frame(height: 36).fillWidth().id("translation")
+                        Divider().fillWidth()
+                    }
+                    if topics {
+                        Media("screen:topics").frame(height: 40).fillWidth().id("topics")
                         Divider().fillWidth()
                     }
                     ZStack(alignment: .bottomTrailing) {
