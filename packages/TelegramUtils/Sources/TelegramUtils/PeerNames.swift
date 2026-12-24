@@ -1,6 +1,10 @@
 import Postbox
 import TelegramCore
 
+protocol PlaceholderPeer: Peer {
+    var placeholderTitle: String? { get }
+}
+
 extension Peer {
     public var displayTitle: String {
         if let user = self as? TelegramUser {
@@ -12,9 +16,7 @@ extension Peer {
         }
         let title = rawNonUserDisplayTitle
         if !title.isEmpty { return title }
-        if let filter = self as? TelegramFilterCategory, let folder = filter.displayTitle, !folder.isEmpty { return folder }
-        if let repost = self as? TelegramStoryRepostPeerObject { return repost.displayTitle ?? "" }
-        return " "
+        return (self as? PlaceholderPeer)?.placeholderTitle.flatMap { $0.isEmpty ? nil : $0 } ?? " "
     }
 
     public var rawDisplayTitle: String {

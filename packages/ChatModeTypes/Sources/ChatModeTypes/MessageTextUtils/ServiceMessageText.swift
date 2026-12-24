@@ -58,7 +58,7 @@ public func serviceMessageText(_ message:Message, account:Account, isReplied: Bo
     serviceMessageText(message, accountPeerId: account.peerId, isReplied: isReplied)
 }
 
-func serviceMessageText(_ message: Message, accountPeerId: PeerId, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
+public func serviceMessageText(_ message: Message, accountPeerId: PeerId, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
     let media = message.extendedMedia
     if let media = media as? TelegramMediaExpiredContent {
         let text: String

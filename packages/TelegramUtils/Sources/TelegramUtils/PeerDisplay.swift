@@ -45,6 +45,7 @@ public final class TelegramStoryRepostPeerObject: SyntheticPeer {
     }
 
     public var displayTitle: String? { L.peer.reportStory }
+    var placeholderTitle: String? { displayTitle }
 
     public var icon: EmptyAvatartType? {
         .icon(colors: (theme.colors.peerColors(4).top.cgColor, theme.colors.peerColors(4).bottom.cgColor), icon: TelegramThemeHooks.shared.image(.iconStoryRepost).precomposed(), iconSize: NSMakeSize(36, 36), cornerRadius: nil)
@@ -85,6 +86,7 @@ public final class TelegramFilterCategory: SyntheticPeer {
     }
 
     public var displayTitle: String? { Self.badges[category.rawValue]?.title() }
+    var placeholderTitle: String? { displayTitle }
 
     public var icon: EmptyAvatartType? {
         guard let badge = Self.badges[category.rawValue] else { return nil }
@@ -95,7 +97,7 @@ public final class TelegramFilterCategory: SyntheticPeer {
     }
 }
 
-private protocol SyntheticPeer: Peer {}
+private protocol SyntheticPeer: PlaceholderPeer {}
 
 extension SyntheticPeer {
     public var timeoutAttribute: UInt32? { nil }
