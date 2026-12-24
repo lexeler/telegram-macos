@@ -1,8 +1,8 @@
 import DocumentRecords
 import DocumentXPC
 import Foundation
-import Glibc
 import IsolatedProcess
+import IsolatedServiceChecks
 import PlatformServices
 import XCTest
 
@@ -39,11 +39,17 @@ private final class RecordingBackend: IsolatedBackend {
 }
 
 final class DocumentProcessTests: XCTestCase {
+    #if os(Windows)
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }))
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
     private static let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL:ivan@example.org\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
     private let backend = RecordingBackend()
     private var scratch = URL(fileURLWithPath: "")
-    private var earlier: Set<pid_t> = []
+    private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUpWithError() throws {
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("documents-" + UUID().uuidString, isDirectory: true)
@@ -87,10 +93,8 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
-    private func running(_ helper: IsolatedHelper = .documentFast) -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == String(helper.name.prefix(15)) + "\n" }
+    private func running(_ helper: IsolatedHelper = .documentFast) -> [HelperProcesses.ID] {
+        HelperProcesses.running(helper.name).filter { !earlier.contains($0) }
     }
 
     private func awaitTrue(_ description: String, _ condition: () -> Bool) {
@@ -101,10 +105,9 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
-    private func stop() throws -> pid_t {
+    private func stop() throws -> HelperProcesses.ID {
         let process = try XCTUnwrap(running().first)
-        XCTAssertEqual(kill(process, SIGSTOP), 0)
-        awaitTrue("stopped") { (try? status("\(process)"))?["State"]?.hasPrefix("T") == true }
+        XCTAssertTrue(HelperProcesses.stop(process))
         return process
     }
 
@@ -143,7 +146,7 @@ final class DocumentProcessTests: XCTestCase {
     func testTheSharedClientUsesTheInstalledHelper() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }
-        ProcessIsolatedBackend.install()
+        ProcessIsolatedBackend.install(directory: Self.programs)
         try checkParsing(.fast)
         XCTAssertEqual(running().count, 1)
     }
@@ -163,12 +166,91 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(), first)
     }
 
+    private func iconRequest(_ data: Data, kind: DocumentNativeKind = .favicon, size: CGSize = .zero) throws -> DocumentRequest {
+        let input = DocumentFaviconInput(data: data, size: size, scale: 1, allowSVG: false)
+        return DocumentRequest(.native(kind), data: try XCTUnwrap(DocumentWire.encode(input)))
+    }
+
+    func testFaviconKeepsNativePixelsThroughTheImageImporter() throws {
+        let pixels: [UInt8] = [128, 0, 0, 128, 0, 0, 255, 255]
+        let png = try XCTUnwrap(PlatformPNG.encode(width: 2, height: 1, premultipliedRGBA: pixels))
+        let importer = DocumentImageImport<DocumentImagePreview>(faviconSize: CGSize(width: 20, height: 20), scale: 2, allowSVG: true, client: client(service(.documentFast))) { $0 }
+        defer { importer.cancel() }
+        let icon = try XCTUnwrap(answer { done in
+            importer.load(png, completion: done)
+            return DocumentCancellation()
+        } as DocumentImagePreview?)
+        XCTAssertEqual(icon.size, CGSize(width: 2, height: 1))
+        XCTAssertEqual([icon.width, icon.height], [2, 1])
+        XCTAssertEqual(icon.data, Data(pixels))
+        XCTAssertNotNil(icon.makeImage())
+        XCTAssertEqual(running(.documentFast).count, 1)
+    }
+
+    func testSizedIconSelectsOneFrameAndHonorsTheBitmapMask() throws {
+        let png = try XCTUnwrap(PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [0, 0, 255, 255]))
+        var icon = Data([0, 0, 1, 0, 2, 0])
+        icon += Data([2, 2, 0, 0, 1, 0, 32, 0, 64, 0, 0, 0, 38, 0, 0, 0])
+        icon += Data([1, 1, 0, 0, 1, 0, 32, 0, try XCTUnwrap(UInt8(exactly: png.count)), 0, 0, 0, 102, 0, 0, 0])
+        icon += Data([40, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 1, 0, 32, 0]) + Data(count: 24)
+        icon += Data([0, 255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 255, 255, 0])
+        icon += Data([0, 0, 0, 0, 64, 0, 0, 0]) + png
+        let helper = service(.document)
+        func sized(_ side: Int) throws -> DocumentImagePreview {
+            let size = CGSize(width: side, height: side)
+            let reply = try outcome(helper, iconRequest(icon, kind: .sizedImage, size: size)).get()
+            let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+            XCTAssertEqual(preview.size, size)
+            return preview
+        }
+        XCTAssertEqual(try sized(1).data, Data([0, 0, 255, 255]))
+        let larger = try sized(20)
+        XCTAssertEqual([larger.width, larger.height], [2, 2])
+        XCTAssertEqual(larger.data, Data([255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 255, 255]))
+        icon[38 + 40 + 3] = 128
+        XCTAssertEqual(try sized(2).data, Data(count: 8) + Data([0, 128, 0, 128, 0, 0, 0, 0]))
+    }
+
+    func testPaletteIconRowsArePaddedAndIndicesMustExist() throws {
+        var icon = Data([0, 0, 1, 0, 1, 0, 3, 1, 2, 0, 1, 0, 4, 0, 56, 0, 0, 0, 22, 0, 0, 0])
+        icon += Data([40, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 4, 0]) + Data(count: 16)
+        icon += Data([2, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0])
+        icon += Data([0x10, 0x10, 0, 0, 0x20, 0, 0, 0])
+        let helper = service()
+        let reply = try outcome(helper, iconRequest(icon)).get()
+        let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+        XCTAssertEqual(preview.data, Data([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0]))
+        icon[icon.count - 8] = 0x20
+        XCTAssertEqual(try outcome(helper, iconRequest(icon)), .failure(.rejected(.malformedInput)))
+    }
+
+    func testIconBoundsAndRecoveryInTheSameHelper() throws {
+        let helper = service()
+        let indexed = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAACVBMVEUA////AAAAAP/+2OFXAAAAAnRSTlMAgJsrThgAAAAFSURBVHicY5AASWhTuAAAAAVJREFUAAAaABk5VtevAAAAAElFTkSuQmCC"))
+        let tooWide = try XCTUnwrap(PlatformPNG.encode(width: 8193, height: 1, premultipliedRGBA: [UInt8](repeating: 0, count: 8193 * 4)))
+        let extraPixels = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgQAAAAAwAAXxMRMIAAAAASUVORK5CYII="))
+        let outside = Data([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 64, 0, 0, 0, 255, 255, 255, 255])
+        var badCRC = indexed
+        badCRC[29] ^= 1
+        XCTAssertEqual(try outcome(helper, iconRequest(indexed, kind: .sizedImage)), .failure(.rejected(.malformedInput)))
+        let first = running()
+        XCTAssertEqual(first.count, 1)
+        for data in [tooWide, extraPixels, outside, badCRC, Data(indexed.dropLast())] {
+            XCTAssertEqual(try outcome(helper, iconRequest(data)), .failure(.rejected(.malformedInput)))
+        }
+        XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.unsupportedInput)))
+        let reply = try outcome(helper, iconRequest(indexed)).get()
+        let icon = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+        XCTAssertEqual(icon.data, Data([0, 0, 0, 0, 128, 0, 0, 128, 0, 0, 255, 255]))
+        XCTAssertEqual(running(), first)
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests += [DocumentTextFormat.sanitizedRTF, .sanitizedRTFD, .preparedMarkdown].map { DocumentRequest(.text($0, nil), data: bytes) }
-        requests += [DocumentNativeKind.phone, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
+        requests += [DocumentNativeKind.phone, .wallpaper, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
         requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
@@ -207,13 +289,13 @@ final class DocumentProcessTests: XCTestCase {
             lost.fulfill()
         }
         awaitTrue("sent") { backend.sent("<p>busy</p>") == 1 }
-        XCTAssertEqual(kill(first, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(first))
         wait(for: [lost], timeout: 30)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>busy</p>"))
         let second = try XCTUnwrap(running().first)
         XCTAssertNotEqual(first, second)
-        XCTAssertEqual(kill(second, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(second))
         awaitTrue("ended") { !running().contains(second) }
         try checkParsing(client)
         XCTAssertEqual(backend.launches, 3)
@@ -233,7 +315,7 @@ final class DocumentProcessTests: XCTestCase {
                 XCTAssertEqual(value?.text.contains("other \(round)"), true)
                 served.fulfill()
             }
-            XCTAssertEqual(kill(process, SIGKILL), 0)
+            XCTAssertTrue(HelperProcesses.end(process))
             wait(for: [lost, served], timeout: 30)
             XCTAssertEqual(backend.launches, round + 1)
         }
@@ -250,19 +332,20 @@ final class DocumentProcessTests: XCTestCase {
         let waiting = client.importSanitizedText(data: Data("<p>waiting</p>".utf8), format: .html) { _ in XCTFail("answered a cancelled request") }
         running.cancel()
         waiting.cancel()
-        XCTAssertEqual(kill(process, SIGCONT), 0)
+        XCTAssertTrue(HelperProcesses.resume(process))
         XCTAssertNotNil(html(client, "<p>next</p>"))
         XCTAssertEqual(backend.sent("<p>waiting</p>"), 0)
         XCTAssertEqual(backend.launches, 1)
         XCTAssertNil(poison)
     }
 
+    #if os(Linux)
     func testTheProgramsRunLockedDownWithLimits() throws {
-        let own = try XCTUnwrap(status("self")["Seccomp_filters"].flatMap { Int($0) })
+        let own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             XCTAssertEqual(try outcome(service, DocumentRequest(.warmUp(.text))), .success(Data()))
-            let process = try XCTUnwrap(running(helper).first), status = try status("\(process)")
+            let process = try XCTUnwrap(running(helper).first), status = try HelperProcesses.status("\(process)")
             XCTAssertEqual(status["NoNewPrivs"], "1")
             XCTAssertEqual(status["Seccomp"], "2")
             XCTAssertGreaterThan(try XCTUnwrap(status["Seccomp_filters"].flatMap { Int($0) }), own)
@@ -272,16 +355,12 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertTrue(limits.contains { $0.starts(with: ["Max", "open", "files", "32", "32"]) })
         }
     }
-
-    private func status(_ process: String) throws -> [String: String] {
-        let lines = try String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8).split(separator: "\n").map { $0.split(separator: ":", maxSplits: 1) }
-        return Dictionary(lines.filter { $0.count == 2 }.map { (String($0[0]), $0[1].trimmingCharacters(in: .whitespaces)) }, uniquingKeysWith: { first, _ in first })
-    }
+    #endif
 
     func testAProgramOutsideTheSandboxRefusesToRunAndAMissingOneIsUnavailable() throws {
         for helper in IsolatedHelper.documentHelpers {
             let program = Process()
-            program.executableURL = Self.programs.appendingPathComponent(helper.name)
+            program.executableURL = URL(fileURLWithPath: try XCTUnwrap(helper.program(in: Self.programs)))
             program.standardInput = FileHandle.nullDevice
             try program.run()
             program.waitUntilExit()

@@ -48,12 +48,13 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
-#if os(Linux)
+#if os(Linux) || os(Windows)
 let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
 package.dependencies.removeAll { ["PlatformMac", "Svg", "SwiftMath", "libphonenumber"].contains($0.name) }
+package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
@@ -66,11 +67,13 @@ for target in package.targets where target.name == "DocumentXPC" {
         }
     }
 }
-package.targets.append(.target(name: "DocumentPortableServer", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentXPC", platform]))
+package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
+    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentXPC", platform, .product(name: "LoomWireBytes", package: "Loom")
+]))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
-package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform] + services.map { .target(name: $0) }))
+package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }))
 #else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
