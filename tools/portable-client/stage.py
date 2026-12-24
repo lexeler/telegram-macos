@@ -27,7 +27,6 @@ CLIENT = {
     **{f"Sources/{name}": HERE / "Shims" / name for name in sorted(CLIENT_SHIMS)},
     **{name: HERE / name for name in ("package.json", "run_tests.py")},
     "package.py": REPO / "tools/package-app/package.py",
-    **{name: REPO / name for name in ("Telegram-Mac/Info.plist", "Telegram-Mac/Release.xcconfig", "Telegram.xcodeproj/project.pbxproj")},
     "playback": REPO / "packages/MediaDecodeXPC/Playback",
     "Sources/CCallEngine/include/call_engine.h": REPO / "packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h",
     "Sources/CCallParts/include/call_parts.h": REPO / "packages/CallsMediaIsolation/Sources/CCallParts/include/call_parts.h",

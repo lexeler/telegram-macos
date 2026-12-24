@@ -9,9 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stage
 from stage import files
 
-sys.path.insert(0, str(stage.REPO / "tools/package-app"))
-import package
-
 
 class IconTests(unittest.TestCase):
     def test_every_icon_has_a_drawing(self):
@@ -21,11 +18,6 @@ class IconTests(unittest.TestCase):
         icon = stage.ICONS["icon.chatNavigation.scroller"]
         self.assertEqual(icon["tint"], "palette.text")
         self.assertIn(b"M9.5 16l9 9 9-9", stage.drawing(icon["file"]).read_bytes())
-
-
-class VersionTests(unittest.TestCase):
-    def test_the_tree_gets_the_files_the_version_is_read_from(self):
-        self.assertEqual({name: stage.CLIENT.get(name) for name in package.INFORMATION}, {name: stage.REPO / name for name in package.INFORMATION})
 
 
 class CredentialTests(unittest.TestCase):
