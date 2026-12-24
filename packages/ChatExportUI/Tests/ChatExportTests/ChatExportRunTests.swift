@@ -46,9 +46,9 @@ final class ChatExportRunTests: XCTestCase {
         return try XCTUnwrap(value)
     }
 
-    private func add(_ id: Int32, _ text: String, from author: PeerId? = nil, at time: Int32? = nil, flags: StoreMessageFlags = [], _ attributes: [MessageAttribute] = [], _ media: [Media] = []) throws {
+    private func add(_ id: Int32, _ text: String, from author: PeerId? = nil, at time: Int32? = nil, flags: StoreMessageFlags = [], forward: StoreMessageForwardInfo? = nil, _ attributes: [MessageAttribute] = [], _ media: [Media] = []) throws {
         let message = StoreMessage(id: MessageId(peerId: ada, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time ?? 1_000_000 + id * 60,
-                                   flags: flags.union(author == own ? [] : .Incoming), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author ?? ada, text: text, attributes: attributes, media: media)
+                                   flags: flags.union(author == own ? [] : .Incoming), tags: [], globalTags: [], localTags: [], forwardInfo: forward, authorId: author ?? ada, text: text, attributes: attributes, media: media)
         _ = try read(postbox.transaction { transaction in
             _ = transaction.addMessages([message], location: .UpperHistoryBlock)
             transaction.closeHistoryRange(peerId: self.ada, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
@@ -305,6 +305,33 @@ final class ChatExportRunTests: XCTestCase {
         let saved = try messages(context(), settings()).map { $0["contact_information"] as? NSDictionary }
         XCTAssertEqual(saved, [["first_name": "Ada", "last_name": "Park", "phone_number": "15550100"], ["first_name": "", "last_name": "", "phone_number": "15550101"]])
     }
+
+    #if os(Linux)
+    func testTheLinuxSerializerWritesEveryKindOfSavedMessageLikeFoundation() throws {
+        let options = ["Soup", "Rice"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
+        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: options, correctAnswers: nil,
+                                     results: TelegramMediaPollResults(voters: nil, totalVoters: 5, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let reactions = [MessageReaction(value: .builtin("\u{1F44D}"), count: 3, chosenOrder: nil), MessageReaction(value: .stars, count: 2, chosenOrder: nil)]
+        try add(1, "plain \"text\" / <b> \u{2028} \u{1F600}")
+        try add(2, "read https://example.com/a?b=1&c=2 now", from: own, [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 5 ..< 33, type: .Url), MessageTextEntity(range: 0 ..< 4, type: .Bold)])])
+        try add(3, "", [], [TelegramMediaContact(firstName: "Ada", lastName: "Park", phoneNumber: "15550100", peerId: nil, vCardData: nil)])
+        try add(4, "", [], [TelegramMediaMap(latitude: 55.7558, longitude: 37.6173, heading: nil, accuracyRadius: nil, venue: nil)])
+        try add(5, "", [], [poll])
+        try add(6, "a view", [], [photo(5)])
+        try add(7, "a film", [], [video(6, 300)])
+        try add(8, "liked", [ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: reactions, recentPeers: [], topPeers: [])])
+        try add(9, "an answer", from: own, [ReplyMessageAttribute(messageId: MessageId(peerId: ada, namespace: Namespaces.Message.Cloud, id: 8), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)])
+        try add(10, "", [], [TelegramMediaAction(action: .titleUpdated(title: "New \"title\""))])
+        try add(11, "passed on", forward: StoreMessageForwardInfo(authorId: own, sourceId: nil, sourceMessageId: nil, date: 900_000, authorSignature: "Sig \"x\"", psaType: nil, flags: []))
+        try add(12, "fixed", [EditedMessageAttribute(date: 1_000_900, isHidden: false)])
+        let saved = try messages(context(), settings())
+        XCTAssertEqual(saved.count, 12)
+        for object in saved {
+            let expected = [UInt8](try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]))
+            XCTAssertEqual(ExportJsonText.prettySorted(object), expected, "\(object)")
+        }
+    }
+    #endif
 
     func testALongFormattedMessageIsSavedWhole() throws {
         let start = page([.paragraph(.plain("The start"))], isComplete: false), whole = page([.paragraph(.plain("The start")), .paragraph(.plain("and the end"))])

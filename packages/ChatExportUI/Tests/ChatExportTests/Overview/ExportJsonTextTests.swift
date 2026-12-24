@@ -85,6 +85,47 @@ final class ExportJsonTextTests: XCTestCase {
         XCTAssertNil(ExportJsonText.prettySorted(["a": [1, 2] as [Int]]))
     }
 
+    func testNumbersAndOddStringsMatchFoundation() throws {
+        var state: UInt64 = 0x2545_f491_4f6c_dd1d
+        func next() -> UInt64 {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            return state
+        }
+        var numbers: [Double] = [0.0001, 0.0001.nextUp, 0.0001.nextDown, 1e15.nextDown, 1e15, 999_999_999_999_999.9, 0.1 + 0.2, 1.0, -1.0, -0.5, 100.0, 1e14, 123_456.789_012, 55.7558, -179.99999999, 5e-324, .greatestFiniteMagnitude, .infinity, -.infinity, .nan, -0.0, 0.0]
+        for _ in 0 ..< 20_000 {
+            let exponent = Double(Int(next() % 20) - 4)
+            let value = Double(next() >> 11) / Double(1 << 53) * pow(10, exponent)
+            numbers.append(next() % 2 == 0 ? value : -value)
+            numbers.append((value * 1_000).rounded() / 1_000)
+        }
+        var written = 0
+        for number in numbers {
+            let object: [String: Any] = ["latitude": number, "list": [number] as [Any]]
+            let bytes = ExportJsonText.prettySorted(object)
+            if number.isFinite, number.magnitude >= 0.0001, number.magnitude < 1e15 {
+                written += 1
+                XCTAssertEqual(bytes, [UInt8](try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])), "\(number)")
+            } else {
+                XCTAssertNil(bytes, "\(number)")
+            }
+        }
+        XCTAssertGreaterThan(written, 30_000)
+        let lone = String(decoding: [0xD800, 0x41, 0xDC00, 0xD83D, 0xDE00], as: UTF16.self)
+        let object: [String: Any] = ["s": lone, "t": [lone] as [String]]
+        XCTAssertEqual(ExportJsonText.prettySorted(object), [UInt8](try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])))
+    }
+
+    func testNumberObjectsAndBooleansFromFoundationAreLeftToFoundation() {
+        XCTAssertNil(ExportJsonText.prettySorted(["flag": NSNumber(value: true)]))
+        XCTAssertNil(ExportJsonText.prettySorted(["count": NSNumber(value: 1)]))
+        XCTAssertNil(ExportJsonText.prettySorted(["list": [NSNumber(value: false)] as [Any]]))
+        XCTAssertNil(ExportJsonText.prettySorted(["big": UInt64.max]))
+        XCTAssertNil(ExportJsonText.prettySorted(["small": UInt8(3)]))
+        XCTAssertNotNil(ExportJsonText.prettySorted(["flag": true, "other": false, "count": 1]))
+    }
+
     func testWriterFileIsTheSameAsWithFoundationAcrossBufferFlushes() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ExportJsonTextTests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
