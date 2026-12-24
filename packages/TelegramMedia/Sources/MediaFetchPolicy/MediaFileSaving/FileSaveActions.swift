@@ -237,9 +237,9 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
                 let success = (try? destination.copy(from: storagePath)) != nil
                 Queue.mainQueue().async {
                     if success {
-                        delay(0.3, closure: {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                             MediaFileSavingHooks.shared.showSavedPathSuccess(url.path)
-                        })
+                        }
                     } else {
                         MediaFetchPolicyHooks.shared.toast(window, L.unscoped.unknownError, nil, nil)
                     }

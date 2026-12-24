@@ -6,8 +6,8 @@ import PlatformServices; import FoundationUtils
 import LoomUI
 import LoomCore
 import SwiftSignalKit
-import ObjcUtils
 import MediaDecodeXPC
+import MediaPlayerCore
 
 let sampleBufferQueue = DispatchQueue(label: "sampleBufferQueue", qos: .default, attributes: [])
 
@@ -28,18 +28,23 @@ public struct AVGifData : ValueEquatable {
 }
 
 public final class GIFPlayerMirror: LoomLayerProvider {
-    fileprivate let display = LoomEffects.videoLayer()
-    public var nativeContent: LoomHostLayer { display }
+    private let videoLayer: LoomVideoLayer
+    fileprivate let display: GIFVideoDisplay
+    public var nativeContent: LoomHostLayer { videoLayer }
     public init(protected: Bool) {
+        let videoLayer = LoomEffects.videoLayer()
+        self.videoLayer = videoLayer
+        display = GIFVideoDisplay(layer: videoLayer)
         if protected, #available(macOS 10.15, *) { display.preventsCapture = true }
-        display.videoGravity = .resizeAspect
+        display.gravity = .resizeAspect
     }
     public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 public final class GIFPlayerSurface {
     public var layer: LoomVideoLayer { sampleLayer }
-    private let sampleLayer = LoomEffects.videoLayer()
+    private let sampleLayer: LoomVideoLayer
+    private let display: GIFVideoDisplay
     private var link: LoomFrameLink?
     private let ticks: [Int64]
     private let onIndex: ((Int) -> Void)?
@@ -52,34 +57,38 @@ public final class GIFPlayerSurface {
     public init(mirror: GIFPlayerMirror? = nil, ticks: [Int64] = [], onIndex: ((Int) -> Void)? = nil) {
         self.ticks = ticks
         self.onIndex = onIndex
+        let sampleLayer = LoomEffects.videoLayer()
+        self.sampleLayer = sampleLayer
+        display = GIFVideoDisplay(layer: sampleLayer)
         playback.mirror = mirror?.display
-        if ticks.last ?? 0 > 0 { playback.scale = Atomic(value: CMTimeScale(0)) }
-        sampleLayer.actions = ["onOrderIn":NSNull(),"sublayers":NSNull(),"bounds":NSNull(),"frame":NSNull(),"position":NSNull(),"contents":NSNull(),"opacity":NSNull(), "transform": NSNull()
-        ]
-        sampleLayer.videoGravity = .resizeAspect
+        if ticks.last ?? 0 > 0 { playback.scale = Atomic(value: Int32(0)) }
+        Platform.current.compositor.disableActions(["onOrderIn", "sublayers", "bounds", "frame", "position", "contents", "opacity", "transform"], on: sampleLayer, removingAnimations: false)
+        display.gravity = .resizeAspect
         sampleLayer.backgroundColor = PlatformColor.clear.cgColor
     }
     
-    public var controlTimebase: CMTimebase? { sampleLayer.controlTimebase }
+    public var controlTimebase: AnyObject? { display.controlClock?.nativeClock }
+
+    fileprivate func protect() {
+        display.preventsCapture = true
+    }
     public func allowImmediateRetry() { retryGate.allowImmediateRetry() }
 
     private func tick() {
-        guard let timebase = controlTimebase, let scale = playback.scale?.with({ $0 }), scale > 0 else { return }
-        let now = CMTimeConvertScale(CMTimebaseGetTime(timebase), timescale: scale, method: .roundTowardZero)
-        guard now.isNumeric else { return }
+        guard let clock = display.controlClock, let scale = playback.scale?.with({ $0 }), scale > 0, let now = clock.ticks(timescale: scale) else { return }
         let old = index
-        if index > 0, ticks[index - 1] > now.value { index = 0 }
-        while index < ticks.count && ticks[index] <= now.value { index += 1 }
+        if index > 0, ticks[index - 1] > now { index = 0 }
+        while index < ticks.count && ticks[index] <= now { index += 1 }
         if index != old { onIndex?(index) }
     }
     
-    private static func nativeTimebase(_ timebase: AnyObject?) -> CMTimebase? {
-        guard let timebase, CFGetTypeID(timebase) == CMTimebaseGetTypeID() else { return nil }
-        return (timebase as! CMTimebase)
+    private static func clock(of timebase: AnyObject?) -> PlatformMediaClock? {
+        guard let timebase else { return nil }
+        return Platform.current.audio.clock(wrapping: timebase)
     }
 
     public func set(data: AVGifData?, timebase: AnyObject? = nil) -> Void {
-        let timebase = Self.nativeTimebase(timebase)
+        let timebase = Self.clock(of: timebase)
         assert(Thread.isMainThread)
       
         let changed = data != _data.swap(data)
@@ -93,8 +102,8 @@ public final class GIFPlayerSurface {
                 if data == nil, index != 0 { index = 0; onIndex?(0) }
             }
             let generation = _generation.modify { $0 &+ 1 }
-            let requestedTimebase = data?.swapOnComplete == true ? controlTimebase : timebase
-            let layer = sampleLayer
+            let requestedTimebase = data?.swapOnComplete == true ? display.controlClock : timebase
+            let layer = display
             let isCurrent = { [current = _generation] in current.with { $0 } == generation }
             let finishFailure = { [weak self, retryGate, playback] in
                 guard isCurrent() else { return }
@@ -126,9 +135,9 @@ public final class GIFPlayerSurface {
     }
     
     public func reset(with timebase: AnyObject? = nil, _ resetImage: Bool = true) {
-        let timebase = Self.nativeTimebase(timebase)
+        let timebase = Self.clock(of: timebase)
         let generation = _generation.with { $0 }
-        sampleBufferQueue.async { [current = _generation, layer = sampleLayer, playback] in
+        sampleBufferQueue.async { [current = _generation, layer = display, playback] in
             guard current.with({ $0 }) == generation else { return }
             resetPlayback(playback, layer: layer, timebase: timebase, resetImage: resetImage)
         }
@@ -138,7 +147,7 @@ public final class GIFPlayerSurface {
         link?.invalidate()
         _ = _generation.modify { $0 &+ 1 }
         _ = _data.swap(nil)
-        sampleBufferQueue.async { [layer = sampleLayer, playback] in
+        sampleBufferQueue.async { [layer = display, playback] in
             stopPlayback(playback, layer: layer)
         }
     }
@@ -171,9 +180,9 @@ public final class GIFPlayer: LoomLayerProvider {
         self.surface = surface
         if protected, #available(macOS 10.15, *) {
             thumbnailLayer.preventsCapture = true
-            surface.layer.preventsCapture = true
+            surface.protect()
         }
-        layer.disableActions()
+        Platform.current.compositor.disableActions(["onOrderIn", "sublayers", "bounds", "frame", "background", "position", "contents", "backgroundColor", "border", "shadowOffset"], on: nativeContent, removingAnimations: true)
         layer.addSublayer(thumbnailLayer.layer)
         layer.addSublayer(surface.layer)
     }
@@ -268,18 +277,21 @@ enum GIFFrameOutput {
 }
 
 protocol GIFPlaybackSource: AnyObject {
-    var duration: CMTime { get }
+    var duration: MediaTime { get }
     var displayTransform: CGAffineTransform { get }
     func takeNextFrame() -> GIFFrameOutput
-    func seek(to time: CMTime)
+    func seek(to time: MediaTime)
     func setOnAvailable(_ callback: (() -> Void)?)
 }
 
 extension IsolatedVideoSource: GIFPlaybackSource {
-    var duration: CMTime { info.duration }
-    var displayTransform: CGAffineTransform { info.displayTransform }
+    var duration: MediaTime { info.duration }
+    var displayTransform: CGAffineTransform {
+        guard let matrix = info.displayMatrix else { return CGAffineTransform(rotationAngle: info.rotationRadians) }
+        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
+    }
 
-    func seek(to time: CMTime) {
+    func seek(to time: MediaTime) {
         seek(toTimestamp: MediaDecodeTimestamp(time))
     }
 
@@ -296,7 +308,7 @@ extension IsolatedVideoSource: GIFPlaybackSource {
 
 protocol GIFDisplayTarget: AnyObject {
     var isReadyForMoreMediaData: Bool { get }
-    var controlTimebase: CMTimebase? { get set }
+    var controlClock: PlatformMediaClock? { get set }
     func enqueue(_ sampleBuffer: AnyObject)
     func flush()
     func flushAndRemoveImage()
@@ -305,17 +317,49 @@ protocol GIFDisplayTarget: AnyObject {
     func setAffineTransform(_ m: CGAffineTransform)
 }
 
-extension LoomVideoLayer: GIFDisplayTarget {
-    func enqueue(_ sampleBuffer: AnyObject) {
-        Platform.current.sampleBuffers?.enqueueSample(sampleBuffer, on: self)
+final class GIFVideoDisplay: GIFDisplayTarget {
+    let layer: LoomVideoLayer
+    private let video: PlatformSampleVideoLayer?
+    private var storedClock: PlatformMediaClock?
+
+    init(layer: LoomVideoLayer) {
+        self.layer = layer
+        video = makePlatformSampleVideoLayer(layer)
     }
+
+    var gravity: PlatformSampleGravity {
+        get { video?.gravity ?? .resize }
+        set { video?.gravity = newValue }
+    }
+
+    var preventsCapture: Bool {
+        get { video?.preventsCapture ?? false }
+        set { video?.preventsCapture = newValue }
+    }
+
+    var controlClock: PlatformMediaClock? {
+        get { storedClock }
+        set {
+            storedClock = newValue
+            video?.clock = newValue?.nativeClock
+        }
+    }
+
+    var hasFailed: Bool { video?.hasFailed ?? false }
+    var isReadyForMoreMediaData: Bool { video?.isReadyForMoreMediaData ?? false }
+    func enqueue(_ sampleBuffer: AnyObject) { video?.enqueue(sampleBuffer) }
+    func flush() { video?.flush() }
+    func flushAndRemoveImage() { video?.flushAndRemoveImage() }
+    func stopRequestingMediaData() { video?.stopRequestingMediaData() }
+    func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping @Sendable () -> Void) { video?.requestMediaDataWhenReady(on: queue, using: block) }
+    func setAffineTransform(_ m: CGAffineTransform) { layer.setAffineTransform(m) }
 }
 
 final class GIFPlaybackState {
     var mirror: (any GIFDisplayTarget)?
-    var scale: Atomic<CMTimeScale>?
+    var scale: Atomic<Int32>?
     var source: (any GIFPlaybackSource)?
-    var timebase: CMTimebase?
+    var timebase: PlatformMediaClock?
     var timer: DispatchSourceTimer?
     var clock = GIFLoopClock(duration: 0)
     let swapNext = Atomic<Bool>(value: true)
@@ -332,7 +376,7 @@ func removeLoopTimer(_ playback: GIFPlaybackState) {
     playback.timer = nil
 }
 
-func resetPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, timebase: CMTimebase?, resetImage: Bool) {
+func resetPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, timebase: PlatformMediaClock?, resetImage: Bool) {
     if resetImage { layer.flushAndRemoveImage(); playback.mirror?.flushAndRemoveImage() }
     else { layer.flush(); playback.mirror?.flush() }
     _ = playback.swapNext.swap(true)
@@ -346,10 +390,10 @@ func stopPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget) {
     _ = playback.waitingForData.swap(false)
     layer.stopRequestingMediaData()
     removeLoopTimer(playback)
-    layer.controlTimebase = nil
+    layer.controlClock = nil
     layer.flushAndRemoveImage()
     playback.mirror?.flushAndRemoveImage()
-    playback.mirror?.controlTimebase = nil
+    playback.mirror?.controlClock = nil
     playback.source?.setOnAvailable(nil)
     playback.source = nil
     playback.timebase = nil
@@ -427,31 +471,29 @@ func feedPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, que
     }
 }
 
-func startGIFTimebase(_ requested: CMTimebase?, needsRewind: inout Bool, seek: (CMTime) -> Void) -> CMTimebase? {
-    let timebase: CMTimebase
-    let start: CMTime
+func startGIFTimebase(_ requested: PlatformMediaClock?, needsRewind: inout Bool, seek: (MediaTime) -> Void) -> PlatformMediaClock? {
+    let clock: PlatformMediaClock
+    let start: MediaTime
     if let requested {
-        timebase = requested
-        start = CMTimebaseGetTime(requested)
+        clock = requested
+        start = requested.currentTime.map { MediaTime(value: $0.value, timescale: $0.timescale) } ?? .invalid
     } else {
-        guard let createdTimebase = createTimebase()?.takeRetainedValue() else {
-            return nil
-        }
-        CMTimebaseSetRate(createdTimebase, rate: 1.0)
-        timebase = createdTimebase
+        let created = Platform.current.audio.makeHostClock()
+        created.setRate(1.0)
+        clock = created
         start = .zero
     }
-    let resume = start.isValid && CMTimeCompare(start, .zero) > 0
+    let resume = start.isValid && start > .zero
     if resume || needsRewind {
         seek(resume ? start : .zero)
     }
     needsRewind = resume
-    return timebase
+    return clock
 }
 
 func restartPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource, layer: any GIFDisplayTarget, queue: DispatchQueue) -> Bool {
     removeLoopTimer(playback)
-    guard let timebase = startGIFTimebase(playback.timebase, needsRewind: &playback.needsRewind, seek: source.seek) else {
+    guard let clockSource = startGIFTimebase(playback.timebase, needsRewind: &playback.needsRewind, seek: source.seek) else {
         return false
     }
     playback.timebase = nil
@@ -464,7 +506,7 @@ func restartPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource
         timer.setEventHandler { [weak playback, weak clock] in
             guard let playback, let clock, playback.clock === clock else { return }
             if clock.needsTimer {
-                if let delay = clock.nextCheck(position: CMTimebaseGetTime(timebase).seconds, rate: CMTimebaseGetEffectiveRate(timebase)) {
+                if let delay = clock.nextCheck(position: clockSource.seconds, rate: clockSource.effectiveRate) {
                     playback.timer?.schedule(deadline: .now() + delay)
                     return
                 }
@@ -474,9 +516,9 @@ func restartPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource
             playback.feed?()
         }
         if let dispatchSource = timer as? DispatchSource {
-            _ = clock.install(attach: { CMTimebaseAddTimerDispatchSource(timebase, timerSource: dispatchSource) == 0 }, arm: {
-                CMTimebaseSetTimerDispatchSourceNextFireTime(timebase, timerSource: dispatchSource, fireTime: duration, flags: 0) == 0
-            }, remove: { CMTimebaseRemoveTimerDispatchSource(timebase, timerSource: dispatchSource) })
+            _ = clock.install(attach: { clockSource.addTimer(dispatchSource) }, arm: {
+                clockSource.fire(dispatchSource, at: duration.seconds)
+            }, remove: { clockSource.removeTimer(dispatchSource) })
         }
         if clock.needsTimer { timer.schedule(deadline: .now()) }
         timer.resume()
@@ -484,7 +526,7 @@ func restartPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource
     layer.setAffineTransform(source.displayTransform.inverted())
     playback.mirror?.flush()
     playback.mirror?.setAffineTransform(source.displayTransform.inverted())
-    playback.mirror?.controlTimebase = timebase
-    layer.controlTimebase = timebase
+    playback.mirror?.controlClock = clockSource
+    layer.controlClock = clockSource
     return true
 }

@@ -33,6 +33,7 @@ public protocol PlatformLayerRenderer: AnyObject {
 public protocol PlatformCompositor: AnyObject {
     var layerTargets: PlatformLayerTargets? { get }
     func begin(animated: Bool?)
+    func disableActions(_ keys: [String], on layer: AnyObject, removingAnimations: Bool)
     func afterAnimations(_ action: @escaping () -> Void)
     func commit()
     func flush()
@@ -45,6 +46,7 @@ public protocol PlatformCompositor: AnyObject {
 
 public extension PlatformCompositor {
     var layerTargets: PlatformLayerTargets? { nil }
+    func disableActions(_ keys: [String], on layer: AnyObject, removingAnimations: Bool) {}
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool { rects.isEmpty }
     func setPaused(_ paused: Bool, for host: PlatformHost) {}
     func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool { false }

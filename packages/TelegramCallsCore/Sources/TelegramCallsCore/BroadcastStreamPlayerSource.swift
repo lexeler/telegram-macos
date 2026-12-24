@@ -2,7 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import TelegramMediaPlayer
 import BroadcastPlayback
 
 final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {

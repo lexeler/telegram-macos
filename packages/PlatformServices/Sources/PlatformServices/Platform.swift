@@ -28,6 +28,7 @@ public protocol PlatformServicing: AnyObject {
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var mediaFiles: PlatformMediaFiles { get }
+    var mediaThumbnails: PlatformMediaThumbnails { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
     var captureDevices: PlatformCaptureDevices { get }
@@ -119,6 +120,7 @@ public extension PlatformServicing {
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var mediaFiles: PlatformMediaFiles { UnavailableMediaFiles() }
+    var mediaThumbnails: PlatformMediaThumbnails { UnavailableMediaThumbnails() }
     var pictures: PlatformPictures { HeadlessPictures() }
     var audio: PlatformAudio { UnavailableAudio() }
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }

@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 @testable import TelegramMedia
 
@@ -22,9 +23,9 @@ final class MediaBoxAssetTests: XCTestCase {
         let cached = FileManager.default.temporaryDirectory.appendingPathComponent("media-box-" + UUID().uuidString)
         try FileManager.default.copyItem(at: root.appendingPathComponent("tools/tests/video-playback/fixtures/h264.mp4"), to: cached)
         defer { try? FileManager.default.removeItem(at: cached) }
-        let asset = mediaBoxAsset(path: cached.path, pathExtension: "mp4", mimeType: "video/mp4").urlAsset
-        XCTAssertEqual(asset.url.scheme, "tgmediabox")
-        XCTAssertGreaterThan(asset.duration.seconds, 0)
+        XCTAssertEqual(mediaBoxAssetURL(path: cached.path, pathExtension: "mp4") { false }.scheme, "tgmediabox")
+        let thumbnails = try XCTUnwrap(mediaBoxThumbnails(path: cached.path, pathExtension: "mp4", mimeType: "video/mp4"))
+        XCTAssertGreaterThan(try XCTUnwrap(thumbnails.duration).value, 0)
         let frame = try XCTUnwrap(mediaBoxFirstFrame(path: cached.path, maximumSize: CGSize(width: 64, height: 64)))
         XCTAssertEqual(frame.width, 64)
         try FileManager.default.removeItem(at: cached)

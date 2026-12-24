@@ -1,7 +1,6 @@
 import TelegramMedia
 import Foundation
 import SwiftSignalKit
-import TelegramMediaPlayer
 
 final class HLSNativePlayerSource: ChunkMediaPlayerSourceImpl {
     let partsPromise = Promise<ChunkMediaPlayerPartsState>(ChunkMediaPlayerPartsState(duration: nil, content: .parts([])))

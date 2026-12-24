@@ -4,6 +4,12 @@ import PlatformServices
 final class MacCompositor: PlatformCompositor {
     var layerTargets: PlatformLayerTargets? { MacLayerTargets.shared }
 
+    func disableActions(_ keys: [String], on layer: AnyObject, removingAnimations: Bool) {
+        guard let layer = layer as? CALayer else { return }
+        layer.actions = Dictionary(uniqueKeysWithValues: keys.map { ($0, NSNull()) })
+        if removingAnimations { layer.removeAllAnimations() }
+    }
+
     func begin(animated: Bool?) {
         CATransaction.begin()
         if let animated { CATransaction.setDisableActions(!animated) }

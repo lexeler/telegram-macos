@@ -35,6 +35,12 @@ public final class MacAudio: PlatformAudio {
         MacMediaClock(source: CMClockGetHostTimeClock())!
     }
 
+    public func clock(wrapping nativeClock: AnyObject) -> PlatformMediaClock? {
+        if let clock = nativeClock as? PlatformMediaClock { return clock }
+        guard CFGetTypeID(nativeClock) == CMTimebaseGetTypeID() else { return nil }
+        return MacMediaClock(wrapping: nativeClock as! CMTimebase)
+    }
+
     public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
         MacOutputDeviceListeners.observe(changed)
     }
@@ -44,6 +50,11 @@ final class MacMediaClock: PlatformMediaClock {
     private static let timescale: CMTimeScale = 7_056_000
     private let source: CMClock
     private let timebase: CMTimebase
+
+    init(wrapping timebase: CMTimebase) {
+        self.source = CMClockGetHostTimeClock()
+        self.timebase = timebase
+    }
 
     init?(source: CMClock) {
         var timebase: CMTimebase?
@@ -60,6 +71,29 @@ final class MacMediaClock: PlatformMediaClock {
     var nativeClock: AnyObject { timebase }
     var seconds: Double { CMTimebaseGetTime(timebase).seconds }
     var rate: Double { CMTimebaseGetRate(timebase) }
+    var effectiveRate: Double { CMTimebaseGetEffectiveRate(timebase) }
+
+    var currentTime: (value: Int64, timescale: Int32)? {
+        let time = CMTimebaseGetTime(timebase)
+        return time.isNumeric ? (time.value, time.timescale) : nil
+    }
+
+    func ticks(timescale: Int32) -> Int64? {
+        let time = CMTimeConvertScale(CMTimebaseGetTime(timebase), timescale: timescale, method: .roundTowardZero)
+        return time.isNumeric ? time.value : nil
+    }
+
+    func addTimer(_ timer: DispatchSource) -> Bool {
+        CMTimebaseAddTimerDispatchSource(timebase, timerSource: timer) == 0
+    }
+
+    func fire(_ timer: DispatchSource, at seconds: Double) -> Bool {
+        CMTimebaseSetTimerDispatchSourceNextFireTime(timebase, timerSource: timer, fireTime: CMTime(seconds: seconds, preferredTimescale: Self.timescale), flags: 0) == 0
+    }
+
+    func removeTimer(_ timer: DispatchSource) {
+        CMTimebaseRemoveTimerDispatchSource(timebase, timerSource: timer)
+    }
 
     func setRate(_ rate: Double) -> Bool {
         CMTimebaseSetRate(timebase, rate: rate) == noErr

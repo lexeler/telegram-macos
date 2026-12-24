@@ -134,7 +134,7 @@ final class SoftwareVideoLayerFrameManager {
         self.resetTimeline()
         if self.hasRendered {
             self.hasRendered = false
-            self.layerHolder.layer.flushAndRemoveImage()
+            self.layerHolder.display.flushAndRemoveImage()
             DispatchQueue.main.async { [weak self] in
                 self?.onFailure?()
             }
@@ -147,7 +147,7 @@ final class SoftwareVideoLayerFrameManager {
             return
         }
         self.reopenScheduled = true
-        delay(self.failureBackoff.next(), onQueue: applyQueue.queue, closure: { [weak self] in
+        applyQueue.queue.asyncAfter(deadline: .now() + self.failureBackoff.next()) { [weak self] in
             guard let strongSelf = self else {
                 return
             }
@@ -155,7 +155,7 @@ final class SoftwareVideoLayerFrameManager {
             if strongSelf.sourceFailed, let path = strongSelf.path {
                 strongSelf.open(path: path)
             }
-        })
+        }
     }
     
     func tick(timestamp: Double) {
@@ -178,10 +178,10 @@ final class SoftwareVideoLayerFrameManager {
                     for i in (0 ... latestFrameIndex).reversed() {
                         self.frames.remove(at: i)
                     }
-                    if self.layerHolder.layer.status == .failed {
-                        self.layerHolder.layer.flush()
+                    if self.layerHolder.display.hasFailed {
+                        self.layerHolder.display.flush()
                     }
-                    self.layerHolder.layer.enqueue(frame.trackFrame.sampleBuffer)
+                    self.layerHolder.display.enqueue(frame.trackFrame.sampleBuffer)
                     self.hasRendered = true
                     DispatchQueue.main.async {
                         self.onRender?()
@@ -236,9 +236,9 @@ final class SoftwareVideoLayerFrameManager {
                             if failed {
                                 strongSelf.sourceDidFail()
                             } else if noFrame && !hadLoop {
-                                delay(strongSelf.waitBackoff.next(), onQueue: applyQueue.queue, closure: { [weak strongSelf] in
+                                applyQueue.queue.asyncAfter(deadline: .now() + strongSelf.waitBackoff.next()) { [weak strongSelf] in
                                     strongSelf?.poll()
-                                })
+                                }
                             } else {
                                 strongSelf.waitBackoff.reset()
                                 strongSelf.poll()

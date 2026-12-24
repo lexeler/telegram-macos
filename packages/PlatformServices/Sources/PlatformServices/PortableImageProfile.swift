@@ -70,3 +70,7 @@ enum PortableImageProfile {
         return Data(header + body)
     }
 }
+
+public extension PlatformColorSpace {
+    var iccProfile: Data? { PortableImageProfile.data(self) }
+}

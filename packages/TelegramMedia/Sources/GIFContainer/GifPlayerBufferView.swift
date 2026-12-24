@@ -8,16 +8,40 @@ import TelegramTheme
 import TelegramContext
 import GIFTiming
 
+private final class GifPlayerRegistry {
+    private struct Entry {
+        weak var layer: AnyObject?
+        weak var player: GifPlayerBuffer?
+    }
+
+    private let lock = NSLock()
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func player(for layer: AnyObject) -> GifPlayerBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = entries[ObjectIdentifier(layer)], entry.layer === layer else { return nil }
+        return entry.player
+    }
+
+    func set(_ player: GifPlayerBuffer, for layer: AnyObject) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries = entries.filter { $0.value.layer != nil && $0.value.player != nil }
+        entries[ObjectIdentifier(layer)] = Entry(layer: layer, player: player)
+    }
+}
+
 public final class GifPlayerBuffer {
     private let playbackClock = GIFPlaybackClock()
 
     let thumbnailLayer = LoomImageLoad()
     private var videoLayer: (SoftwareVideoLayerFrameManager, SampleBufferLayer)?
     private var imageHolder: LoomPixelImage?
-    private static let players = NSMapTable<AnyObject, GifPlayerBuffer>.weakToWeakObjects()
+    private static let players = GifPlayerRegistry()
 
     public static func snapshot(for layer: LoomHostLayer?) -> LoomPixelImage? {
-        guard let layer, let player = players.object(forKey: layer) else { return nil }
+        guard let layer, let player = players.player(for: layer) else { return nil }
         return player.image ?? player.imageHolder
     }
     public let slot = LoomLayerSlot()
@@ -26,7 +50,7 @@ public final class GifPlayerBuffer {
         thumbnailLayer.didDisplay = { [weak host = slot.view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
         if let layer = slot.view.layer {
             layer.addSublayer(thumbnailLayer.layer)
-            Self.players.setObject(self, forKey: layer)
+            Self.players.set(self, for: layer)
         }
         slot.onMove = { [weak self] changed in
             if changed { self?.viewDidMoveToWindow() }
@@ -74,7 +98,7 @@ public final class GifPlayerBuffer {
             return
         }
         let layerHolder = takeSampleBufferLayer()
-        layerHolder.layer.videoGravity = .resizeAspectFill
+        layerHolder.display.gravity = .resizeAspectFill
         layerHolder.layer.backgroundColor = PlatformColor.clear.cgColor
         self.slot.view.layer?.addSublayer(layerHolder.layer)
         let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: fileReference, layerHolder: layerHolder)

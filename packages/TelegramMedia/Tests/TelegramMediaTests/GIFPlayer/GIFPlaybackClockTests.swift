@@ -1,10 +1,11 @@
 import CoreMedia
+import PlatformServices
 import XCTest
 @testable import TelegramMedia
 
 private final class StubGIFDisplayTarget: GIFDisplayTarget {
     private let lock = NSLock()
-    var isReadyForMoreMediaData = true, controlTimebase: CMTimebase?, flushCount = 0, stopCount = 0
+    var isReadyForMoreMediaData = true, controlClock: PlatformMediaClock?, flushCount = 0, stopCount = 0
     private var _count = 0, requestBlock: (() -> Void)?
     var enqueuedCount: Int { lock.lock(); defer { lock.unlock() }; return _count }
     func enqueue(_ sampleBuffer: AnyObject) { lock.lock(); _count += 1; lock.unlock() }
@@ -41,24 +42,25 @@ final class GIFPlaybackClockTests: XCTestCase {
 
     func testTimebaseStartResumeAndResetSuperseding() throws {
         var seeks: [CMTime] = [], needsRewind = false
-        for _ in 0 ..< 12 { XCTAssertEqual(CMTimebaseGetRate(try XCTUnwrap(startGIFTimebase(nil, needsRewind: &needsRewind) { seeks.append($0) })), 1) }
+        for _ in 0 ..< 12 { XCTAssertEqual(try XCTUnwrap(startGIFTimebase(nil, needsRewind: &needsRewind) { seeks.append($0) }).rate, 1) }
         XCTAssertEqual(seeks, []); needsRewind = true
         _ = try XCTUnwrap(startGIFTimebase(nil, needsRewind: &needsRewind) { seeks.append($0) }); XCTAssertEqual(seeks, [.zero])
 
-        needsRewind = false; let supplied = try XCTUnwrap(startGIFTimebase(nil, needsRewind: &needsRewind) { _ in }); CMTimebaseSetRate(supplied, rate: 0); seeks.removeAll()
+        needsRewind = false; let supplied = try XCTUnwrap(startGIFTimebase(nil, needsRewind: &needsRewind) { _ in }); supplied.setRate(0); seeks.removeAll()
         for t in [CMTime.zero, CMTime(value: 1, timescale: 1_000_000), CMTime(value: 17, timescale: 10)] {
-            CMTimebaseSetTime(supplied, time: t)
+            supplied.setTime(t.seconds)
             let c = try XCTUnwrap(startGIFTimebase(supplied, needsRewind: &needsRewind) { seeks.append($0) })
-            XCTAssertTrue(c === supplied); XCTAssertEqual(CMTimebaseGetRate(c), 0)
+            XCTAssertTrue(c === supplied); XCTAssertEqual(c.rate, 0)
         }
-        XCTAssertEqual(seeks, [CMTime(value: 1, timescale: 1_000_000), CMTime(value: 17, timescale: 10)])
+        XCTAssertEqual(seeks.count, 2)
+        for (seek, expected) in zip(seeks, [0.000001, 1.7]) { XCTAssertEqual(seek.seconds, expected, accuracy: 0.00001) }
 
         let pos = CMTime(value: 6, timescale: 30)
         for paused in [true, false] {
             var rewind = false; let c = try XCTUnwrap(startGIFTimebase(nil, needsRewind: &rewind) { _ in XCTFail() })
-            CMTimebaseSetRate(c, rate: 0); CMTimebaseSetTime(c, time: pos); var resetSeeks: [CMTime] = []
+            c.setRate(0); c.setTime(pos.seconds); var resetSeeks: [CMTime] = []
             _ = try XCTUnwrap(startGIFTimebase(c, needsRewind: &rewind) { resetSeeks.append($0) })
-            CMTimebaseSetTime(c, time: .zero)
+            c.setTime(0)
             for _ in 0 ..< 2 { _ = try XCTUnwrap(startGIFTimebase(paused ? c : nil, needsRewind: &rewind) { resetSeeks.append($0) }) }
             XCTAssertEqual(resetSeeks, [pos, .zero])
         }
@@ -67,10 +69,10 @@ final class GIFPlaybackClockTests: XCTestCase {
     func testWaitingSourceLoopTimerResetAndRelease() throws {
         let f1 = try frame(), f2 = try frame(), mirror = StubGIFDisplayTarget()
         let (wq, ws, wt, wp) = start("test.gif.wait", duration: CMTime(value: 1, timescale: 2), outputs: [.value(f1), .waiting], mirror: mirror)
-        XCTAssertTrue(mirror.controlTimebase === wt.controlTimebase); XCTAssertEqual(mirror.enqueuedCount, 1)
+        XCTAssertTrue(mirror.controlClock === wt.controlClock); XCTAssertEqual(mirror.enqueuedCount, 1)
         XCTAssertEqual(wt.enqueuedCount, 1); ws.push([.value(f2)])
         _ = waitUntil(timeout: 0.5) { wt.enqueuedCount >= 2 }; wq.sync { stopPlayback(wp, layer: wt) }; XCTAssertEqual(wt.enqueuedCount, 2)
-        XCTAssertEqual(mirror.enqueuedCount, 2); XCTAssertNil(mirror.controlTimebase)
+        XCTAssertEqual(mirror.enqueuedCount, 2); XCTAssertNil(mirror.controlClock)
 
         let (lq, ls, lt, lp) = start("test.gif.loop", duration: CMTime(value: 1, timescale: 20), outputs: [.value(f1), .end]) { _, s in
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) { s.push([.value(f2)]) }
