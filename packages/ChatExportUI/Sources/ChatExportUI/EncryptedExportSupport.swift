@@ -1,19 +1,7 @@
 import Foundation
 import SwiftSignalKit
-import ApiCredentials
 import ExportArchive
 import PlatformServices
-
-var exportStagingRoot: URL {
-    let container = ApiEnvironment.containerURL ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-    return container.appendingPathComponent("ExportStaging.noindex", isDirectory: true)
-}
-
-public func sweepExportStaging() {
-    DispatchQueue.global(qos: .utility).async {
-        ExportStagingDirectory.sweep(root: exportStagingRoot)
-    }
-}
 
 func makeExportPassword() -> String? {
     return try? ExportPassword.generate()
@@ -48,8 +36,8 @@ extension ExportFailure {
     }
 }
 
-func runEncryptedExport(destinationPath: String, folderName: String, password: String, cancelled: Atomic<Bool>, produce: (URL) -> Bool, progress: @escaping (Float) -> Void) -> EncryptedExportResult {
-    let outcome = EncryptedExportJob.run(stagingRoot: exportStagingRoot, destinationDirectory: URL(fileURLWithPath: destinationPath, isDirectory: true), folderName: folderName, password: password, isCancelled: {
+func runEncryptedExport(stagingRoot: URL, destinationPath: String, folderName: String, password: String, cancelled: Atomic<Bool>, produce: (URL) -> Bool, progress: @escaping (Float) -> Void) -> EncryptedExportResult {
+    let outcome = EncryptedExportJob.run(stagingRoot: stagingRoot, destinationDirectory: URL(fileURLWithPath: destinationPath, isDirectory: true), folderName: folderName, password: password, isCancelled: {
         return cancelled.with { $0 }
     }, produce: produce, progress: { fraction in
         progress(Float(fraction))

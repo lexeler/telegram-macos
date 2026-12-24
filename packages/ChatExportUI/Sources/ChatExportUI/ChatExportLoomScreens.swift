@@ -32,15 +32,6 @@ public enum ChatExportLoomScreens {
         "sessions": .sessions,
         "other": .otherData,
     ]
-    private static let mediaById: [String: ChatExportMediaTypes] = [
-        "_id_export_photos": .photos,
-        "_id_export_video_files": .videoFiles,
-        "_id_export_voice": .voiceMessages,
-        "_id_export_video_messages": .videoMessages,
-        "_id_export_stickers": .stickers,
-        "_id_export_gifs": .gifs,
-        "_id_export_files": .files,
-    ]
 
     static var initialState: [String: Value] {
         guard let path = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path else { return [:] }
@@ -48,26 +39,14 @@ public enum ChatExportLoomScreens {
     }
 
     static func exportChat(_ context: any AccountContextProtocol, peer: Peer, _ value: Value) {
-        guard case let .record(result) = value, let settings = settings(result) else { return }
+        guard case let .record(result) = value, let settings = ChatExportSettings(result) else { return }
         startChatExport(context: context, peerId: peer.id, peerTitle: peer.displayTitle, settings: settings)
     }
 
     static func exportAccount(_ context: any AccountContextProtocol, _ value: Value) {
-        guard case let .record(result) = value, let options = settings(result), let sections = result["sections"]?.asList,
+        guard case let .record(result) = value, let options = ChatExportSettings(result), let sections = result["sections"]?.asList,
               let format = result["format"]?.asInt.flatMap(Int32.init(exactly:)).flatMap(ExportFormat.init(rawValue:)) else { return }
         let settings = FullExportSettings(sections: FullExportSections(sections.compactMap { sectionsById[$0.text] }), mediaTypes: options.mediaTypes, sizeLimit: options.sizeLimit, path: options.path, format: format, encrypted: options.encrypted)
         beginFullExport(context: context, settings: settings)
-    }
-
-    private static func settings(_ result: LoomRecord) -> ChatExportSettings? {
-        guard let media = result["media"]?.asList, let size = result["size"]?.asInt.flatMap(Int32.init(exactly:)),
-              let path = result["path"]?.asString, !path.isEmpty else { return nil }
-        return ChatExportSettings(
-            mediaTypes: ChatExportMediaTypes(media.compactMap { mediaById[$0.text] }),
-            sizeLimit: sizeLimitBytes(size), path: path,
-            fromTimestamp: result["from"]?.asInt.map { Int32(clamping: $0) },
-            untilTimestamp: result["until"]?.asInt.map { Int32(clamping: $0) },
-            encrypted: result["encrypted"]?.isTruthy == true
-        )
     }
 }

@@ -10,16 +10,6 @@ import LoomCore
 import LoomUI
 import TelegramUtils
 
-private let unlimitedSizeLimit: Int32 = -1
-
-func sizeLimitBytes(_ mb: Int32) -> Int64 {
-    if mb == unlimitedSizeLimit {
-        return Int64.max
-    }
-    return Int64(mb) * 1024 * 1024
-}
-
-
 // MARK: - Export session (single run, multicast progress)
 
 final class ExportSession {
@@ -92,49 +82,6 @@ final class ExportSession {
     }
 }
 
-extension ExportFailure {
-    var value: Value {
-        .record(["kind": .string(kind.rawValue), "detail": detail.map(Value.string) ?? .null, "required": required.map { .int(Int($0)) } ?? .null, "available": available.map { .int(Int($0)) } ?? .null])
-    }
-}
-
-extension ExportState {
-    func value(password: String? = nil) -> Value {
-        var state: [String: Value] = ["downloadsMedia": .bool(downloadsMedia), "secret": password.map(Value.string) ?? .null]
-        if case let .chat(title) = kind {
-            state["peerTitle"] = .string(title)
-        }
-        switch update {
-        case let .progress(progress):
-            state["phase"] = "progress"
-            state["stage"] = progress.stage.map { .string($0.rawValue) } ?? .null
-            state["chatIndex"] = .int(progress.chatIndex)
-            state["chatCount"] = .int(progress.chatCount)
-            state["peerId"] = progress.peerId.map { .string(String($0)) } ?? .null
-            state["processed"] = .int(progress.processed)
-            state["total"] = .int(progress.total)
-            state["media"] = progress.media.map { .record(["name": .string($0.name), "fraction": .double(Double($0.progress))]) } ?? .null
-            state["failed"] = failedValue(progress.failedChats)
-        case let .encrypting(fraction):
-            state["phase"] = "encrypting"
-            state["fraction"] = .double(Double(fraction))
-        case let .completed(_, failedChats, _):
-            state["phase"] = "completed"
-            state["failed"] = failedValue(failedChats)
-        case let .failed(failure):
-            state["phase"] = "failed"
-            state["failure"] = failure.value
-        case nil:
-            state["phase"] = "preparing"
-        }
-        return .record(LoomRecord(state))
-    }
-
-    private func failedValue(_ chats: [ExportFailedChat]) -> Value {
-        .list(chats.map { .record(["peerId": .string(String($0.peerId)), "reason": $0.reason.value]) })
-    }
-}
-
 private func exportNotice(_ event: String, _ arguments: [Value] = [], context: any AccountContextProtocol) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
     LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: event, arguments: arguments, for: context.window)
@@ -184,7 +131,7 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
 
 public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
     startExport(context: context, state: ExportState(kind: .chat(title: peerTitle), downloadsMedia: !settings.mediaTypes.isEmpty), encrypted: settings.encrypted) {
-        exportChatToHtml(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
+        exportChatToHtml(context: ChatExportContext(context), peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
     }
 }
 

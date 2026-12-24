@@ -179,7 +179,7 @@ final class ClientPages {
         case "contactAdd": show("contacts.add", [:])
         case "pageClosed": if stack.last?.screen.send("back") != true { back() }
         case "pageAction": act()
-        case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
+        case "modalClosed": if modal?.screen.send("close") != true, modal?.screen.send("closeButton") != true { closeModal() }
         case "modalPrimary": _ = modal?.screen.send("primary")
         default: return false
         }

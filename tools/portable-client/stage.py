@@ -61,6 +61,8 @@ PORTABLE = {
     "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
     **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "IdentifiedEquatable", "Strings")},
     "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
+    "ContentDigest": PACKAGES / "BoundedInflate/Sources/ContentDigest",
+    "ExportArchive": PACKAGES / "ChatExportUI/Sources/ExportArchive",
 }
 LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
@@ -88,6 +90,7 @@ APP = {
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Folders/ChatListFilterBadgeCounts.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/ChatListFilterBadgeCounts.swift",
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
+    **{f"Export/{name}.swift": PACKAGES / f"ChatExportUI/Sources/ChatExportUI/{name}.swift" for name in "ChatExportHtmlAssets ChatExportHtmlWriter ChatExportManager ChatExportName ChatExportRecords ChatExportSelection EncryptedExportSupport ExportHTMLTemplate ExportJsonWriter ExportState".split()},
     **{f"Emoji/{name}.swift": PACKAGES / f"EntertainmentUI/Sources/EntertainmentUI/{name}.swift" for name in ("EmojiesItemStore", "EmojiesPack")},
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
@@ -118,6 +121,7 @@ DOCUMENTS = {
     "entertainment.emojies": "packages/EntertainmentUI/Sources/EntertainmentUI/Loom",
     "client.peer.edit": "tools/portable-client/Loom",
     **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
+    **{name: "packages/ChatExportUI/Sources/ChatExportUI/Loom" for name in "chat.export chat.export.progress chat.export.encrypted export.banner export.account.notice".split()},
     "chat.reactions.bar": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username", "phone.intro")},
 }
@@ -379,6 +383,8 @@ def build_app(base, cache):
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
     copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
+    copy(PACKAGES / "ChatExportUI/Sources/ChatExportUI/Templates", output / "assets/export/Templates")
+    copy(REPO / "Resources/data/mime-types.txt", output / "assets/mime-types.txt")
     app_colors(output / "assets/theme/themes.json")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()

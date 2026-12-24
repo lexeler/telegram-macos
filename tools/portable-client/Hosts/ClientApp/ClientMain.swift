@@ -41,6 +41,7 @@ final class ClientMain {
     private let avatars: ClientAvatars
     let media: ClientMedia
     let pages: ClientPages
+    let export: ClientExport
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
@@ -85,6 +86,7 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
+        export = ClientExport(app, account: account, pages: pages)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
@@ -133,6 +135,7 @@ final class ClientMain {
         media.stop()
         resolving.dispose()
         exporting.dispose()
+        export.stop()
         routing.dispose()
         facts.dispose()
         limiting.dispose()
@@ -874,6 +877,7 @@ extension ClientMain {
         let forum: Bool
         let archived: Bool
         let timer: Int32?
+        let isRestricted: Bool
     }
 
     private func chat(_ id: PeerId, _ done: @escaping (ChatFacts) -> Void) {
@@ -888,7 +892,7 @@ extension ClientMain {
             if case let .known(value)? = timeout { timer = value?.effectiveValue ?? 0 }
             let isForum = ClientTopics.isListed(peer, cached)
             let unread = isForum ? transaction.getMessageHistoryThreadIndex(peerId: id, limit: 20).contains { $0.info.summary.totalUnreadCount > 0 } : state?.isUnread == true
-            return ChatFacts(peer: peer, muted: settings?.isMuted ?? false, pinned: pinned, unread: unread, forum: isForum, archived: archived, timer: timer)
+            return ChatFacts(peer: peer, muted: settings?.isMuted ?? false, pinned: pinned, unread: unread, forum: isForum, archived: archived, timer: timer, isRestricted: peer.map { chatExportIsRestricted(peer: $0, cachedData: cached) } ?? true)
         }
         facts.set((read |> deliverOnMainQueue).start(next: done))
     }
@@ -923,12 +927,12 @@ extension ClientMain {
         chat(peerId) { [weak self] chat in
             guard let self else { return }
             let own = peerId == self.account.peerId, kind = self.labels.kind(chat.peer), user = chat.peer as? TelegramUser
-            var peer: [String: Value] = ["user": .bool(user != nil), "me": .bool(own), "bot": .bool(user?.botInfo != nil), "clearHistory": .bool(kind != "channel"), "kind": .string(kind)]
+            var peer: [String: Value] = ["user": .bool(user != nil), "me": .bool(own), "bot": .bool(user?.botInfo != nil), "clearHistory": .bool(kind != "channel"), "kind": .string(kind), "exportTitle": chat.isRestricted ? .null : .string(self.labels.text("ChatExport.MenuTitle"))]
             if let timer = chat.timer, kind == "user" || (chat.peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true || owned(chat.peer) {
                 peer["timer"] = ["selected": .int(Int(timer)), "values": .list([0, 86400, 604_800, 2_678_400].map { ["value": .int($0), "label": .string(self.labels.span(Int32($0)))] })]
             }
             let facts: [String: Value] = ["mode": "history", "locationPeer": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer))]
-            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "timer", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
+            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "export", "timer", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
         }
     }
 
@@ -942,6 +946,7 @@ extension ClientMain {
         case "mute", "notifications": let _ = engine.peers.togglePeerMuted(peerId: id, threadId: nil).start()
         case "muteFor": let _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: amount).start()
         case "read", "unread": let _ = engine.messages.togglePeersUnreadMarkInteractively(peerIds: [id], setToValue: ClientMenus.name(pick) == "unread").start()
+        case "export": if let peer = chat.peer { export.show(peer) }
         case "archive": let _ = engine.peers.updatePeersGroupIdInteractively(peerIds: [id], groupId: chat.archived ? .root : .archive).start()
         case "timer":
             let _ = (engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: id, timeout: amount == 0 ? nil : amount) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })

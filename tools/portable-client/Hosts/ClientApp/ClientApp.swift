@@ -36,6 +36,7 @@ final class ClientApp {
     private let adopting = MetaDisposable()
     private var theme: ClientTheme?
     private var waiting: [ClientRoute] = []
+    private var losesExport = false
 
     init(_ options: ClientOptions, presence: ClientPresence? = nil) throws {
         self.options = options
@@ -108,6 +109,8 @@ final class ClientApp {
         throw Failure("no app folder beside the executable; pass --documents")
     }
 
+    func asset(_ name: String) -> URL { folder.deletingLastPathComponent().appendingPathComponent("assets/" + name) }
+
     func settings(_ id: String) throws -> Options {
         var made = try Options([ClientScreens.file(id, in: folder).path] + options.rest)
         made.mock = nil
@@ -146,6 +149,7 @@ final class ClientApp {
         screens = [:]
         auth = nil
         walk = nil
+        losesExport = losesExport || main?.export.isRunning == true
         main = nil
         art = nil
         wanted = nil
@@ -155,7 +159,7 @@ final class ClientApp {
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
                       "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
-                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": "", "exporting": false])
     }
 
     private func apply(_ state: ClientSession.State) {
@@ -165,8 +169,7 @@ final class ClientApp {
                 reset()
             case let .signIn(account) where options.sample:
                 reset()
-                let samples = folder.deletingLastPathComponent().appendingPathComponent("assets/sample")
-                adopting.set(ClientSample.adopt(account, session, samples: samples).start())
+                adopting.set(ClientSample.adopt(account, session, samples: asset("sample")).start())
             case let .signIn(account):
                 guard auth?.account.id != account.id else { return }
                 reset()
@@ -187,6 +190,10 @@ final class ClientApp {
         } catch {
             Log.warn("\(error)")
             window?.show(["stage": "loading", "notice": .string("\(error)")])
+        }
+        if losesExport, main != nil || auth != nil {
+            losesExport = false
+            toast(strings.localized("EncryptedExport.Cancelled"))
         }
         let routes = waiting
         waiting = []

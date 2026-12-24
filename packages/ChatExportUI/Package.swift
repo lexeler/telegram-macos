@@ -73,15 +73,15 @@ let portableOnly = true
 if portableOnly {
 package.platforms = nil
 package.products = []
-package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate")]
+package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")]
 package.targets = [exportArchive, exportArchiveTests, chatExportUI, chatExportUITests]
 
-chatExportUI.dependencies = []
+chatExportUI.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
 chatExportUI.plugins = nil
 chatExportUI.exclude += [
     "ChatExportController.swift", "ChatExportHtmlWriter.swift", "ChatExportLoomScreens.swift",
-    "ChatExportManager.swift", "ChatExportSelection.swift", "EncryptedExport.swift", "EncryptedExportSupport.swift",
-    "ExportJsonWriter.swift", "RunningExport.swift", "Strings+ChatExportUI.swift",
+    "ChatExportManager.swift", "ChatExportRecords.swift", "ChatExportSelection.swift", "EncryptedExport.swift", "EncryptedExportSupport.swift",
+    "ExportJsonWriter.swift", "FullExport.swift", "RunningExport.swift", "Strings+ChatExportUI.swift",
 ]
 chatExportUITests.dependencies = ["ChatExportUI"]
 chatExportUITests.path = "Tests/ChatExportUITests/Overview"

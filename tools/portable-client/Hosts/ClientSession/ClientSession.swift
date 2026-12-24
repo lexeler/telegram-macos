@@ -50,7 +50,7 @@ public final class ClientSession {
     public let manager: AccountManager<TelegramAccountManagerTypes>
     public let state = Promise<State>(.loading)
 
-    private let root: String
+    public let root: String
     private let testing: Bool
     private let online: Bool
     private let present: Signal<Bool, NoError>

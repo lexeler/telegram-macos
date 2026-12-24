@@ -117,9 +117,9 @@ extension ClientPages {
         show(made, title: labels.text("ScheduleController.Title"), size: CGSize(width: 330, height: isSeen ? 270 : 240)) { if let time = ClientSendTime($0) { done(time) } }
     }
 
-    private func pickDay(_ day: Double?, _ done: @escaping (Value) -> Void) {
+    func pickDay(_ day: Double?, onlyFuture: Bool = true, _ done: @escaping (Value) -> Void) {
         let now = Date().timeIntervalSince1970
-        guard let made = make("calendar.picker", ["initialDate": .double(day ?? now), "now": .double(now), "onlyFuture": true], background: "card") else { return }
+        guard let made = make("calendar.picker", ["initialDate": .double(day ?? now), "now": .double(now), "onlyFuture": .bool(onlyFuture)], background: "card") else { return }
         show(made, title: labels.text("VoiceOver.Common.Date"), size: CGSize(width: 300, height: 350), isAbove: true) { if $0.asDouble != nil { done($0) } }
     }
 }

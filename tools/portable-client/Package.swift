@@ -59,8 +59,8 @@ func loom(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [
     return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", resources: resources, swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-suppress-warnings"])], linkerSettings: linker)
 }
 
-func service(_ name: String, _ dependencies: [Target.Dependency] = []) -> Target {
-    return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", swiftSettings: [.swiftLanguageMode(.v5)])
+func service(_ name: String, _ dependencies: [Target.Dependency] = [], settings: [SwiftSetting] = []) -> Target {
+    return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", swiftSettings: [.swiftLanguageMode(.v5)] + settings)
 }
 
 let package = Package(
@@ -222,6 +222,8 @@ let package = Package(
         module("ColorLiterals"),
         module("IdentifiedEquatable"),
         module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
+        service("ContentDigest", settings: [.unsafeFlags(["-O"])]),
+        service("ExportArchive", ["ContentDigest"], settings: [.unsafeFlags(["-O"])]),
         module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
         service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
@@ -250,7 +252,7 @@ let package = Package(
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ExportArchive", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
@@ -262,7 +264,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ExportArchive", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),

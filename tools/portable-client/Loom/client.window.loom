@@ -29,6 +29,7 @@ state reactions = []
 state keyboard = nil
 state topics = false
 state toast = ""
+state exporting = false
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
@@ -233,6 +234,8 @@ ZStack(alignment: .topLeading) {
                 }
             }.frame(width: 300).fillHeight()
             Divider().frame(width: 1).fillHeight()
+            VStack(spacing: 0) {
+            if exporting { Media("screen:export").fillWidth().frame(height: 52).id("export") }
             if page != nil {
                 VStack(spacing: 0) {
                     TitleBar(title: page.title, action: page.action) {
@@ -335,6 +338,7 @@ ZStack(alignment: .topLeading) {
                     }
                 }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
+            }.fillWidth().fillHeight()
         }.fillWidth().fillHeight()
     } else {
         ZStack {

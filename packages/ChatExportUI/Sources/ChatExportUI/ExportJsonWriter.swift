@@ -113,6 +113,7 @@ final class ExportJsonWriter {
 
 extension FileHandle {
     func writeUTF8(_ string: String) throws {
+        #if os(macOS)
         var pending = Array(string.utf8)
         while !pending.isEmpty {
             let written = Darwin.write(fileDescriptor, pending, pending.count)
@@ -122,5 +123,8 @@ extension FileHandle {
                 throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
             }
         }
+        #else
+        try write(contentsOf: Data(string.utf8))
+        #endif
     }
 }

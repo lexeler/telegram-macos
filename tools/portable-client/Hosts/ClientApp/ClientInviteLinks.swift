@@ -278,12 +278,9 @@ extension ClientPages {
         libraries.implementAction("ui.success") { _, _ in }
         libraries.implementAction("ui.pickDate") { [weak self] arguments, call in
             let event = text(arguments, 0)
-            let now = Int(Date().timeIntervalSince1970)
-            let raw = arguments.indices.contains(1) ? (arguments[1].asDouble.map { Int($0) } ?? arguments[1].asInt) : nil
-            let initial = raw ?? (now + 604_800)
-            let state: [String: Value] = ["initialDate": .int(initial), "now": .int(now), "onlyFuture": true]
-            self?.pickInviteDate(state) { value in
-                if !event.isEmpty, value != .null { call.send(event, [value]) }
+            let raw = arguments.indices.contains(1) ? arguments[1].asDouble : nil
+            self?.pickDay(raw ?? Date().timeIntervalSince1970 + 604_800) { value in
+                if !event.isEmpty { call.send(event, [value]) }
             }
         }
         libraries.implementAction("ui.pickNumber") { [weak self] arguments, call in
@@ -306,13 +303,6 @@ extension ClientPages {
                 }
             }
         }
-    }
-
-    private func pickInviteDate(_ state: [String: Value], _ done: @escaping (Value) -> Void) {
-        let screen = make("calendar.picker", state, background: "card") { [weak self] libraries in
-            libraries.implementAction("navigate.back") { _, _ in self?.closeModal() }
-        }
-        if let screen { show(screen, size: CGSize(width: 300, height: 300), isAbove: true, done) }
     }
 
     private func pickInviteNumber(_ state: [String: Value], button: String, _ done: @escaping (Value) -> Void) {
