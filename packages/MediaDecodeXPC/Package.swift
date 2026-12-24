@@ -12,7 +12,7 @@ let package: Package
 if portableOnly {
 let environment = ProcessInfo.processInfo.environment, playbackLibrary = environment["MEDIA_PLAYBACK_LIBRARY"]
 #if os(Windows)
-let posixSources = ["MediaDecodeClient.swift", "MediaDecodeEditingSource.swift", "MediaDecodeInput.swift"]
+let posixSources = ["MediaDecodeClient.swift", "MediaDecodeEditingSource.swift", "MediaDecodeInput.swift", "MediaDecodeVideoMedia.swift"]
 let playbackLink: [LinkerSetting] = [.unsafeFlags(["-L" + (playbackLibrary ?? "")])] + ["media_playback", "ws2_32", "userenv", "ntdll", "bcrypt", "advapi32"].map { .linkedLibrary($0) }
 #else
 let posixSources: [String] = [], playbackLink: [LinkerSetting] = [.unsafeFlags([(playbackLibrary ?? "") + "/libmedia_playback.a"]), .linkedLibrary("stdc++")]

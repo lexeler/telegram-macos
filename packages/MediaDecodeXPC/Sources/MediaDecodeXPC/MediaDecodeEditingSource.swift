@@ -4,7 +4,7 @@ import PlatformServices
 
 public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     private static let maximumContents = 32
-    fileprivate static let timescale: Int32 = 705_600_000
+    static let timescale: Int32 = 705_600_000
     private let client: MediaDecodeClient
     private let lock = NSLock()
     private var known: [(key: String, contents: PlatformMediaContents)] = []
@@ -29,8 +29,8 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     }
 
     private func read(_ path: String, _ file: MediaDecodeFile) -> PlatformMediaContents? {
-        guard let timing = MediaDecodeAnswer.value({ self.client.timing(path: path, completion: $0) }) else { return nil }
-        let metadata = MediaDecodeAnswer.value { self.client.metadata(path: path, completion: $0) }
+        guard let timing = MediaDecodeWaiter.value({ self.client.timing(path: path, completion: $0) }) else { return nil }
+        let metadata = MediaDecodeWaiter.value { self.client.metadata(path: path, completion: $0) }
         func length(_ track: MediaDecodeTiming.Track, _ info: MediaDecodeInfo) -> Double {
             track.duration > 0 ? track.duration + min(0, track.start) : info.durationSeconds - max(0, track.start)
         }
@@ -55,13 +55,13 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     }
 
     private func open(_ file: MediaDecodeFile, audio: Bool) -> MediaDecodeStream? {
-        MediaDecodeAnswer.value {
+        MediaDecodeWaiter.value {
             self.client.open(input: MediaDecodeFileInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, prefetchVideo: true, completion: $0)
         }
     }
 }
 
-private enum MediaDecodeAnswer {
+enum MediaDecodeWaiter {
     private static let patience: TimeInterval = 60
     private static let pause: TimeInterval = 0.01
 
@@ -87,7 +87,7 @@ private enum MediaDecodeAnswer {
     static func value<Value>(_ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Value? { try? result(start).get() }
 }
 
-private final class MediaDecodeFileInput: MediaDecodeInputSource {
+final class MediaDecodeFileInput: MediaDecodeInputSource {
     private let file: MediaDecodeFile
     private let queue = DispatchQueue(label: "org.telegram.MediaDecode.editing-input", qos: .userInitiated)
 
@@ -106,10 +106,35 @@ private final class MediaDecodeFileInput: MediaDecodeInputSource {
 }
 
 private final class MediaDecodePictureReader: PlatformMediaPictureReader {
+    private let cursor: MediaDecodeCursor
+
+    init(_ stream: MediaDecodeStream) { cursor = MediaDecodeCursor(stream) }
+
+    func seek(to time: PlatformVideoTime) -> Bool { cursor.seek(to: time) }
+
+    func read() -> PlatformMediaRead<PlatformMediaPicture> {
+        switch cursor.read() {
+        case let .next(shot):
+            guard let pixels = shot.frame.pixels.native, let picture = PlatformVideoFrame(pixels) else { return .failed }
+            return .next(PlatformMediaPicture(frame: picture, time: shot.time))
+        case .ended: return .ended
+        case .failed: return .failed
+        }
+    }
+}
+
+final class MediaDecodeCursor {
+    struct Shot {
+        let frame: MediaDecodeVideoFrame
+        let time: PlatformVideoTime
+    }
+
     private static let steps: [Double] = [0, 1, 10, .infinity]
     private static let tolerance = 1e-6
     private let stream: MediaDecodeStream
-    private var ready: [PlatformMediaPicture] = []
+    private var ready: [Shot] = []
+
+    var info: MediaDecodeInfo { stream.info }
 
     init(_ stream: MediaDecodeStream) { self.stream = stream }
 
@@ -121,8 +146,8 @@ private final class MediaDecodePictureReader: PlatformMediaPictureReader {
         for step in Self.steps {
             let start = max(0, time.seconds - step)
             let position = step == 0 ? MediaTime(value: time.ticks, timescale: time.timescale) : MediaTime(seconds: start, preferredTimescale: MediaDecodeEditingSource.timescale)
-            guard MediaDecodeAnswer.wait({ self.stream.seek(to: position, completion: $0) }) == true else { return false }
-            var shown: PlatformMediaPicture?
+            guard MediaDecodeWaiter.wait({ self.stream.seek(to: position, completion: $0) }) == true else { return false }
+            var shown: Shot?
             search: while true {
                 switch next() {
                 case .failed: return false
@@ -145,14 +170,14 @@ private final class MediaDecodePictureReader: PlatformMediaPictureReader {
         return true
     }
 
-    func read() -> PlatformMediaRead<PlatformMediaPicture> { ready.isEmpty ? next() : .next(ready.removeFirst()) }
+    func read() -> PlatformMediaRead<Shot> { ready.isEmpty ? next() : .next(ready.removeFirst()) }
 
-    private func next() -> PlatformMediaRead<PlatformMediaPicture> {
+    private func next() -> PlatformMediaRead<Shot> {
         while true {
-            switch MediaDecodeAnswer.result({ self.stream.read(completion: $0) }) {
+            switch MediaDecodeWaiter.result({ self.stream.read(completion: $0) }) {
             case let .success(.video(frame)?):
-                guard frame.pts.isNumeric, let pixels = frame.pixels.native, let picture = PlatformVideoFrame(pixels) else { return .failed }
-                if let time = PlatformVideoTime(ticks: frame.pts.value, timescale: frame.pts.timescale) { return .next(PlatformMediaPicture(frame: picture, time: time)) }
+                guard frame.pts.isNumeric else { return .failed }
+                if let time = PlatformVideoTime(ticks: frame.pts.value, timescale: frame.pts.timescale) { return .next(Shot(frame: frame, time: time)) }
             case .success(nil): return .ended
             case .success(.audio?), .failure: return .failed
             }
@@ -185,7 +210,7 @@ private final class MediaDecodeSoundReader: PlatformMediaSoundReader {
     func seek(to time: PlatformVideoTime) -> Bool {
         (ready, clock) = (nil, MediaDecodeSoundClock(rate: stream.info.sampleRate))
         let start = MediaTime(seconds: max(0, time.seconds - Self.settling), preferredTimescale: MediaDecodeEditingSource.timescale)
-        return MediaDecodeAnswer.wait { self.stream.seek(to: start, completion: $0) } == true
+        return MediaDecodeWaiter.wait { self.stream.seek(to: start, completion: $0) } == true
     }
 
     func read() -> PlatformMediaRead<PlatformMediaSound> {
@@ -212,7 +237,7 @@ private final class MediaDecodeSoundReader: PlatformMediaSoundReader {
     }
 
     private func next() -> PlatformMediaRead<(label: Int, frame: MediaDecodeAudioFrame)> {
-        switch MediaDecodeAnswer.result({ self.stream.read(completion: $0) }) {
+        switch MediaDecodeWaiter.result({ self.stream.read(completion: $0) }) {
         case let .success(.audio(frame)?):
             guard frame.pts.isNumeric, frame.channels == stream.info.channels, frame.sampleRate == stream.info.sampleRate,
                   frame.data.count == frame.sampleCount * frame.channels * 2 else { return .failed }
