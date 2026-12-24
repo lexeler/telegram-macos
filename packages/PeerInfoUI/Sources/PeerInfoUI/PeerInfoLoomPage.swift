@@ -685,7 +685,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
         view.hostHitTest = { [weak self, weak view] _, resolve in
             let hit = resolve()
-            guard let self, let view, let event = Platform.current.input.nativeEvent, let hit, hit.isDescendant(of: view), self.claimsPointer(event, onRoot: hit === view) else { return hit }
+            guard let self, let view, let event = Platform.current.input.currentEvent, let hit, hit.isDescendant(of: view), self.claimsPointer(event, onRoot: hit === view) else { return hit }
             self.claimedPointer = (event.kind, event.timestamp)
             return view
         }

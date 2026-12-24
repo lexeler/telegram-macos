@@ -691,7 +691,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             case "cancel": _ = self.escapeKeyAction()
             case "edit": self.update(with: args.first?.isTruthy == true ? .Edit : .Normal)
             case "more":
-                guard let event = Platform.current.input.nativeEvent else { return }
+                guard let event = Platform.current.input.currentEvent else { return }
                 _ = self.showBotProfileWidgetMenu(event)
             default: break
             }
@@ -1043,7 +1043,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
 
 
     public func returnKeyAction() -> KeyHandlerResult {
-        if let currentEvent = Platform.current.input.nativeEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
+        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
             page?.handle("action", [.string("edit")])
             return .invoked
         }
