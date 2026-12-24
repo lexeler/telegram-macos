@@ -6,7 +6,8 @@ import Postbox
 import TelegramCore
 
 final class ClientEvents {
-    private let shared, own, calls: LoomDocumentEvaluator
+    private let shared, own, calls, separators: LoomDocumentEvaluator
+    private let separatorMetrics: Value
     private lazy var structure = try? Self.evaluator("peer.info.structure", strings, folder)
     private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
     let fractions: [String: Int]
@@ -18,19 +19,39 @@ final class ClientEvents {
         shared = try Self.evaluator("chat.service.presentation", strings, folder)
         own = try Self.evaluator("client.service", strings, folder)
         calls = try Self.evaluator("chat.call.presentation", strings, folder)
+        separators = try Self.evaluator("chat.history.separator.layout", strings, folder)
+        let metrics = try Self.document("chat.history.metrics", folder).meta
+        separatorMetrics = .record(LoomRecord(Self.metrics.compactMapValues { metrics[$0] }))
         fractions = try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: folder.deletingLastPathComponent().appendingPathComponent("assets/currencies.json")))
     }
 
+    private static func document(_ id: String, _ folder: URL) throws -> Document {
+        let file = folder.appendingPathComponent(id + ".loom")
+        return try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
+    }
+
     private static func evaluator(_ id: String, _ strings: Environment, _ folder: URL) throws -> LoomDocumentEvaluator {
-        let file = folder.appendingPathComponent(id + ".loom"), source = try String(contentsOf: file, encoding: .utf8)
-        let document = try LoomCompiler.compile(source, modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
-        return LoomDocumentEvaluator(id: id, document: document, environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
+        LoomDocumentEvaluator(id: id, document: try document(id, folder), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
     }
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
     func structure(_ handler: String, _ facts: [String: Value]) -> [String: Value]? { structure.flatMap { value($0, handler, facts, slot: "result")?.fields } }
     func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
+
+    func separatorSize(width: CGFloat) -> [String: Value]? {
+        separators.value("separatorSize", [.double(Double(width)), false, true, separatorMetrics], slot: "layout")?.fields
+    }
+
+    func topic(_ row: [String: Value]) -> [String: Value]? {
+        separators.value("topic", [.record(LoomRecord(row)), separatorMetrics], slot: "layout")?.fields
+    }
+
+    private static let metrics = [
+        "forumHeight": "forumTopicPillHeight", "forumPadding": "forumTopicVerticalPadding", "peerHeight": "peerTopicPillHeight", "peerPadding": "peerTopicVerticalPadding", "dateHeight": "dateRowHeight", "dateInset": "datePillMaximumWidthInset",
+        "topicInset": "topicTitleWidthInset", "iconSize": "topicIconSize", "iconOffset": "topicIconOffset", "titleGap": "topicTitleGap", "chevronGap": "topicChevronGap", "chevronRise": "topicChevronRise", "lineHeight": "topicLineHeight",
+        "verticalOffset": "serviceVerticalTopicOffset",
+    ]
 
     private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value], slot: String = "output") -> Value? {
         evaluator.value(handler, facts.isEmpty ? [] : [.record(LoomRecord(facts))], slot: slot)
