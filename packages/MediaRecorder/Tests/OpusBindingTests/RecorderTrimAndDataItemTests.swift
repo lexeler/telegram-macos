@@ -1,7 +1,9 @@
 import Foundation
 import OpusBinding
+import PlatformMac
 import PlatformServices
 @testable import MediaRecorder
+@testable import PlatformVoiceMac
 @testable import VoiceRecording
 import XCTest
 
@@ -26,6 +28,15 @@ private final class RecordedEncoder: OpusPacketEncoder {
 
 final class RecorderTrimAndDataItemTests: XCTestCase {
     private var paths: [String] = []
+
+    override class func setUp() {
+        super.setUp()
+        Platform.install(Platform.headless(voiceCodec: OpusVoiceCodec()))
+    }
+
+    func testTheMacPlatformServesTheOpusBindingCodec() {
+        XCTAssertTrue(MacPlatform().voiceCodec is OpusVoiceCodec)
+    }
 
     override func tearDown() {
         for path in self.paths {

@@ -1,6 +1,6 @@
 import Foundation
 import OpusBinding
-import VoiceRecording
+import PlatformServices
 
 final class DataItem : TGDataItem {
     private let file: VoiceFile

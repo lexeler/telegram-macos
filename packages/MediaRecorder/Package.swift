@@ -40,7 +40,7 @@ let package = Package(
         .testTarget(
             name: "MediaRecorderTests",
             dependencies: [
-                "MediaRecorder", "VoiceRecording",
+                "MediaRecorder",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]),

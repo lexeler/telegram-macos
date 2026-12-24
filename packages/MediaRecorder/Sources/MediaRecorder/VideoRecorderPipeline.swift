@@ -12,7 +12,7 @@ import VideoMessageRules
 public typealias VideoCameraRecordingStatus = VideoRecordingStatus<LoomPixelImage>
 
 func roundVideoDecoration(before deadline: Date) -> PlatformVideoMessageDecoration? {
-    guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage, let data = LoomAssets.data("PlaneLogoPlain"),
+    guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage, let data = Platform.current.assetCatalog?.data(named: "PlaneLogoPlain"),
           let animation = LottieRenderHooks.shared.makeRendererFromData(data, nil, 5 * 1024 * 1024) else { return nil }
     let side = 68, count = 27
     var strip: [UInt8] = []

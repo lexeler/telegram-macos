@@ -7,6 +7,7 @@ import Metal
 @_exported import PlatformColorMac
 import PlatformFormulaMac
 import PlatformMacSystem
+import PlatformVoiceMac
 @_exported import PlatformServices
 
 @objc(TGPlatformMac)
@@ -102,6 +103,8 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     public let mediaFiles: PlatformMediaFiles = MacMediaFiles()
     public let videoMessageMovies: PlatformVideoMessageMovies? = MacVideoMessageMovies()
+    public let voiceCodec: VoiceCodec? = OpusVoiceCodec()
+    public let assetCatalog: PlatformAssetCatalog? = MacAssetCatalog()
     public let sampleBuffers: (any PlatformSampleBuffers)? = MacSampleBuffers()
     public func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
         MacSampleSynchronizer(videoDisplay: videoDisplay)

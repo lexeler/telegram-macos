@@ -1,23 +1,21 @@
 import Foundation
 import OpusBinding
-import VoiceRecording
+import PlatformServices
 
-public func trimOpusFile(_ path: String, to outputPath: String, start: Double, end: Double) -> Bool {
-    return trimVoice(path, to: outputPath, start: start, end: end, codec: OpusVoiceCodec())
-}
+public struct OpusVoiceCodec: VoiceCodec {
+    public init() {}
 
-struct OpusVoiceCodec: VoiceCodec {
-    func encoder(into file: VoiceFile) -> VoiceEncoder? {
+    public func encoder(into file: VoiceFile) -> VoiceEncoder? {
         let writer = TGOggOpusWriter()
         return writer.begin(with: DataItem(file)) ? OpusVoiceEncoder(writer, file: file) : nil
     }
 
-    func encoder(continuing file: VoiceFile) -> VoiceEncoder? {
+    public func encoder(continuing file: VoiceFile) -> VoiceEncoder? {
         let writer = TGOggOpusWriter()
         return writer.beginAppend(with: DataItem(file)) ? OpusVoiceEncoder(writer, file: file) : nil
     }
 
-    func decoder(path: String) -> VoiceDecoder? {
+    public func decoder(path: String) -> VoiceDecoder? {
         return OggOpusReader(path: path).map(OpusVoiceDecoder.init)
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public protocol OpusPacketCodec {
     var version: String { get }

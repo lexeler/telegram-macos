@@ -42,7 +42,8 @@ final class ManagedAudioRecorder {
         let level = self.micLevelValue
         let state = self.recordingStateValue
         self.queue.async {
-            self.context = VoiceRecorder(path: path, queue: self.queue.queue, codec: OpusVoiceCodec(), devices: Platform.current.captureDevices, upload: liveUploading,
+            guard let codec = Platform.current.voiceCodec else { return }
+            self.context = VoiceRecorder(path: path, queue: self.queue.queue, codec: codec, devices: Platform.current.captureDevices, upload: liveUploading,
                                          reportLevel: { level.set($0) }, reportState: { state.set($0) })
         }
     }
