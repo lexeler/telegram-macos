@@ -24,6 +24,7 @@ final class LinuxServicesTests: XCTestCase {
 
     override func tearDown() {
         previous.map(Platform.install)
+        Platform.installApplicationIdentity(nil)
     }
 
     private final class Sharing: DesktopShareTransport {
@@ -171,6 +172,14 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
         XCTAssertTrue(LinuxServices.install(directory: Self.programs))
         XCTAssertFalse(Platform.current.geocoder is LinuxGeocoder)
+    }
+
+    func testInstallNamesTheComputer() {
+        Platform.installApplicationIdentity(nil)
+        Platform.install(Platform.headless())
+        XCTAssertEqual(Platform.current.application.deviceModelName, "")
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs))
+        XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {

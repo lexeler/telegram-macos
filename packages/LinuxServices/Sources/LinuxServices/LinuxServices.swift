@@ -50,6 +50,7 @@ public enum LinuxServices {
     public static func install(directory: URL? = nil, options: Options = Options()) -> Bool {
         guard Platform.isHeadless else { return false }
         ProcessIsolatedBackend.install(directory: directory, services: services(options))
+        LinuxApplicationIdentity.install()
         return true
     }
 }
