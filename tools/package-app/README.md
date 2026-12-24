@@ -9,6 +9,8 @@ python3 -B tools/package-app/package.py --tree <package> <new folder>
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. It checks that every program and library is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
 - **Linux** makes `<new folder>.tar.gz`, started with `Telegram`. The third-party libraries are in `lib`; the machine provides glibc and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
 
+The package holds an `Info.plist` next to the program, where `Bundle.main` finds it on Linux, so that the app knows its version. `CFBundleVersion` comes from `Telegram-Mac/Info.plist`, `CFBundleShortVersionString` from `MARKETING_VERSION` of the Telegram target in `Telegram.xcodeproj` and `SOURCE` from `Telegram-Mac/Release.xcconfig`. They are read in the nearest folder at or above `--tree` that has `Telegram-Mac/Info.plist`; `stage.py` of the portable client copies the three files into its tree. A value that is missing, or that differs between two configurations, stops the packaging.
+
 `--smoke` unpacks the finished package into a temporary folder, starts it with `--shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
 
 ## Describe an app
