@@ -333,5 +333,11 @@
   "OnDeviceSpeech -> PhoneNumbers": "Finds the region of the account's phone number to guess the spoken language",
   "HLSStreaming -> HLSPlayback": "Selects HLS preload quality levels and parses playlists for prefix preloading.",
   "BubbleText -> PlatformServices": "The ink of a folded quote is a portable PlatformColor; builds on Linux and Windows",
-  "RichMessageLayout -> PlatformServices": "Finds the link under the pointer in lines read through PlatformTextLine; builds on Linux and Windows"
+  "RichMessageLayout -> PlatformServices": "Finds the link under the pointer in lines read through PlatformTextLine; builds on Linux and Windows",
+  "LinuxGeocoderHelper -> IsolatedProcess": "The helper program that parses the answers of the geocoder server inside the confined process; it runs ProcessIsolatedHelper",
+  "LinuxGeocoderHelper -> PlatformLinux": "The helper program runs LinuxGeocoderHelper.run, the parser of the geocoder answers",
+  "LinuxServices -> IsolatedProcess": "Installs the process backend of the isolated helpers once, as ProcessIsolatedBackend.install(services:) of the start file",
+  "LinuxServices -> PlatformLinux": "Puts the Linux services (fonts, geocoder, sharing, glass, capture protection) behind Platform.current",
+  "LinuxServicesTests -> LinuxGeocoderHelper": "The tests start this helper program from the build folder",
+  "LinuxServices -> small package": "The start seam of the app on Linux: the one call that installs the Linux services behind Platform.current, with the helper program of the geocoder; it stays apart from the Mac build"
 }
