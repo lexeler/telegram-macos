@@ -234,12 +234,12 @@ private func builtinBackground(isDark: Bool) -> LoomImage? {
         return cached
     }
     builtinBackgroundLock.unlock()
-    guard let url = Bundle.main.url(forResource: "builtin-wallpaper-svg", withExtension: nil),
+    guard let url = Bundle.main.url(forResource: BuiltinWallpaper.file, withExtension: nil),
           let svg = try? Data(contentsOf: url),
-          let pattern = themeVectorPixels(svg, NSMakeSize(400, 800)) else {
+          let pattern = themeVectorPixels(svg, BuiltinWallpaper.size) else {
         return nil
     }
-    let image = isDark ? LoomImage(generateDarkPatternMask(pattern, intensity: 0.5)) : LoomImage(pattern, size: NSMakeSize(400, 800))
+    let image = isDark ? LoomImage(generateDarkPatternMask(pattern, intensity: CGFloat(BuiltinWallpaper.intensity) / 100)) : LoomImage(pattern, size: BuiltinWallpaper.size)
     builtinBackgroundLock.lock()
     builtinBackgroundCache[isDark] = LoomImage.Weak(image)
     builtinBackgroundHeld[isDark] = image
@@ -266,7 +266,7 @@ open class TelegramPresentationTheme : PresentationTheme {
     
     #if !SHARE
     public static func defaultBackground(_ palette: ColorPalette)-> TableBackgroundMode {
-        let stops: [UInt32] = [0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884]
+        let stops = BuiltinWallpaper.colors
         guard let image = builtinBackground(isDark: palette.isDark) else {
             return palette.isDark ? .color(color: .black) : .gradient(colors: stops.map { PlatformColor(rgb: $0).cgColor }, rotation: nil)
         }

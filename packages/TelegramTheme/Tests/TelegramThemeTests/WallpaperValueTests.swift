@@ -1,5 +1,6 @@
 import Colors; import Foundation
 import ColorPalette
+import LoomCore
 import Postbox
 import TelegramCore
 import TelegramTheme
@@ -45,4 +46,15 @@ final class WallpaperValueTests: XCTestCase {
         XCTAssertFalse(backgroundExists(.image([], settings: WallpaperSettings()), palette: darkPalette))
         XCTAssertTrue(backgroundExists(wallpaper, palette: darkPalette))
     }
+
+    #if !canImport(CoreGraphics)
+    func testTheDarkPatternFollowsTheRuleThatThePortableClientUses() throws {
+        let pixels = (0 ... 255).flatMap { [0, 0, 0, UInt8($0)] }
+        let ramp = try XCTUnwrap(LoomPixelImage(width: 256, height: 1, bytesPerRow: 1024, pixels: pixels))
+        let mask = generateDarkPatternMask(ramp, intensity: CGFloat(BuiltinWallpaper.intensity) / 100)
+        for ink in 0 ... 255 {
+            XCTAssertEqual(Double(mask.pixels[ink * 4 + 3]), Double(BuiltinWallpaper.darkness(over: Float(ink) / 255) * 255), accuracy: 1.5, "\(ink)")
+        }
+    }
+    #endif
 }
