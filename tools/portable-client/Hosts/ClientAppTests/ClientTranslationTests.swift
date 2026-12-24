@@ -270,7 +270,7 @@ final class ClientTranslationTests: XCTestCase {
         try sample.settle("translated rows") { self.bar(sample) == "Show Original (German)" && self.shown(sample).first == self.english }
     }
 
-    func testSavedMessagesHaveNoBarAndSecretChatsAreNeverSentAway() throws {
+    func testSavedAndScheduledMessagesHaveNoBarAndSecretChatsAreNeverSentAway() throws {
         let sample = try harbour(), main = try XCTUnwrap(sample.app.main)
         func message(in peer: PeerId) -> Message {
             Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [],
@@ -283,6 +283,11 @@ final class ClientTranslationTests: XCTestCase {
         main.translation.open(secret)
         sample.draw(5)
         XCTAssertNil(sample.app.screens["modal"])
+
+        _ = sample.app.window?.emitted?("scheduledOpened", [])
+        try sample.settle("scheduled messages") { sample.history?.isScheduled == true && self.bar(sample) == nil }
+        _ = sample.app.window?.emitted?("scheduledClosed", [])
+        try sample.settle("bar") { self.bar(sample) == "Translate to English" }
 
         main.open(sample.account.peerId)
         try sample.settle("Saved Messages") { sample.history?.peerId == sample.account.peerId && self.bar(sample) == nil }

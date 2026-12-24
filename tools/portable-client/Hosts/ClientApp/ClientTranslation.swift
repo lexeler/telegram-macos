@@ -155,7 +155,7 @@ final class ClientTranslation {
         watching.set(nil)
         (self.history, live) = (history, nil)
         apply(.default)
-        guard let history, let facts, history.peerId.namespace != Namespaces.Peer.SecretChat, history.peerId != account.peerId else { return }
+        guard let history, let facts, !history.isScheduled, history.peerId.namespace != Namespaces.Peer.SecretChat, history.peerId != account.peerId else { return }
         let live = ChatLiveTranslateContext(peerId: history.peerId, environment: environment(facts))
         self.live = live
         history.approached = { [weak self] in self?.translate($0) }
