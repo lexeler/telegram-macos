@@ -10,6 +10,7 @@ import Strings
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramUtils
 
 final class ClientMain {
     struct Draft {
@@ -1076,7 +1077,7 @@ extension ClientMain {
             let own = peerId == self.account.peerId, kind = self.labels.kind(chat.peer), user = chat.peer as? TelegramUser
             var peer: [String: Value] = ["user": .bool(user != nil), "me": .bool(own), "bot": .bool(user?.botInfo != nil), "servicePeer": .bool(chat.peer.map(isServicePeer) == true), "clearHistory": .bool(kind != "channel"), "kind": .string(kind)]
             if let timer = chat.timer, kind == "user" || (chat.peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true || owned(chat.peer) {
-                peer["timer"] = ["selected": .int(Int(timer)), "values": .list([0, 86400, 604_800, 2_678_400].map { ["value": .int($0), "label": .string(self.labels.span(Int32($0)))] })]
+                peer["timer"] = ["selected": .int(Int(timer)), "values": .list([0, 86400, 604_800, 2_678_400].map { ["value": .int($0), "label": .string(autoremoveLocalized($0))] })]
             }
             let facts: [String: Value] = ["mode": "history", "locationPeer": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer))]
             self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["edit", "notifications", "timer", "createGroup", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }

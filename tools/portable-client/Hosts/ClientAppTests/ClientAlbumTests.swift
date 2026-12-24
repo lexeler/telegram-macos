@@ -81,12 +81,12 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(group["al"]?.asString, sample.app.strings.formatted("PeerInfo.MediaList.Photos", [2]))
         XCTAssertEqual(group["av"]?.asString, "Lake")
         XCTAssertEqual(group["aa"]?.asList, [.string(label + " 1"), .string(label + " 2")])
-        for (image, expected) in zip(images, [label + ", Lake", label]) {
+        for (image, expected) in zip(images, ["🖼 Lake", label]) {
             try sample.tap(image, button: 1)
             try reply(sample, expecting: expected)
         }
         XCTAssertEqual(history.emitted?("drawnRow", [.int(key), "action", 0]), true)
-        try reply(sample, expecting: label + ", Lake")
+        try reply(sample, expecting: "🖼 Lake")
     }
 
     func testMixedAlbumUsesVideoCaptionAndAddressesEachTileByAccessibility() throws {
@@ -100,7 +100,7 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(group["av"]?.asString, "Lake")
         XCTAssertEqual(group["aa"]?.asList, [.string(image + " 1"), .string(clip + " 2")])
         XCTAssertEqual(history.emitted?("drawnRow", [.int(key), "action", 1]), true)
-        try reply(sample, expecting: clip + ", Lake")
+        try reply(sample, expecting: "📹 Lake")
         XCTAssertEqual(history.emitted?("drawnRow", [.int(key), "action", 0]), true)
         try reply(sample, expecting: image)
     }
@@ -207,7 +207,7 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(window.value("forwarding").asString, photos + ", " + videos)
         _ = window.emitted?("forwardClosed", [])
         XCTAssertTrue(try forward(key, tile: 1))
-        XCTAssertEqual(window.value("forwarding").asString, strings.localized("Chat.List.Video") + ", Lake")
+        XCTAssertEqual(window.value("forwarding").asString, "📹 Lake")
         _ = window.emitted?("forwardClosed", [])
         let second = Int(messages[2].stableId)
         XCTAssertFalse(try forward(second))
@@ -248,7 +248,7 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(plays.compactMap(\.message), messages.map(\.id))
         XCTAssertEqual(Set(plays.map(\.key)).count, 1)
         XCTAssertEqual(Set(plays.map(\.name)).count, 2)
-        for (item, expected) in zip(plays, [label + ", Lake", label]) {
+        for (item, expected) in zip(plays, ["📹 Lake", label]) {
             try sample.tap(item.name, button: 1)
             try reply(sample, expecting: expected)
         }
