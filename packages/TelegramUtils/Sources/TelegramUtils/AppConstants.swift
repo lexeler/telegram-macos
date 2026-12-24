@@ -9,7 +9,6 @@ import TelegramTheme
 import LoomUI; import Colors; import Localization
 import PlatformServices
 
-public let clown: String = "🤡"
 public let itunesAppLink = "https://apps.apple.com/us/app/telegram/id747648890"
 public var GOLD: PlatformColor { theme.contentFilter.apply(theme.colors.isDark ? PlatformColor(0xF5C555) : PlatformColor(0xD2720B)) }
 public let clown_space: String = "\(clown)\(TINY_SPACE)"
@@ -117,10 +116,6 @@ public extension String {
     var isSavedMessagesText: Bool {
         let query = lowercased()
         return L.peer.savedMessages.lowercased().hasPrefix(query) || NativeLocalization("Peer.SavedMessages").lowercased().hasPrefix(query)
-    }
-
-    static func stringForShortCallDurationSeconds(for seconds: Int32) -> String {
-        seconds < 60 ? L.call.shortSeconds(Int(seconds)) : L.call.shortMinutes(Int(seconds) / 60)
     }
 }
 

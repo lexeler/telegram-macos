@@ -6,7 +6,7 @@ import LoomUI; import PlatformServices
 import ColorPalette
 import InAppSettings
 
-public protocol AccountContextProtocol: AnyObject {
+public protocol AccountContextProtocol: MessageTextContext {
     associatedtype Shared: SharedAccountContextProtocol
     var sharedContext: Shared { get }
 
@@ -21,14 +21,12 @@ public protocol AccountContextProtocol: AnyObject {
     var isExternal: Bool { get }
     var timeDifference: TimeInterval { get }
 
-    var appConfiguration: AppConfiguration { get }
     var limitConfiguration: LimitsConfiguration { get }
     var peerNameColors: PeerNameColors { get }
     var meUrlPrefix: String { get }
     var meUrlDisplayPrefix: String { get }
 
     var layout: SplitViewState { get }
-    var timestamp: Int32 { get }
     var contentSettings: ContentSettings { get }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { get }
     var cancelGlobalSearch: ValuePromise<Bool> { get }

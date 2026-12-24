@@ -35,9 +35,6 @@ extension Peer {
     public var isSecretChat:Bool {
         return self is TelegramSecretChat
     }
-    public var isGroup:Bool {
-        return self is TelegramGroup
-    }
     public var canManageDestructTimer: Bool {
         if isSecretChat || (isUser && !isBot) {
             return true
@@ -96,30 +93,12 @@ extension Peer {
         return nil
     }
     
-    public var botInfo: BotUserInfo? {
-        return (self as? TelegramUser)?.botInfo
-    }
-
-    public var isSupergroup: Bool {
-        guard let channel = self as? TelegramChannel, case .group = channel.info else { return false }
-        return true
-    }
-
-    public var isBot: Bool {
-        return botInfo != nil
-    }
-
     public var canCall: Bool {
         guard let user = self as? TelegramUser, user.botInfo == nil else { return false }
         switch user.phone {
         case "42777", "42470", "4240004": return false
         default: return true
         }
-    }
-
-    public var isChannel: Bool {
-        guard let channel = self as? TelegramChannel, case .broadcast = channel.info else { return false }
-        return true
     }
 
     public var isAdmin: Bool {

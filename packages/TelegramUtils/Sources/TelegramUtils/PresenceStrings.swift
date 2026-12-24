@@ -4,7 +4,6 @@ import LocalizedDateFormatting
 import Strings
 import TelegramCore
 import PlatformServices
-import TelegramTheme
 
 private func paddedPresenceField(_ value: Int) -> String {
     (0 ... 9).contains(value) ? "0\(value)" : "\(value)"
@@ -34,38 +33,36 @@ func stringForUserPresence(day: UserPresenceDay, hours: Int32, minutes: Int32) -
     L.peer.statusLastSeenAt(day == .today ? L.peer.statusToday : L.peer.statusYesterday, stringForTime(hours: hours, minutes: minutes))
 }
 
-public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false, customTheme: UserPresenceColors? = nil) -> (String, Bool, PlatformColor) {
-    let gray = customTheme?.grayTextColor ?? theme.colors.grayText
-    let accent = customTheme?.accentColor ?? theme.colors.accent
+public func userPresenceWords(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false) -> (text: String, active: Bool) {
     switch presence.status {
     case .none:
-        return (L.peer.statusLongTimeAgo, false, gray)
+        return (L.peer.statusLongTimeAgo, false)
     case let .present(statusTimestamp):
         let local = Double(statusTimestamp) - timeDifference.rounded(.towardZero)
         let statusTimestamp = Int32(max(Double(Int32.min), min(Double(Int32.max), local)))
-        if statusTimestamp > timestamp { return (L.peer.statusOnline, true, accent) }
+        if statusTimestamp > timestamp { return (L.peer.statusOnline, true) }
         let difference = Int(timestamp) - Int(statusTimestamp)
-        if difference < 59 { return (L.peer.statusJustNow, false, gray) }
-        if difference < 3600 && !expanded { return (L.peer.statusMinAgo(max(difference / 60, 1)), false, gray) }
+        if difference < 59 { return (L.peer.statusJustNow, false) }
+        if difference < 3600 && !expanded { return (L.peer.statusMinAgo(max(difference / 60, 1)), false) }
         let timeinfo = localTime(statusTimestamp)
         let timeinfoNow = localTime(timestamp)
         let sameYear = timeinfo.tm_year == timeinfoNow.tm_year
         let today = sameYear && timeinfo.tm_yday == timeinfoNow.tm_yday
-        if today && !expanded { return (L.lastSeen.hoursAgo(difference / 3600), false, gray) }
+        if today && !expanded { return (L.lastSeen.hoursAgo(difference / 3600), false) }
         let yesterday = sameYear
             ? timeinfo.tm_yday + 1 == timeinfoNow.tm_yday
             : timeinfoNow.tm_yday == 0 && timeinfo.tm_year + 1 == timeinfoNow.tm_year && timeinfo.tm_mon == 11 && timeinfo.tm_mday == 31
         if today || yesterday {
-            return (stringForUserPresence(day: today ? .today : .yesterday, hours: timeinfo.tm_hour, minutes: timeinfo.tm_min), false, gray)
+            return (stringForUserPresence(day: today ? .today : .yesterday, hours: timeinfo.tm_hour, minutes: timeinfo.tm_min), false)
         }
-        return ("\(L.time.lastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false, gray)
+        return ("\(L.time.lastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false)
     case .recently:
         let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
-        return activeUntil >= timestamp ? (L.peer.statusOnline, true, accent) : (L.peer.statusRecently, false, gray)
+        return activeUntil >= timestamp ? (L.peer.statusOnline, true) : (L.peer.statusRecently, false)
     case .lastWeek:
-        return (L.peer.statusLastWeek, false, gray)
+        return (L.peer.statusLastWeek, false)
     case .lastMonth:
-        return (L.peer.statusLastMonth, false, gray)
+        return (L.peer.statusLastMonth, false)
     }
 }
 
@@ -147,13 +144,4 @@ func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {
         }
     }
     return dateFormatter.string(from: date)
-}
-
-public struct UserPresenceColors {
-    public let grayTextColor: PlatformColor
-    public let accentColor: PlatformColor
-    public init(grayTextColor: PlatformColor, accentColor: PlatformColor) {
-        self.grayTextColor = grayTextColor
-        self.accentColor = accentColor
-    }
 }

@@ -2,10 +2,10 @@ import CurrencyFormat
 import TelegramContext
 
 public struct MessageTextHooks {
-    public let currentContext: () -> (any AccountContextProtocol)?
+    public let currentContext: () -> (any MessageTextContext)?
     public let formatAmount: (Int64, String) -> String
 
-    public init(currentContext: @escaping () -> (any AccountContextProtocol)?,
+    public init(currentContext: @escaping () -> (any MessageTextContext)?,
                 formatAmount: @escaping (Int64, String) -> String = { amount, currency in
                     return formatCurrencyAmount(amount, currency: currency)
                 }) {
