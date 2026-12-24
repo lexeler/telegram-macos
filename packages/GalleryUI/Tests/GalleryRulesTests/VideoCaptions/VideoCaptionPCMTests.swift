@@ -55,6 +55,41 @@ final class VideoCaptionPCMTests: XCTestCase {
         XCTAssertEqual(samples, [0.5, 0.5, -0.5, -0.5])
     }
 
+    func testEveryChannelCountReadsSlicesFromTheirOwnStart() {
+        for channels in 1 ... 8 {
+            for (rate, inputs, outputs) in [(8000, 1, 2), (16000, 1, 1), (48000, 3, 1)] {
+                let values = (0 ..< 120 * channels).map { Int16(truncatingIfNeeded: $0 &* 2917 &- 30000) }
+                let pcm = values.flatMap(littleEndianBytes)
+                for head in [0, 1, 6, 4096] {
+                    var bytes = [UInt8](repeating: 85, count: head)
+                    bytes += pcm
+                    bytes += [85, 85]
+                    let whole = Data(bytes)
+                    let slice = whole[head ..< head + pcm.count]
+                    var mixer = VideoCaptionPCM()
+                    var samples = [Float](repeating: 0, count: 120 / inputs * outputs)
+                    XCTAssertTrue(mixer.mix(slice, channels: channels, sampleCount: 120, sampleRate: rate, pts: 0, start: 0, into: &samples))
+                    let expected = samples.indices.map { index -> Float in
+                        let first = index / outputs * inputs * channels
+                        let sum = values[first ..< first + inputs * channels].reduce(0) { $0 + Int($1) }
+                        return Float(sum) / Float(inputs * channels * 32768)
+                    }
+                    XCTAssertEqual(samples, expected, "\(channels) channels, \(rate) Hz, slice from \(head)")
+                }
+                var mixer = VideoCaptionPCM()
+                var samples = [Float](repeating: 0, count: 8)
+                for length in [pcm.count - 1, pcm.count + 1] {
+                    XCTAssertFalse(mixer.mix(Data(count: length), channels: channels, sampleCount: 120, sampleRate: rate, pts: 0, start: 0, into: &samples))
+                }
+            }
+        }
+    }
+
+    private func littleEndianBytes(_ value: Int16) -> [UInt8] {
+        let bits = UInt16(bitPattern: value)
+        return [UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8)]
+    }
+
     func testSplittingFramesDoesNotChangeTheMix() {
         let data = Data((0 ..< 8192).map { UInt8(truncatingIfNeeded: $0 * 37) })
         for rate in [8000, 11025, 12000, 16000, 22050, 44100, 48000, 96000, 192000] {

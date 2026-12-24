@@ -58,11 +58,11 @@ package struct VideoCaptionPCM {
             partialCount = 0
         }
 
+        let bytes = [UInt8](data)
         func channelSum(_ lower: Int, _ upper: Int) -> Int {
             var value = 0
             for sample in lower * channels ..< upper * channels {
-                let byte = data.startIndex + sample * 2
-                value += Int(Int16(bitPattern: UInt16(data[byte]) | UInt16(data[byte + 1]) << 8))
+                value += Int(Int16(bitPattern: UInt16(bytes[sample * 2]) | UInt16(bytes[sample * 2 + 1]) << 8))
             }
             return value
         }
