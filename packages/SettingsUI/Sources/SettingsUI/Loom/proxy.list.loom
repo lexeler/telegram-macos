@@ -31,7 +31,9 @@ func proxyConnectionState(server) {
     if server.active { return server.network == "online" || server.network == "updating" ? "online" : "connecting" }
     return server.availability ?? "untested"
 }
+func proxyFailure(server) = (server.failure ?? "") == "" ? "" : l10n(server.failure, (server.address ?? "") != "" ? server.address : server.host)
 func proxyConnectionStatus(server, phase) {
+    if proxyFailure(server) != "" { return proxyFailure(server) }
     if phase == "online" { return l10n("ConnectingStatus.online") }
     if phase == "connecting" { return l10n("ConnectingStatus.connecting") + "…" }
     if phase == "available" { return l10n("ProxySettings.Item.Available", str(parseInt(server.seconds * 1000))) }
@@ -57,7 +59,7 @@ component ProxyRow(server, last) {
                     RichLabel(spans: [["text": kind + " "], ["text": endpoint, "tone": "secondary"]], role: .headline).lineLimit(1)
                     HStack(spacing: 0) {
                         if phase == "checking" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 8, height: 8).margin(leading: 2, trailing: 6) }
-                        Label(text: status, role: .primary, tone: tone[phase] ?? "secondary").lineLimit(1)
+                        Label(text: status, role: .primary, tone: proxyFailure(server) != "" ? "destructive" : (tone[phase] ?? "secondary")).lineLimit(1)
                     }
                 }.fillWidth()
                 DesktopMoreGlyph().frame(width: 44, height: 54)
@@ -70,7 +72,7 @@ component ProxyRow(server, last) {
             }
     } else {
         let status = lower(kind) + ": " + (
-            server.active ? (
+            proxyFailure(server) != "" ? proxyFailure(server) : server.active ? (
                 server.network == "connecting" || server.network == "waitingForNetwork" ? l10n("ConnectingStatus.connecting") : (
                     server.availability == "available" ? l10n("ProxySettings.Item.ConnectedPing", str(parseInt(server.seconds * 1000))) : l10n("ProxySettings.Item.Connected")
                 )
@@ -97,7 +99,7 @@ component ProxyRow(server, last) {
                     Label(text: "**" + server.host + "**:" + server.port, role: .secondary).markdown(["weight": "medium", "color": "text"]).lineLimit(1).accessibility("", role: "none")
                 }
                 Spacer()
-                Label(text: status, role: .secondary, tone: server.active && (server.network == "online" || server.network == "updating") ? "accent" : (!server.active && server.availability == "unavailable" ? "destructive" : "secondary")).lineLimit(1).accessibility("", role: "none")
+                Label(text: status, role: .secondary, tone: proxyFailure(server) != "" ? "destructive" : server.active && (server.network == "online" || server.network == "updating") ? "accent" : (!server.active && server.availability == "unavailable" ? "destructive" : "secondary")).lineLimit(1).accessibility("", role: "none")
             }.padding(top: 7, bottom: 6).fillHeight()
             Spacer()
             ZStack(alignment: .leading) {

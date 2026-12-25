@@ -56,6 +56,14 @@ test "connection state takes precedence over a background probe only while activ
     expect(proxyConnectionState(["active": false, "availability": nil]) == "untested")
 }
 
+test "a server that fails shows the reason with its address" {
+    let refused = ["host": "proxy.example.com", "address": "", "active": false, "availability": "unavailable", "failure": "ProxySettings.Error.Login"]
+    expect(proxyConnectionStatus(refused, "unavailable") == "proxy.example.com rejected the username or password.")
+    let relay = ["host": "relay.example.com", "address": "relay.example.com/office", "active": true, "network": "connecting", "failure": "ProxySettings.Error.Certificate"]
+    expect(proxyConnectionStatus(relay, "connecting") == "relay.example.com/office has no valid security certificate, so it isn't safe to connect.")
+    expect(proxyConnectionStatus([...refused, "failure": nil], "unavailable") == "not available")
+}
+
 test "three proxy rows reserve eight points at both edges" {
     expect(!element("disable").exists || element("serverList").frame.height == 184)
 }
