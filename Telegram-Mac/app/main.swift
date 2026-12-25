@@ -1,4 +1,8 @@
+import AppWiring
 import InputDataUI
+import ChatHistoryModel
+import ChatListUI
+import ChatUI
 import FeatureNavigation
 import ImageDecodeXPC
 import Cocoa
@@ -13,6 +17,7 @@ import SharedCore
 import LocalAnimations
 import TelegramMediaResources
 import MediaDecodeXPC
+import MediaRecorder
 import AssistantStudio
 #if !APP_STORE
 import SettingsUI
@@ -85,7 +90,6 @@ let hookInstallers: [() -> Void] = [
     installTelegramThemeHooks,
     installInputDataUIHooks,
     LoomTooltip.install,
-    installFeatureNavigationHooks,
     installLoomScreens,
     installLoomUpdates,
     installAppActions,
@@ -93,7 +97,7 @@ let hookInstallers: [() -> Void] = [
     installPasscodeUIHooks,
     installNotificationListenerHooks,
     { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
-    installTelegramLinksHooks,
+    installAppLinks,
     installInstantPageRenderHooks,
     installMediaRenderHooks,
     installLottieRenderHooks,
@@ -106,21 +110,15 @@ let hookInstallers: [() -> Void] = [
     installMessageTextUtilsHooks,
     installInstantPageUIHooks,
     installBrowserUIHooks,
-    installCallsCoreUIHooks,
-    installPaymentsUIHooks,
+    installCallUIHooks,
     installStarsUIHooks,
     installMediaRecorderUIHooks,
-    installVideoRecorderPresentationHooks,
     installGalleryUIHooks,
     installPollResultsUIHooks,
-    installWallpaperUIHooks,
     installSettingsUIHooks,
     installKeyboardShortcuts,
-    installDataUsageUIHooks,
     installStoriesUIHooks,
-    installPhoneCallUIHooks,
-    installChatHistoryModelHooks,
-    installSelectPeersUIHooks,
+    { ChatHistoryModelHooks.installChat() },
     installChatInterfaceUIHooks,
     installChatModelPreviewHooks,
     installWidgetEngineService,
@@ -130,9 +128,8 @@ let hookInstallers: [() -> Void] = [
     installEntertainmentUIHooks,
     installPeerMediaUIHooks,
     installGroupCallScreenUIHooks,
-    installChatListUIHooks,
+    installChatListActions,
     installShareUIHooks,
-    installChannelAdminUIHooks,
     installAudioPlayerUIHooks,
     installPeerInfoUIHooks,
     installAIAssistantHooks,
@@ -145,9 +142,6 @@ let hookInstallers: [() -> Void] = [
 hookInstallers.forEach { $0() }
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")
-#endif
-
-#if DEBUG
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #endif
 

@@ -1,16 +1,14 @@
 import XCTest
-import AppKit
 import Foundation
 import Postbox
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomCore
 @testable import LoomUI
 import TelegramTheme
 import ColorPalette
 import TelegramUtils
 import InlineStickerLayer
-import InputView
 import InputDataUI
 import ChatModeTypes
 @testable import ChatListUI
@@ -19,7 +17,7 @@ final class ChatListLoomRowsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatListUIHooks.install(.placeholder)
+        installChatListActions()
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
     }
 
@@ -119,8 +117,8 @@ final class ChatListLoomRowsTests: XCTestCase {
         for title in ["", "General", "👩🏽‍🔬 Science", "方言", "e\u{301}cole"] {
             for color: Int32 in [0, 0x6FB9F0, 0x123456] {
                 let cached = cache.letterIcon(title: title, color: color)
-                let icon = ForumUI.makeLetterIconFile(title: title, iconColor: color)
-                let expected = ForumUI.makeIconFile(title: title, iconColor: color)
+                let icon = TopicIcon.letterFile(title: title, iconColor: color)
+                let expected = TopicIcon.file(title: title, iconColor: color)
                 XCTAssertEqual(cached.resourceId, expected.resource.id.stringRepresentation)
                 XCTAssertEqual(icon.resourceId, expected.resource.id.stringRepresentation)
                 XCTAssertEqual(icon.file.fileId.id, Int64(icon.resourceId.hashValue))
@@ -132,11 +130,11 @@ final class ChatListLoomRowsTests: XCTestCase {
                 XCTAssertEqual(sticker.playPolicy, .framesCount(1))
             }
         }
-        XCTAssertEqual(ForumUI.makeIconFile(title: "General", isGeneral: true).mimeType, "bundle/jpeg")
+        XCTAssertEqual(TopicIcon.file(title: "General", isGeneral: true).mimeType, "bundle/jpeg")
 
-        let first = ForumUI.makeLetterIconFile(title: "Tools", iconColor: 0x6FB9F0)
-        let other = ForumUI.makeLetterIconFile(title: "News", iconColor: 0x6FB9F0)
-        let updated = ForumUI.makeLetterIconFile(title: "Travel", iconColor: 0x6FB9F0)
+        let first = TopicIcon.letterFile(title: "Tools", iconColor: 0x6FB9F0)
+        let other = TopicIcon.letterFile(title: "News", iconColor: 0x6FB9F0)
+        let updated = TopicIcon.letterFile(title: "Travel", iconColor: 0x6FB9F0)
         let firstId = ChatListLoomRows.bundledTopicEmojiID(first.file)
         let otherId = ChatListLoomRows.bundledTopicEmojiID(other.file)
         XCTAssertEqual(firstId, ChatListLoomRows.bundledTopicEmojiID(updated.file))
@@ -146,7 +144,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         var oldestId: String?
         var previous: (id: String, file: TelegramMediaFile)?
         for index in 0..<1040 {
-            let icon = ForumUI.makeLetterIconFile(title: String(try XCTUnwrap(UnicodeScalar(0x4E00 + index))), iconColor: 0x6FB9F0)
+            let icon = TopicIcon.letterFile(title: String(try XCTUnwrap(UnicodeScalar(0x4E00 + index))), iconColor: 0x6FB9F0)
             let id = ChatListLoomRows.bundledTopicEmojiID(icon.file)
             if let previous { XCTAssertTrue(ChatListLoomRows.RowImages.inlineSticker(for: previous.id)?.file === previous.file) } else { oldestId = id }
             previous = (id, icon.file)
@@ -296,9 +294,8 @@ final class ChatListLoomRowsTests: XCTestCase {
         XCTAssertFalse(day2x === night2x)
         XCTAssertTrue(night2x === ChatListLoomRows.communityDropdownImage(palette: nightAccentPalette, scale: 2))
 
-        let source = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
-        source.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); source.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        let placed = try XCTUnwrap(ChatListLoomRows.RowImages.place(try XCTUnwrap(source.makeImage()), side: 4, canvas: CGSize(width: 11, height: 11), scale: 2))
+        let source = LoomBitmap.image([UInt8](repeating: 255, count: 256), width: 8, height: 8, bytesPerRow: 32, space: LoomRasterSpace.sRGB)
+        let placed = try XCTUnwrap(ChatListLoomRows.RowImages.place(try XCTUnwrap(source), side: 4, canvas: CGSize(width: 11, height: 11), scale: 2))
         XCTAssertEqual([placed.width, placed.height], [22, 22])
 
         var calendar = Calendar(identifier: .gregorian)
@@ -327,7 +324,8 @@ final class ChatListLoomRowsTests: XCTestCase {
 
         let now = Date(), cached = dates(now)
         let midnight = Int32(Calendar.current.startOfDay(for: now).timeIntervalSince1970)
-        let samples: [Int32] = [1, 60, 24 * 3600, 72 * 3600, 6 * 24 * 3600, 30 * 24 * 3600, 365 * 24 * 3600].map { midnight - $0 }
+        let ages: [Int32] = [1, 60, 24 * 3600, 72 * 3600, 6 * 24 * 3600, 30 * 24 * 3600, 365 * 24 * 3600]
+        let samples = ages.map { midnight - $0 }
             + [midnight, midnight + 59, midnight + 60, Int32(now.timeIntervalSince1970), 59, 1, 0, -1, -59, .min, .max]
         for timestamp in samples {
             let expected = DateUtils.string(forMessageListDate: timestamp)

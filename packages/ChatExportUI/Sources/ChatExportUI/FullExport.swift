@@ -1,4 +1,6 @@
 import ChatExport
+import ChatHistoryModel
+import ChatModeTypes
 import Colors; import Foundation
 import PlatformServices
 import Postbox
@@ -6,6 +8,7 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
+import TelegramMedia
 import FeatureNavigation
 import TelegramUtils
 
@@ -28,16 +31,21 @@ func currentExportThemeColors() -> ExportThemeColors {
 extension ChatExportContext {
     init(_ context: any AccountContextProtocol) {
         self.init(peerId: context.peerId, postbox: context.account.postbox, stagingRoot: exportStagingRoot, keepsCancelled: true, colors: currentExportThemeColors, title: { $0.displayTitle }, fileExtension: fileExt, serviceText: { message in
-            AppActions.perform(.chatExportServiceMessageText, context, message) ?? ("", [])
+            let (text, entities, _) = serviceMessageText(message, account: context.account)
+            return (text, entities)
         }, refresh: { peerId in
             context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId)
         }, find: { peerId, timestamp in
             context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: nil, timestamp: timestamp)
         }, history: { peerId, anchor, count in
             let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-            return AppActions.perform(.chatExportLoadHistoryPage, context, (peerId, anchor, count, holder, context.chatLocationInput(for: .peer(peerId), contextHolder: holder))) ?? .never()
+            return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, orderStatistics: [.combinedLocation], chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
+            |> mapToSignal { update -> Signal<MessageHistoryView, NoError> in
+                guard case let .HistoryView(view, _, _, _) = update, !view.isLoading else { return .never() }
+                return .single(view)
+            }
         }, status: { message, file in
-            AppActions.perform(.chatExportFileStatus, context, (message, file)) ?? .never()
+            chatMessageFileStatus(context: context, message: message, file: file)
         }, saved: { _ in })
     }
 }
@@ -927,11 +935,7 @@ private final class FullExportRun {
     }
 
     private func formatDate(_ timestamp: Int32) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = SystemLanguage.formats
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        SystemLanguage.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)), dateStyle: .medium, timeStyle: .short)
     }
 
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {

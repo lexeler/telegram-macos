@@ -6,6 +6,7 @@ import ColorPalette
 import Colors; import FoundationUtils; import LoomUI; import PlatformServices
 import ThemeSettings
 #if !SHARE
+import AppWiring
 import FeatureScreensUI
 import InputDataUI
 import TelegramMedia
@@ -13,7 +14,6 @@ import TelegramContext
 import TelegramTheme
 import InlineStickerLayer
 import ChatHistoryModel
-import TelegramHelpers
 import TelegramCallsCore
 import ChatHeaderPanels
 import ChatMessageContent
@@ -28,17 +28,12 @@ import TelegramCoreBackend
 import TelegramContextShare
 #endif
 #if !SHARE
-import HiddenChats
 import DataUsageUI
 import ChatListUI
 #endif
 
-private var lastTimeFreeSpaceNotified: TimeInterval?
-
 final class AccountContext: AccountContextBase {
     #if !SHARE
-    let diceCache: DiceCache
-    let cachedGroupCallContexts: AccountGroupCallContextCacheImpl
     private let skinTitlebar: SkinWindowTitlebar?
     private let walletContextStorage: Any?
     private let walletAvailabilityRefresh = MetaDisposable()
@@ -103,8 +98,6 @@ final class AccountContext: AccountContextBase {
         let engine = TelegramEngine(account: account)
         var walletAvailability: ValuePromise<Bool>?
         #if !SHARE
-        self.diceCache = DiceCache(postbox: account.postbox, engine: engine)
-        self.cachedGroupCallContexts = AccountGroupCallContextCacheImpl()
         self.skinTitlebar = isExternal ? nil : SkinWindowTitlebar(window: window, unreadCount: accountBadgeCount(account, sharedContext: sharedContext))
         self.dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
 
@@ -135,7 +128,7 @@ final class AccountContext: AccountContextBase {
                 applicationInForeground: AccountContext.applicationIsVisible(),
                 accountIsCurrent: accountIsCurrent,
                 networkAvailable: networkAvailable,
-                applicationIsPasscodeLocked: (Platform.current.application.delegate as? AppDelegate)?.isPasscodeLocked ?? .single(false),
+                applicationIsPasscodeLocked: sharedContext.isPasscodeLocked,
                 log: { message in
                     Logger.shared.log("WalletContext", message)
                     #if DEBUG
@@ -175,13 +168,6 @@ final class AccountContext: AccountContextBase {
         #else
         observePremiumProducts(.single([]))
         #endif
-
-        #endif
-
-        #if !SHARE
-        if !isExternal {
-            subscriptions.add(CacheStorageEnforcement.enforce(mediaBox: account.postbox.mediaBox, accountManager: sharedContext.accountManager))
-        }
         #endif
 
         let passthrough: Atomic<Bool> = Atomic(value: false)
@@ -196,21 +182,6 @@ final class AccountContext: AccountContextBase {
         }))
 
         #if !SHARE
-        let freeSpace: Signal<UInt64?, NoError> = deferred { .single(freeSystemGigabytes()) } |> runOn(.concurrentDefaultQueue())
-        let freeSpaceSignal = (freeSpace |> then(.complete() |> suspendAwareDelay(60 * 30, queue: .concurrentDefaultQueue()))) |> restart
-        let isLocked = (Platform.current.application.delegate as? AppDelegate)?.passlock ?? .single(false)
-        subscriptions.add(combineLatest(queue: .mainQueue(), freeSpaceSignal, isKeyWindow, isLocked).start(next: { [weak self] space, isKeyWindow, locked in
-            guard let self, !self.isExternal, isKeyWindow, !locked, let space, space < 5 else { return }
-            let now = Date().timeIntervalSince1970
-            if let lastTimeFreeSpaceNotified, lastTimeFreeSpaceNotified + 60 * 60 * 3 >= now { return }
-            lastTimeFreeSpaceNotified = now
-            self.presentOutOfMemoryWarning(freeSpace: space)
-        }))
-
-        account.callSessionManager.updateVersions(versions: OngoingCallContext.versions(includeExperimental: true, includeReference: true).map { version, supportsVideo -> CallSessionManagerImplementationVersion in
-            CallSessionManagerImplementationVersion(version: version, supportsVideo: supportsVideo)
-        })
-
         #endif
     }
 
@@ -267,17 +238,9 @@ final class AccountContext: AccountContextBase {
         #if !SHARE
         walletAvailabilityRefresh.dispose()
         skinTitlebar?.cleanup()
-        diceCache.cleanup()
         dockControl.clear()
         #endif
     }
-
-    #if !SHARE
-    override func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
-        DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
-        super.applyMaxReadIndex(for: location, contextHolder: contextHolder, messageIndex: messageIndex)
-    }
-    #endif
 }
 
 func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: TelegramTheme, palette: ColorPalette? = nil, install: Bool = false) -> Signal<Never, Void> {
@@ -376,7 +339,3 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
     |> runOn(.mainQueue())
     |> deliverOnMainQueue
 }
-
-#if !SHARE
-extension AccountContext: DiceCacheContextProviding {}
-#endif

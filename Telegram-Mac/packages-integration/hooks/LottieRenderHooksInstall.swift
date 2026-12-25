@@ -1,6 +1,4 @@
 import FeatureNavigation
-import CryptoKit
-import TelegramHelpers
 import InlineStickerLayer
 import LocalAnimations
 import LockdownDialogs
@@ -15,14 +13,6 @@ import DocumentXPC
 import ImageDecodeXPC
 import MediaDecodeXPC
 import CodeHighlightXPC
-
-extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
-extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
-    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
-        guard let rgb = color.nsColor.usingColorSpace(.deviceRGB) else { return }
-        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
-    }
-}
 
 private final class IsolatedServiceEarlyLog {
     static let shared = IsolatedServiceEarlyLog()
@@ -131,35 +121,6 @@ private func installLockdownDialogsHooks() {
     ))
 }
 
-private func installRemoteAnimationsEmojiHooks() {
-    RemoteAnimationsEmojiHooks.install(RemoteAnimationsEmojiHooks(
-        installedVersion: {
-            EmojiPanelStore.shared.installedVersion
-        },
-        maximumSize: {
-            EmojiOrdering.maximumSize
-        },
-        installRemoteOrdering: { data, signature in
-            try EmojiPanelStore.shared.installRemoteOrdering(data: data, signature: signature)
-        },
-        bundledOrdering: {
-            let ordering = EmojiOrdering.bundled
-            return RemoteAnimationsEmojiHooks.BundledOrdering(
-                version: ordering.version,
-                payload: ordering.payload,
-                validate: { try ordering.validate() }
-            )
-        },
-        sign: { data, privateKey in
-            guard #available(macOS 10.15, *) else { return nil }
-            return try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).signature(for: data)
-        },
-        verify: { data, signature in
-            EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey)
-        }
-    ))
-}
-
 private func installSceneEffectsHooks() {
     SceneEffectsHooks.install(SceneEffectsHooks(
         customReactionFallbackData: {
@@ -205,20 +166,10 @@ private func installSceneEffectsHooks() {
 
 func installLottieRenderHooks() {
     installLockdownDialogsHooks()
-    installRemoteAnimationsEmojiHooks()
     installSceneEffectsHooks()
     installIsolatedServiceLogs()
     let log: (String) -> Void = { text in
         IsolatedServiceEarlyLog.shared.log("LottieRender", text)
     }
     LottieRenderPool.install(log: log).prewarm()
-    LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
-        return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
-    }))
-}
-
-func makeAppLottieRenderer(_ data: Data, color: PlatformColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
-    let color = color.map { $0.sRGB }
-    let options = LottieRenderOptions(fitzModifier: fitzModifier, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] }, maximumOutputSize: maximumOutputSize)
-    return LottieRenderPool.shared?.makeRenderer(data: data, options: options)
 }

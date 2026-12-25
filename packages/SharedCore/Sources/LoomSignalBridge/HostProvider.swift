@@ -10,6 +10,8 @@ public protocol HostProvider: AnyObject {
     func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow
     func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow
     func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow
+    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
+    func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     func modalOverlay(for window: HandlerWindow) -> ModalOverlay?
     func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)?
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget
@@ -34,7 +36,9 @@ public protocol HostProvider: AnyObject {
     func dropStaleMoves(_ view: LoomView)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?)
+    func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView)
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
+    func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool)
     func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
@@ -58,11 +62,9 @@ public protocol HostProvider: AnyObject {
     func followPresses(on slot: LoomLayerSlot, accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
                        cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool)
     func picture(_ image: LoomImage) -> PlatformImage
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
-    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
-    func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     #endif
 }
 
@@ -118,7 +120,7 @@ public extension HostProvider {
 
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect? {
         guard let view = host as? PlatformHost, let window = view.hostWindow else { return nil }
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         guard let shown = layer.appKitLayer, let root = host.appKitView?.layer else { return nil }
         return window.convertToScreen(view.rect(LoomLayerSnapshot.frame(of: shown, relativeTo: root), toHost: nil))
         #else
@@ -157,7 +159,7 @@ public protocol HostProviding: AnyObject {
 }
 
 public enum Hosts {
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     private static let linked = (NSClassFromString("TGHostMac") as? HostProviding.Type)?.makeHosts()
     #else
     private static let linked: HostProvider? = PortableHosts()
@@ -171,7 +173,7 @@ public enum Hosts {
     }
 }
 
-#if os(macOS)
+#if os(macOS) && !LOOM_PORTABLE
 public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { Hosts.current.floatingOverlay(frame: frame, title: title) }
 
 public extension AssistantContextResolver {
@@ -184,7 +186,7 @@ public extension AssistantContextResolver {
 public extension PlatformWindow {
     var openMenuFrames: [CGRect] {
         let hosts = contentHost?.subhosts ?? []
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         let menus = hosts.filter { ($0.subhosts.first as? LoomPlatformView)?.identifier == LoomMenuPanel.identifier }
         #else
         let menus = (hosts + hosts.flatMap(\.subhosts)).filter { $0.subhosts.first is LoomMenuPanel }

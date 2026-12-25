@@ -1,3 +1,4 @@
+import ChatListUI
 import ColorPalette
 import DataUsageUI
 import Foundation
@@ -9,6 +10,7 @@ import LoomUI
 import PlatformServices
 import TelegramIconsTheme
 import TelegramTheme
+import ThemeSettings
 
 public enum AppTheme {
     private static let symbolImages = NSCache<NSString, LoomPixelImage>()
@@ -78,11 +80,14 @@ public enum AppTheme {
         }
     }
 
-    public static func images(specs: [String: TelegramLoomImages.Spec] = [:], fallbacks: @escaping (TelegramIconsTheme) -> [String: () -> LoomPixelImage?] = { _ in [:] },
-                              custom: @escaping (String, TelegramPresentationTheme) -> LoomPixelImage? = { _, _ in nil }) -> TelegramLoomImages.Host {
+    public static func images(specs: [String: TelegramLoomImages.Spec] = [:], custom: @escaping (String, TelegramPresentationTheme) -> LoomPixelImage? = { _, _ in nil }) -> TelegramLoomImages.Host {
         TelegramLoomImages.Host(specs: imageSpecs.merging(specs) { $1 }, fallbacks: {
-            [fallbacks($1), NetworkUsageLoomImages.named($0), StorageUsageLoomImages.named()]
+            [ChatListRowItem.namedImages(icons: $1), NetworkUsageLoomImages.named($0), StorageUsageLoomImages.named()]
         }, custom: { image($0, presentation: $1) ?? custom($0, $1) }, symbol: { symbolImage($0, colors: $1) })
+    }
+
+    public static func preview(_ palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode) -> LoomPixelImage {
+        renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode) { TelegramThemeHooks.shared.image($0) }
     }
 
     public static func loomTheme(_ presentation: TelegramPresentationTheme, images host: TelegramLoomImages.Host = images(), bundledIcons: Bool = false) -> LoomTheme {

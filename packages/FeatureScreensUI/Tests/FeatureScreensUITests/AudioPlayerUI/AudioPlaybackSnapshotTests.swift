@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomAppKit
+import LoomSignalBridge
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -21,12 +21,6 @@ extension FeatureTestAccountContext: LoomUIContextProviding {
 }
 
 final class AudioPlaybackSnapshotTests: XCTestCase {
-    private final class KeyWindow: Window {
-        var mouse = NSPoint.zero, key = true
-        override var isKeyWindow: Bool { key }
-        override var mouseLocationOutsideOfEventStream: NSPoint { mouse }
-    }
-
     private func record(_ state: APState, at time: Double = 10, begin: Double = 100, duration: Double? = nil, loaded: RangeSet<Int64> = RangeSet()) throws -> LoomRecord {
         let status = MediaPlayerStatus(generationTimestamp: begin, duration: 60, dimensions: .zero, timestamp: time, baseRate: 1.5, volume: 1, seekId: 3, status: .playing)
         guard case let .record(record) = try LoomValueEncoder.encode(AudioTimelineFacts(state, duration: duration, status: status, running: true, loaded: loaded, size: 100)) else { throw CocoaError(.coderInvalidValue) }
@@ -48,25 +42,19 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         let context = FeatureTestAccountContext(), peerId = testPeerId(Namespaces.Peer.CloudUser, 7)
         let players = (0 ..< 2).map { _ in APChatMusicController(context: context, chatLocationInput: .peer(peerId: peerId, threadId: nil), isScheduled: false, index: nil) }
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        var shared: APController = players[0], hooks = AudioPlayerUIHooks()
-        hooks.getAudioPlayer = { _ in shared }
-        hooks.showInlinePlayer = { player, _ in shared = player }
-        XCTAssertTrue(hooks.playOrToggle(message, context) { players[1] } === players[1])
-        XCTAssertTrue(shared === players[1])
+        context.sharedContext.audio = players[0]
+        XCTAssertTrue(APController.playOrToggle(message, in: context) { players[1] } === players[1])
+        XCTAssertTrue(APController.current(context) === players[1])
     }
 
     func testLibraryFollowsOnePlayerAndLetsGoOfTheWindow() throws {
         FeatureScreensTestTheme.install()
-        let context = FeatureTestAccountContext(), window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.borderless], backing: .buffered, defer: true)
-        let navigation = LoomNavigationHost(LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 700, height: 500)), window), content = try XCTUnwrap(window.contentView)
+        let context = FeatureTestAccountContext(), window = FeatureTestWindow(CGSize(width: 700, height: 500))
+        let navigation = LoomNavigationHost(LoomScreenHost(frame: CGRect(x: 0, y: 0, width: 700, height: 500)), window), content = try XCTUnwrap(window.contentView)
         navigation.frame = content.bounds
         content.addSubview(navigation.view)
         let players = [7, 8].map { APChatMusicController(context: context, chatLocationInput: .peer(peerId: testPeerId(Namespaces.Peer.CloudUser, $0), threadId: nil), isScheduled: false, index: nil) }
-        var ended = 0, hooks = AudioPlayerUIHooks()
-        defer { AudioPlayerUIHooks.install(AudioPlayerUIHooks()) }
-        hooks.getAudioPlayer = { _ in players[1] }
-        hooks.endInlinePlayer = { _, _ in ended += 1 }
-        AudioPlayerUIHooks.install(hooks)
+        context.sharedContext.audio = players[1]
         func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [Weak<AnyObject>])?.contains { $0.value != nil } == true }
         InlineAudioPlayer(controller: players[0], context: context).show(in: navigation)
         XCTAssertTrue(listens(players[0]) && !navigation.hasHeader(.audio))
@@ -77,13 +65,12 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         XCTAssertTrue(!listens(players[1]) && window.isMovable)
         content.addSubview(navigation.view)
         let bar = try XCTUnwrap((Mirror(reflecting: navigation.headerOwners[.audio] as Any).descendant("some", "screen") as? LoomEmbeddedScreen)?.view)
-        window.mouse = bar.convert(NSPoint(x: 300, y: 51), to: nil)
-        bar.onHostPointerMove?(window.mouse)
+        window.pointer = bar.convert(CGPoint(x: 300, y: 51), to: nil)
+        bar.onHostPointerMove?(window.pointer)
         XCTAssertTrue(listens(players[1]) && !window.isMovable)
-        window.key = false
-        NotificationCenter.default.post(name: Window.didResignKeyNotification, object: window)
+        window.loseKey()
         XCTAssertTrue(window.isMovable)
         players[1].complete()
-        XCTAssertTrue(!listens(players[1]) && ended == 1)
+        XCTAssertTrue(!listens(players[1]) && context.sharedContext.endedAudio == 1)
     }
 }

@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices
 import InputView
 import CoreGraphics
@@ -11,8 +12,6 @@ import TelegramContext
 import InputDataUI
 
 extension PeerInfoSession: @retroactive ChatListPeerInfoController {}
-
-extension ChatController: @retroactive ChatListChatController {}
 
 private let crashReportStore = CrashReportStore(handledKey: "crashReports.handledUntil." + ApiEnvironment.prefix)
 
@@ -74,10 +73,4 @@ func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signa
             sendCrashReports(pending, caption: caption, context: context.concrete)
         }, dismiss: dismiss)
     }
-}
-
-func installChatListUIHooks() {
-    var hooks = ChatListUIHooks(appPasslock: { (Platform.current.application.delegate as? AppDelegate)?.passlock })
-    ChatListUIHooks.install(hooks)
-    AppActions.register(.forumMakeGeneralIconFile) { _, color in return ForumUI.makeGeneralIconFile(color: color) }
 }

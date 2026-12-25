@@ -2,6 +2,7 @@ import FeatureNavigation
 import Foundation
 import LoomCore
 import LoomUI
+import LottiePlayer
 import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
@@ -18,7 +19,7 @@ func roundVideoDecoration(before deadline: Date) -> PlatformVideoMessageDecorati
     let logo: Data? = nil
     #endif
     guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage, let data = logo,
-          let animation = LottieRenderHooks.shared.makeRendererFromData(data, nil, 5 * 1024 * 1024) else { return nil }
+          let animation = LottieRemoteHooks.makeRenderer(data, maximumOutputSize: 5 * 1024 * 1024) else { return nil }
     let side = 68, count = 27
     var strip: [UInt8] = []
     strip.reserveCapacity(side * side * 4 * count)
@@ -66,6 +67,7 @@ public final class VideoRecorderPipeline {
     public private(set) var thumbnail: LoomPixelImage?
     private var liveUploading: PreUploadManager?
     private var trimmed: ((Bool) -> Void)?
+    var notStored: (_ seconds: Double?, _ isSent: Bool) -> Void = { _, _ in }
     private let joining = MetaDisposable()
 
     public convenience init(path: String, config: VideoMessageConfig, liveUploading: PreUploadManager?) {
@@ -156,6 +158,7 @@ public final class VideoRecorderPipeline {
                 finishTrim(false)
             case let .remove(paths): paths.forEach(removeFile(at:))
             case let .publish(phase): publish(phase)
+            case let .notStored(seconds, isSent): notStored(seconds, isSent)
             }
         }
         if !machine.isOriginalTake { liveUploading = nil }

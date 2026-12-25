@@ -31,8 +31,11 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 }
 
-extension ContainedViewLayoutTransition {
-    var motion: Value { isAnimated ? ["duration": .double(duration), "curve": .string(timingFunction.loomMotionCurve)] : .null }
+extension LoomCurve {
+    var motion: Value {
+        let name = if case let .timing(name) = kind { name == "easeInEaseOut" ? "easeInOut" : name } else { "spring" }
+        return ["duration": .double(duration), "curve": .string(name)]
+    }
 }
 
 private let installChatHeaderPanelsHooksOnce: Void = {
@@ -44,7 +47,6 @@ private let installChatHeaderPanelsHooksOnce: Void = {
             ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: size, scale: scale, textColor: color)
         },
         fieldMotionDuration: ChatInputSendModel.fieldMotionDuration,
-        scrambleSymbols: ChatDictationTextEffect.allSymbols,
         makeSearchInputContextHelper: { interaction in
             ChatSearchInputContextHelperAdapter(chatInteraction: interaction)
         },

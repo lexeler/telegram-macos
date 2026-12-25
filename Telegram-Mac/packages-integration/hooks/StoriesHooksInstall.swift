@@ -1,3 +1,5 @@
+import AppWiring
+import ChatCore
 import Foundation
 import AppAnalytics
 import Postbox
@@ -285,7 +287,7 @@ private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {
 }
 
 extension AppEmojiPicker: StoryEmojiPopoverHost {
-    func show(for anchor: LoomPresentationHost, insert: @escaping (Updated_ChatTextInputState) -> Void) {
+    public func show(for anchor: LoomPresentationHost, insert: @escaping (Updated_ChatTextInputState) -> Void) {
         interactions.sendEmoji = { text, _ in insert(Updated_ChatTextInputState(string: text)) }
         interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
             let file = sticker.file._parse()
@@ -364,7 +366,6 @@ func installStoriesUIHooks() {
         window.show(source)
     }
     hooks.animatedEmojies = { context, emojis in context.diceCache.animatedEmojies(for: Set(emojis)) }
-    hooks.emojiesReactions = { context, count in context.diceCache.emojies_reactions(count) }
     hooks.startStoryRecording = { context, analyticsContext, journey, isAudio, autohold, sendMedia, sendRecordingMedia, resetState in
         let state: ChatRecordingState = isAudio ? ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold) : ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
         state.inheritAnalyticsContext(analyticsContext)

@@ -27,8 +27,13 @@ struct MediaDecodeFrames {
     static func pixels(_ surface: MediaDecodeSurface, color: MediaPlaneBuffer.Color, chromaLeft: Bool, lease: @autoclosure () -> AnyObject) -> PlatformVideoPixels? {
         guard let pixels = MediaDecodeLimits.pixels(surface),
               pixels.setColor(matrix: color.matrix, primaries: color.primaries, transfer: color.transfer, chromaLeft: chromaLeft) else { return nil }
+        #if LOOM_PORTABLE
+        let size = (width: pixels.width, height: pixels.height)
+        return pixels.bgra(width: size.width, height: size.height, bytesPerRow: size.width * 4, unpremultiply: false).flatMap { MediaPlaneBuffer(format: .bgra, width: size.width, height: size.height, bytes: [UInt8]($0)) }
+        #else
         pixels.keepAlive(lease())
         return pixels
+        #endif
     }
 
     static func still(_ surface: MediaDecodeSurface, colorSpace: Int64, maximumSize: CGSize) -> PlatformImage? {
@@ -36,16 +41,15 @@ struct MediaDecodeFrames {
         return MediaDecodeLimits.pixels(surface)?.still(colorSpace: colorSpace)
     }
 
+    #if !LOOM_PORTABLE
     static func image(_ pixels: PlatformVideoPixels, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool) -> PlatformImage? {
         (pixels as? MacVideoPixels)?.image(transform: info.displayTransform, aspect: info.sampleAspectRatio, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
     }
+    #endif
 }
 
 extension MediaDecodeInfo {
-    public var displayTransform: CGAffineTransform {
-        guard let matrix = displayMatrix else { return CGAffineTransform(rotationAngle: rotationRadians) }
-        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
-    }
+    var displayTransform: CGAffineTransform { CGAffineTransform(a: turn.m11, b: turn.m12, c: turn.m21, d: turn.m22, tx: turn.tX, ty: turn.tY) }
 }
 
 extension MediaDecodeLimits {

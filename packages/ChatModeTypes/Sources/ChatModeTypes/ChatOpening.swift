@@ -30,12 +30,28 @@ public struct ChatOpening {
     public var opened: (LoomScreenHost) -> Void = { _ in }
 }
 
+public extension AppAction where Input == (Message, MessageTextEntityType, String, () -> Void), Output == Any? {
+    static var galleryCaptionLink: Self { .init("gallery.captionLink") }
+}
+
 public extension AppAction where Input == ChatOpening, Output == Void {
     static var chatOpen: Self { .init("chat.open") }
 }
 
 public extension AppAction where Input == (ChatOpening, (() -> Void)?), Output == Void {
     static var chatPush: Self { .init("chat.push") }
+}
+
+public extension AppAction where Input == (MessageId, (() -> Bool)?), Output == Void {
+    static var chatOpenComments: Self { .init("chat.openComments") }
+}
+
+public extension AppAction where Input == (PeerId, Int64, ChatInitialAction?), Output == Void {
+    static var chatOpenTopic: Self { .init("chat.openTopic") }
+}
+
+public extension AppAction where Input == PeerId, Output == any ChatCustomContentsProtocol {
+    static var chatWelcomeContents: Self { .init("chat.welcomeContents") }
 }
 
 public extension AccountContextProtocol {

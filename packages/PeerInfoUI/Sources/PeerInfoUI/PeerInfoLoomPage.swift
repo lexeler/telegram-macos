@@ -2,6 +2,7 @@ import Foundation
 import HostedRows
 import FoundationUtils
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import InputDataUI
 import TelegramContext
@@ -689,29 +690,29 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
         view.hostHitTest = { [weak self, weak view] _, resolve in
             let hit = resolve()
-            guard let self, let view, let event = Platform.current.input.nativeEvent, let hit, hit.isDescendant(of: view), self.claimsPointer(event, onRoot: hit === view) else { return hit }
+            guard let self, let view, let event = Platform.current.input.currentEvent, let hit, hit.isDescendant(of: view), self.claimsPointer(event, onRoot: hit === view) else { return hit }
             self.claimedPointer = (event.kind, event.timestamp)
             return view
         }
         view.onHostSecondaryPointer = { [weak self] event, _ in
-            guard let self, self.takesClaim(event) else { return false }
+            guard let self, let event = event.platformEvent, self.takesClaim(event) else { return false }
             _ = self.showCardMenu(event, control: false)
             return true
         }
         view.onHostPrimaryPointer = { [weak self] event, _ in
-            guard let self else { return false }
-            if event.type == .leftMouseDown {
+            guard let self, let event = event.platformEvent else { return false }
+            if event.kind == .mouseDown {
                 guard self.takesClaim(event) else { return false }
                 self.swallowsPress = true
                 _ = self.showCardMenu(event, control: true)
                 return true
             }
             guard self.swallowsPress else { return false }
-            if event.type == .leftMouseUp { self.swallowsPress = false }
+            if event.kind == .mouseUp { self.swallowsPress = false }
             return true
         }
         view.onUnconsumedScrollWheel = { [weak self] event in
-            guard let screen = self?.screen else { return false }
+            guard let screen = self?.screen, let event = event.platformEvent else { return false }
             screen.pageScrollWheel(with: event)
             return true
         }
@@ -1088,7 +1089,7 @@ extension PeerInfoLoomPage {
         guard case let .record(fields)? = cardRecords[key]?.record, let rows = fields["rows"]?.asList else { return nil }
         for row in rows {
             guard case let .record(values) = row, let id = values["id"]?.asString, let element = view.element(id: id),
-                  element.rendered else { continue }
+                  view.isRendered(element) else { continue }
             return frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
         }
         return nil
@@ -1214,7 +1215,8 @@ extension PeerInfoLoomPage {
         let items = LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
             if let selected, interactions?.copy?() != true { Platform.current.pasteboard.copy(selected) }
         }
-        LoomMenuHost.present(items, event: request.event, for: view)
+        guard let event = request.event.platformEvent else { return false }
+        LoomMenuHost.present(items, event: event, for: view)
         return true
     }
 
@@ -1490,7 +1492,7 @@ extension PeerInfoLoomPage {
         let found = elements(Set(names.map(\.0)), in: view)
         var offset: CGFloat?
         for (id, _) in names {
-            guard let element = found[id], element.rendered else { continue }
+            guard let element = found[id], view.isRendered(element) else { continue }
             offset = frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
             break
         }

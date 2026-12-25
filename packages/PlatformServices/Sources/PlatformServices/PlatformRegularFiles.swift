@@ -155,18 +155,32 @@ public struct PlatformRegularFiles {
         #endif
     }
 
-    public func append(_ bytes: [UInt8], to path: String) -> Int? {
+    public func withContents<R>(of file: URL, _ body: (Data?) throws -> R) throws -> R {
+        #if os(Windows)
+        let held = Self.openWhenReleased(nativePath(file.path))
+        defer { if let held { CloseHandle(held) } }
+        #endif
+        let data: Data?
+        do { data = try Data(contentsOf: file) } catch CocoaError.fileReadNoSuchFile { data = nil }
+        return try body(data)
+    }
+
+    public func append(_ bytes: [UInt8], to path: String, synchronize: Bool = false) -> Int? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
         guard let file = openFile(path, DWORD(FILE_APPEND_DATA)) else { return nil }
         defer { CloseHandle(file.handle) }
         var count: DWORD = 0
-        return WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) ? Int(count) : -1
+        guard WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) else { return -1 }
+        if synchronize { FlushFileBuffers(file.handle) }
+        return Int(count)
         #else
         let descriptor = open(path, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
-        return write(descriptor, bytes, bytes.count)
+        let count = write(descriptor, bytes, bytes.count)
+        if synchronize { fsync(descriptor) }
+        return count
         #endif
     }
 
@@ -199,20 +213,20 @@ public struct PlatformRegularFiles {
         #endif
     }
 
-    public func withLockedDirectory<R>(_ path: String, _ body: () throws -> R) rethrows -> R? {
+    public func withLockedDirectory<R>(_ path: String, waits: Bool = true, _ body: () throws -> R) rethrows -> R? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
         guard !isLink(path), let handle = CreateFileW(nativePath(path + "/.lock"), GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
                                                      nil, DWORD(OPEN_ALWAYS), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var range = OVERLAPPED()
-        guard LockFileEx(handle, DWORD(LOCKFILE_EXCLUSIVE_LOCK), 0, 1, 0, &range) else { return nil }
+        guard LockFileEx(handle, DWORD(waits ? LOCKFILE_EXCLUSIVE_LOCK : LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY), 0, 1, 0, &range) else { return nil }
         defer { UnlockFileEx(handle, 0, 1, 0, &range) }
         #else
         let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
-        while flock(descriptor, LOCK_EX) != 0 {
+        while flock(descriptor, waits ? LOCK_EX : LOCK_EX | LOCK_NB) != 0 {
             if errno != EINTR { return nil }
         }
         defer { flock(descriptor, LOCK_UN) }
@@ -324,6 +338,37 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func readOnlySize(_ file: FileHandle, maximumBytes: Int64) -> Int64? {
+        #if os(Windows)
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileType(file._handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(file._handle, &info),
+              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 else { return nil }
+        let size = UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow)
+        guard size > 0, size <= maximumBytes, !FlushFileBuffers(file._handle), GetLastError() == DWORD(ERROR_ACCESS_DENIED) else { return nil }
+        return Int64(size)
+        #else
+        return readOnlySize(file.fileDescriptor, maximumBytes: maximumBytes)
+        #endif
+    }
+
+    public func readChunks(_ file: FileHandle, size: Int64, consume: ([UInt8]) -> Void) -> Bool {
+        guard readOnlySize(file, maximumBytes: size) == size else { return false }
+        #if os(Windows)
+        var place = LARGE_INTEGER()
+        guard SetFilePointerEx(file._handle, LARGE_INTEGER(), &place, DWORD(FILE_CURRENT)) else { return false }
+        defer { SetFilePointerEx(file._handle, place, nil, DWORD(FILE_BEGIN)) }
+        #endif
+        var buffer = [UInt8](repeating: 0, count: Int(min(size, 65_536)))
+        var offset: Int64 = 0
+        while offset < size {
+            let length = Int(min(Int64(buffer.count), size - offset))
+            guard let count = readChunk(file, at: offset, count: length, into: &buffer), count > 0 else { return false }
+            consume(count == buffer.count ? buffer : Array(buffer.prefix(count)))
+            offset += Int64(count)
+        }
+        return true
+    }
+
     #if os(Windows)
     public func moveFile(_ source: String, toUnused destination: String) throws {
         guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
@@ -343,6 +388,17 @@ public struct PlatformRegularFiles {
         }
         let index = UInt64(file.info.nFileIndexHigh) << 32 | UInt64(file.info.nFileIndexLow)
         return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), Int64(file.length), "\(file.info.dwVolumeSerialNumber):\(index):\(file.length):\(times.LastWriteTime.QuadPart):\(times.ChangeTime.QuadPart)")
+    }
+
+    public func openReadOnly(_ path: String, maximumBytes: Int64, followLinks: Bool = false) -> FileHandle? {
+        guard !path.utf8.contains(0), let file = Self.openForReading(nativePath(path), followLinks: followLinks) else { return nil }
+        let descriptor = _open_osfhandle(Int(bitPattern: file.handle), _O_RDONLY)
+        guard descriptor >= 0 else {
+            CloseHandle(file.handle)
+            return nil
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        return readOnlySize(handle, maximumBytes: maximumBytes) == nil ? nil : handle
     }
 
     private func openFile(_ path: String, _ access: DWORD, sharing: Int32 = 0) -> (handle: HANDLE, length: UInt64, info: BY_HANDLE_FILE_INFORMATION)? {
@@ -369,6 +425,16 @@ public struct PlatformRegularFiles {
             return nil
         }
         return file
+    }
+
+    private static func openWhenReleased(_ path: [WCHAR]) -> HANDLE? {
+        let attempts = 40, retryDelay = 0.05
+        for attempt in 1 ... attempts {
+            if let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, followLinks: true) { return file.handle }
+            guard GetLastError() == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
+            Thread.sleep(forTimeInterval: retryDelay)
+        }
+        return nil
     }
 
     private static func open(_ path: [WCHAR], _ sharing: Int32, followLinks: Bool = false) -> (handle: HANDLE, info: BY_HANDLE_FILE_INFORMATION?)? {
@@ -523,20 +589,6 @@ public struct PlatformRegularFiles {
         #else
         return false
         #endif
-    }
-
-    public func readChunks(_ descriptor: Int32, size: Int64, consume: ([UInt8]) -> Void) -> Bool {
-        guard readOnlySize(descriptor, maximumBytes: size) == size else { return false }
-        var buffer = [UInt8](repeating: 0, count: Int(min(size, 65_536)))
-        var offset: Int64 = 0
-        while offset < size {
-            let length = Int(min(Int64(buffer.count), size - offset))
-            let count = pread(descriptor, &buffer, length, off_t(offset))
-            guard count > 0, count <= length else { return false }
-            consume(count == buffer.count ? buffer : Array(buffer.prefix(count)))
-            offset += Int64(count)
-        }
-        return true
     }
 
     public final class AssetInput<Source> {

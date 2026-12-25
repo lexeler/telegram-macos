@@ -90,10 +90,15 @@ class ComposerMeasurementTests: XCTestCase {
             func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
             func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
             func inputViewMaybeClosed() -> Bool { false }
+            let acceptsPastedImages = false
             func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
             func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
             func inputViewRevealSpoilers() {}
             func inputViewResponderDidUpdate() {}
+            func inputTextCanTranslate() -> Bool { false }
+            func inputTextTranslateLockIcon() -> LoomImage? { nil }
+            func inputTextTranslateSelected() {}
+            func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
         }
 
         let width: CGFloat = 186

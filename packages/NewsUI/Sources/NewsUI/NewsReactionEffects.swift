@@ -12,8 +12,9 @@ import TelegramMedia
 import TelegramUtils
 import FoundationUtils
 
-public enum NewsReactionEffects {
-    public static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
+enum NewsReactionEffects {
+    static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
+        guard !context.isLite(.emoji_effects) else { return landing.landed() }
         guard let window = landing.window as? HandlerWindow,
               let flight = NewsReactionGeometry.flight(from: landing.from, to: landing.icon, reduced: NewsMorphMotion.reducesMotion,
                                                         sameWindow: window === context.hostWindow, convert: { window.convertFromScreen(context.hostWindow.convertToScreen($0)) }),
@@ -105,7 +106,7 @@ public enum NewsReactionEffects {
             guard let data = effect.data else { return }
             Queue.mainQueue().async { [weak content] in
                 guard let content, content.hostWindow != nil, !NewsMorphMotion.reducesMotion else { return }
-                let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(effect.rawValue)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
+                let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(effect.rawValue)"), size: animationSize, backingScale: Int(System.backingScale.rounded(.up)), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 playOnce(context: context, animation, size: animationSize, icon: landing.icon, content: content)
             }
         }
@@ -143,7 +144,7 @@ public enum NewsReactionEffects {
                 |> filter { $0.complete }
                 |> take(1)
                 |> map { data in
-                    data.read().map { LottieAnimation(compressed: $0, key: .init(key: .bundle("_reaction_e_\(value)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd) }
+                    data.read().map { LottieAnimation(compressed: $0, key: .init(key: .bundle("_reaction_e_\(value)"), size: animationSize, backingScale: Int(System.backingScale.rounded(.up)), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd) }
                 }
         } |> timeout(2.0, queue: .mainQueue(), alternate: .single(nil)) |> deliverOnMainQueue
         _ = animation.startStandalone(next: { [weak content] animation in

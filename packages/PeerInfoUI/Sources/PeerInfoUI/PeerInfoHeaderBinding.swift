@@ -326,7 +326,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             if args.first?.asString == "story" { item.openPeerStory() }
             else if args.first?.asString == "gallery" { openAvatarGallery(item) }
         case "headerAvatarMenu":
-            guard let page = item.scrollHost, let view = page.screen?.loomView, let event = Platform.current.input.nativeEvent else { return }
+            guard let page = item.scrollHost, let view = page.screen?.loomView, let event = Platform.current.input.currentEvent else { return }
             LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": "story"], event: event, for: view, account: item.context) { [weak self, weak item] id in
                 if id == "photo", let item { self?.openAvatarGallery(item) }
             }
@@ -396,14 +396,16 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
                                                      "expanded": .bool(item.isAvatarExpanded), "editing": .bool(item.editing), "bot": .bool(item.peer?.isBot == true),
                                                      "nameY": number(item.inset.top + layout.dimension("name")), "navigation": number(PeerInfoView<Context>.navigationHeight)])
         if let emojiSpawn {
-            if let owner = table.profileOwner as? PeerInfoView<Context>, let root = owner.page?.view, table.coverPattern.pattern === emojiSpawn {
+            let covers = table.coverPattern.pattern === emojiSpawn
+            if covers, let owner = table.profileOwner as? PeerInfoView<Context>, let root = owner.page?.view {
                 let avatar = media("avatar")
-                emojiSpawn.updateProfilePattern(center: root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY - table.liveDocumentOffset.y), from: table.screen?.view), scrollOffset: table.liveDocumentOffset.y, headerHeight: layout.dimension("height"))
-            } else { emojiSpawn.fraction = CGFloat(scroll["emojiFraction"]?.asDouble ?? 0) }
+                emojiSpawn.patternCenter = root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY), from: table.screen?.view)
+            }
+            if emojiSpawn.gather(from: covers ? 0.341 : 0.3, over: layout.dimension("height")) { (covers ? table.coverPattern : patternSlot).onScrollPathsChange?() }
         }
         if let peer = item.peer, let giftsContext = item.giftsContext {
             giftOrbit.hasColoredProfile = item.colorfulProfile
-            giftOrbit.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), avatarTransitionFraction: CGFloat(scroll["giftTransition"]?.asDouble ?? 0))
+            giftOrbit.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), avatarTransitionFraction: CGFloat(scroll["giftTransition"]?.asDouble ?? 0), scroll: scroll["giftScroll"] ?? .null)
         } else { giftOrbit.resetGifts() }
     }
 
@@ -493,10 +495,10 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         let info = threadData.info
         if let topicIcon, topicIcon.sticker.file?.fileId.id == info.icon { return }
         let size = NSMakeSize(item.flags.dimension("photo"), item.flags.dimension("photo"))
-        let sticker: InlineStickerItemLayer? = info.icon.map { .init(account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
-            ?? (TelegramUtilsHooks.shared.topicFile?(info.title, info.iconColor, item.threadId == 1)).map { .init(account: item.context.account, file: $0, size: size, playPolicy: .loop) }
+        let sticker: InlineStickerItemLayer = info.icon.map { .init(account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
+            ?? .init(account: item.context.account, file: TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: item.threadId == 1), size: size, playPolicy: .loop)
         topicIconSerial += 1
-        topicIcon = sticker.map { ($0, "peerHeader:topicIcon:\(topicIconSerial)") }
+        topicIcon = (sticker, "peerHeader:topicIcon:\(topicIconSerial)")
     }
 
     func setOpenProgress(_ signal: Signal<Never, NoError>) {
@@ -548,7 +550,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         ]
         geometry = page.setHeaderFacts(item, facts, upload: item.updatingPhotoState) { [weak item, weak self, weak page] in
             guard let item, let self, self.boundItem === item, page?.headerAvatarEditable == true else { return }
-            if let photo = item.updatingPhotoState { photo.cancel() } else { item.updatePhoto(nil, Platform.current.input.nativeEvent) }
+            if let photo = item.updatingPhotoState { photo.cancel() } else { item.updatePhoto(nil, Platform.current.input.currentEvent) }
         }
     }
 }

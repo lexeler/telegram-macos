@@ -17,6 +17,10 @@ public struct LinuxRect: Equatable {
     public var isEmpty: Bool {
         width <= 0 || height <= 0
     }
+
+    var windowBounds: PlatformWindowBounds {
+        PlatformWindowBounds(left: x, top: y, right: x + width, bottom: y + height)
+    }
 }
 
 public struct LinuxMonitor: Equatable {
@@ -56,113 +60,39 @@ public struct LinuxMonitor: Equatable {
     }
 }
 
+extension LinuxMonitor: PlatformMonitor {
+    package var identifier: String { name }
+    package var windowBounds: PlatformWindowBounds { geometry.windowBounds }
+}
+
 public struct LinuxDisplayLayout: Equatable {
     public let screens: [PlatformScreen]
+    private let monitors: [LinuxMonitor]
 
     public init(_ monitors: [LinuxMonitor]) {
-        self.init(monitors, logicalBounds: false)
-    }
-
-    fileprivate init(_ monitors: [LinuxMonitor], logicalBounds: Bool) {
-        let active = Self.ordered(monitors.filter { !$0.geometry.isEmpty })
-        guard let primary = active.first else { screens = []; return }
-        let ids = Self.displayIDs(active)
-        let origins = logicalBounds ? nil : Self.origins(active)
-        screens = active.indices.map { index in
-            let monitor = active[index]
-            func frame(_ rect: LinuxRect) -> CGRect {
-                guard let origins else {
-                    return NSMakeRect(rect.x - primary.geometry.x, primary.geometry.y + primary.geometry.height - rect.y - rect.height,
-                                      rect.width, rect.height)
-                }
-                return PlatformScreen.logicalFrame(left: rect.x - monitor.geometry.x, bottom: rect.y + rect.height - monitor.geometry.y,
-                                                   width: rect.width, height: rect.height, topY: primary.geometry.height / primary.scale,
-                                                   origin: origins[index], scale: monitor.scale)
-            }
-            return PlatformScreen(displayID: ids[index], frame: frame(monitor.geometry), visibleFrame: frame(monitor.workArea),
-                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
-                                  maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
+        let monitors = LinuxMonitor.ordered(monitors, by: \.self)
+        self.monitors = monitors
+        screens = zip(monitors, LinuxMonitor.displayIDs(monitors)).map { monitor, id in
+            PlatformScreen(displayID: id, frame: Self.frame(monitor.geometry, primary: monitors[0]), visibleFrame: Self.frame(monitor.workArea, primary: monitors[0]),
+                           backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
+                           maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
         }
     }
 
-    private static func origins(_ monitors: [LinuxMonitor]) -> [CGPoint] {
-        guard let primary = monitors.first else { return [] }
-        var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
-        origins[0] = CGPoint()
-        var reached = [0]
-        var deferredCorners: [(index: Int, origin: CGPoint)] = []
-        var next = 0
-        while next < reached.count {
-            let parent = reached[next]
-            next += 1
-            guard let origin = origins[parent] else { continue }
-            for child in monitors.indices where origins[child] == nil {
-                guard let offset = edgeOffset(of: monitors[child], from: monitors[parent]) else { continue }
-                let position = CGPoint(x: origin.x + offset.x, y: origin.y + offset.y)
-                let contactX = max(monitors[parent].geometry.x, monitors[child].geometry.x)
-                let contactY = max(monitors[parent].geometry.y, monitors[child].geometry.y)
-                let contactRight = min(monitors[parent].geometry.x + monitors[parent].geometry.width, monitors[child].geometry.x + monitors[child].geometry.width)
-                let contactBottom = min(monitors[parent].geometry.y + monitors[parent].geometry.height, monitors[child].geometry.y + monitors[child].geometry.height)
-                if contactRight - contactX == 0 && contactBottom - contactY == 0 {
-                    deferredCorners.append((child, position))
-                    continue
-                }
-                origins[child] = position
-                reached.append(child)
-            }
-            if next == reached.count, let corner = deferredCorners.first(where: { origins[$0.index] == nil }) {
-                origins[corner.index] = corner.origin
-                reached.append(corner.index)
-            }
-        }
-        return monitors.indices.map { index in
-            origins[index] ?? CGPoint(
-                x: CGFloat(monitors[index].geometry.x - primary.geometry.x) / primary.scale,
-                y: CGFloat(monitors[index].geometry.y - primary.geometry.y) / primary.scale
-            )
-        }
+    public func screen(for window: LinuxRect) -> PlatformScreen? {
+        index(for: window).map { screens[$0] }
     }
 
-    private static func edgeOffset(of child: LinuxMonitor, from parent: LinuxMonitor) -> CGPoint? {
-        let a = parent.geometry
-        let b = child.geometry
-        let aRight = a.x + a.width
-        let aBottom = a.y + a.height
-        let bRight = b.x + b.width
-        let bBottom = b.y + b.height
-        func along(_ distance: Double) -> CGFloat {
-            CGFloat(distance) / (distance < 0 ? child.scale : parent.scale)
-        }
-        if a.y <= bBottom, b.y <= aBottom {
-            if b.x == aRight { return CGPoint(x: CGFloat(a.width) / parent.scale, y: along(b.y - a.y)) }
-            if bRight == a.x { return CGPoint(x: -CGFloat(b.width) / child.scale, y: along(b.y - a.y)) }
-        }
-        if a.x <= bRight, b.x <= aRight {
-            if b.y == aBottom { return CGPoint(x: along(b.x - a.x), y: CGFloat(a.height) / parent.scale) }
-            if bBottom == a.y { return CGPoint(x: along(b.x - a.x), y: -CGFloat(b.height) / child.scale) }
-        }
-        return nil
+    public func frame(of window: LinuxRect) -> CGRect? {
+        index(for: window).map { _ in Self.frame(window, primary: monitors[0]) }
     }
 
-    private static func ordered(_ monitors: [LinuxMonitor]) -> [LinuxMonitor] {
-        let sorted = monitors.sorted {
-            ($0.geometry.x, $0.geometry.y, $0.name) < ($1.geometry.x, $1.geometry.y, $1.name)
-        }
-        if let primary = sorted.firstIndex(where: { $0.isPrimary }) ?? sorted.firstIndex(where: { $0.geometry.x == 0 && $0.geometry.y == 0 }) {
-            return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
-        }
-        return sorted
+    private func index(for window: LinuxRect) -> Int? {
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors.map(\.windowBounds))
     }
 
-    private static func displayIDs(_ monitors: [LinuxMonitor]) -> [UInt32] {
-        var ids = [UInt32](repeating: 0, count: monitors.count)
-        var used: Set<UInt32> = []
-        for index in monitors.indices.sorted(by: { monitors[$0].name < monitors[$1].name }) {
-            var id = monitors[index].name.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
-            while !used.insert(id).inserted { id &+= 1 }
-            ids[index] = id
-        }
-        return ids
+    private static func frame(_ rect: LinuxRect, primary: LinuxMonitor) -> CGRect {
+        NSMakeRect(rect.x - primary.geometry.x, primary.geometry.y + primary.geometry.height - rect.y - rect.height, rect.width, rect.height)
     }
 }
 
@@ -174,12 +104,21 @@ public protocol LinuxDisplaySource: AnyObject {
 public typealias LinuxScreens = PlatformScreensStore<LinuxDisplayLayout>
 
 public extension PlatformScreensStore where Layout == LinuxDisplayLayout {
-    convenience init(source: LinuxDisplaySource) {
+    convenience init(source: LinuxDisplaySource, windows: LinuxWindowSource? = nil) {
         self.init(
             initial: LinuxDisplayLayout([]),
-            readLayout: { LinuxDisplayLayout(source.currentMonitors(), logicalBounds: true) },
+            readLayout: { LinuxDisplayLayout(source.currentMonitors()) },
             readScreens: { $0.screens },
+            readWindow: { number, layout in windows?.info(number: number, in: layout) },
             observeChanges: source.observeDisplayChanges
         )
+    }
+
+    func screen(for window: LinuxRect) -> PlatformScreen? {
+        currentLayout().screen(for: window)
+    }
+
+    func frame(of window: LinuxRect) -> CGRect? {
+        currentLayout().frame(of: window)
     }
 }

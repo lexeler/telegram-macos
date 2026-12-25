@@ -26,7 +26,6 @@ public struct ChatUIHooks {
         edit: (MessageId, String, [MessageAttribute], OutgoingScheduleInfoMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError>
     )
     public var draftMessages: (any AccountContextProtocol) -> DraftMessages = { _ in ({ _ in .complete() }, { _, _ in .complete() }, { _, _, _, _ in .complete() }) }
-    public var clearNotifies: (PeerId, MessageId) -> Void = { _, _ in }
     public var closeEntertainmentPopover: (any AccountContextProtocol) -> Void = { _ in }
     public var updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void = { _, _ in }
     public func showForwardPicker(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) {
@@ -69,7 +68,6 @@ public struct ChatUIHooks {
     public func showStoriesObserved(_ context: any AccountContextProtocol, _ isHidden: Bool, _ initialId: StoryInitialIndex?, _ singlePeer: Bool, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, initialId?.peerId ?? context.peerId, inherited: analyticsContext) { context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer, analyticsContext: $0) }
     }
-    public var showInlineAudioPlayer: (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _ in }
     public var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void
     public var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }

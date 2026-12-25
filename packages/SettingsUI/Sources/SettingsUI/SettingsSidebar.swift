@@ -203,7 +203,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             destination.set(.record(["ownProfile": .bool(true)]))
         } else if let screenId = (controller as? LoomScreenController)?.screenId {
             destination.set(.record(["screen": .string(screenId)]))
-        } else if let controller = (controller as? LoomScreenController)?.pageSession as? SettingsChatController {
+        } else if let controller = (controller as? LoomScreenController)?.pageSession as? any ChatPane {
             switch controller.mode {
             case .customChatContents, .customLink:
                 destination.set(.record(["businessChat": .bool(true)]))
@@ -449,7 +449,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         let id = info.account.id.int64
         var fields = peerFields(info.peer, account: info.account, big: false)
         if unreadDisposables[id] == nil {
-            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
+            unreadDisposables[id] = (AppActions.perform(.featureAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
                 self?.setUnreadCount(count, account: id)
             })
         }

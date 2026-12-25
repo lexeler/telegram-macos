@@ -46,6 +46,27 @@ final class PhotoshopPictureTests: XCTestCase {
         check(PhotoshopWriter(mode: 2, planes: [Self.red], palette: palette), Self.red.map { index in (0 ..< 3).map { palette[$0 * 256 + Int(index)] } }, "indexed")
     }
 
+    func testIndexedTransparencyBeforeScaling() {
+        let palette = [UInt8](repeating: 200, count: 768)
+        var writer = PhotoshopWriter(width: 2, height: 1, mode: 2, planes: [[255, 0]], palette: palette, resources: [(1047, [0, 255])])
+        for packed in [false, true] {
+            writer.isPacked = packed
+            XCTAssertEqual(PhotoshopPicture(writer.file)?.hasAlpha, true)
+            XCTAssertEqual(pixels(writer.file), [[0, 0, 0, 0], [200, 200, 200, 255]])
+            XCTAssertEqual(pixels(writer.file, width: 1), [[100, 100, 100, 127]])
+        }
+        for invalid: [UInt8] in [[], [0], [1, 0], [255, 255], [0, 255, 0]] {
+            writer.resources = [(1047, invalid)]
+            XCTAssertEqual(PhotoshopPicture(writer.file)?.hasAlpha, false)
+            XCTAssertEqual(pixels(writer.file), [[200, 200, 200, 255], [200, 200, 200, 255]])
+        }
+        writer.resources = [(1047, [0, 0])]
+        writer.planes.append([128, 255])
+        writer.layers = PhotoshopWriter.layers(-1)
+        check(writer, [[73, 73, 73, 128], [0, 0, 0, 0]], "indexed with alpha plane")
+        check(PhotoshopWriter(planes: Self.planes, resources: writer.resources), Self.colors, "RGB ignores transparency index")
+    }
+
     func testInkIsStoredTheOtherWayRound() {
         let full = [UInt8](repeating: 255, count: 8)
         check(PhotoshopWriter(mode: 4, planes: Self.planes + [full]), Self.colors)
@@ -55,7 +76,7 @@ final class PhotoshopPictureTests: XCTestCase {
 
     func testOnlyTheTransparencyOfTheLayersIsAlpha() throws {
         let alpha: [UInt8] = [0, 255, 128, 255, 200, 255, 0, 128], color: [UInt8] = [90, 90, 90, 90, 90, 90, 90, 90]
-        let whitened = zip(color, alpha).map { UInt8((Int($0) * Int($1) + 255 * (255 - Int($1)) + 127) / 255) }, expected = zip(color, alpha).map { UInt8((Int($0) * Int($1) + 127) / 255) }
+        let expected = zip(color, alpha).map { UInt8((Int($0) * Int($1) + 127) / 255) }, whitened = zip(expected, alpha).map { 255 - $1 + $0 }
         let layered = PhotoshopWriter.layers(-1), flat = PhotoshopWriter.layers(2), transparency: [(number: Int, content: [UInt8])] = [(1053, [0, 0, 0, 0])], selection: [(number: Int, content: [UInt8])] = [(1053, [0, 0, 0, 6])]
         for (depth, layers, resources) in [(8, layered, []), (8, layered, transparency), (16, [], transparency)] {
             let planes = [whitened, whitened, whitened, alpha].map { depth == 8 ? $0 : $0.flatMap { [$0, $0] } }
@@ -98,7 +119,7 @@ final class PhotoshopPictureTests: XCTestCase {
         let file = PhotoshopWriter(planes: Self.planes).file
         XCTAssertNotNil(PhotoshopPicture(file))
         XCTAssertNil(PhotoshopPicture(Array(file.dropLast())))
-        func changed(_ offset: Int, _ bytes: [UInt8]) -> [UInt8] { Array(file.prefix(offset)) + bytes + file.dropFirst(offset + bytes.count) }
+        func changed(_ offset: Int, _ bytes: [UInt8]) -> [UInt8] { Array(file.prefix(offset)) + bytes + Array(file.dropFirst(offset + bytes.count)) }
         for (offset, bytes) in [(0, [0x38, 0x42, 0x50, 0x54]), (4, [0, 2]), (12, [0, 2]), (12, [0, 57]), (14, [0, 0, 0, 0]), (14, [0x7f, 0xff, 0xff, 0xff]), (18, [0xff, 0xff, 0xff, 0xff]),
                                 (22, [0, 1]), (22, [0, 7]), (24, [0, 7]), (24, [0, 5]), (24, [0, 2]), (26, [0xff, 0xff, 0xff, 0xff]), (30, [0, 0, 0xff, 0]), (34, [0, 0, 0xff, 0]), (38, [0, 2])] as [(Int, [UInt8])] {
             XCTAssertNil(PhotoshopPicture(changed(offset, bytes)), "\(offset) \(bytes)")

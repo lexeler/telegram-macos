@@ -1,31 +1,49 @@
+import AppAnalytics
 import CaptureExclusion
-import ChatHistoryModel
+import ChatMessageContent
+import ChatModeTypes
+import DataUsageUI
 import FeatureNavigation
+import FeatureScreensUI
 import Foundation
+import GalleryUI
+import InAppSettings
+import FoundationUtils
 import HiddenChats
 import InlineStickers
 import InputDataUI
-import ChatModeTypes
-import TelegramMedia
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramHelpers
+import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import TelegramHelpers
+import WebAppUI
 
-open class AppContext<Shared: SharedAccountContextProtocol>: AccountContextCore<Shared>, CaptureExclusionContextProviding, ChatThemesContextProviding, FetchManagerContextProviding, InlineStickersContextProviding, ReactionsContextProviding {
+private var freeSpaceNoticeTime: TimeInterval?
+
+private final class ServerNotice {
+    private var isShown = true
+    init() { Analytics.shared.screens.showStandalone(.appServerNotice, owner: self) }
+    func end() {
+        if isShown { Analytics.shared.screens.hideStandalone(owner: self) }
+        isShown = false
+    }
+    deinit { end() }
+}
+
+open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: AccountContextCore<Shared>, CaptureExclusionContextProviding, ChatThemesContextProviding, DiceCacheContextProviding, FetchManagerContextProviding, InlineStickersContextProviding, ReactionsContextProviding {
     public let captureExclusionManager = CaptureExclusionManager()
-    public let currentCountriesConfiguration = Atomic(value: CountriesConfiguration(countries: []))
+    public let diceCache: DiceCache
     public let fetchManager: FetchManager
     public let inlinePacksContext: InlineStickersContext
     public let reactions: Reactions
     public private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
 
-    private var interfaceStates: [PeerAndThreadId: ChatInterfaceTempState] = [:]
     private let chatThemesValue = Promise<[(ChatTheme, TelegramPresentationTheme)]>([])
     private let emoticonThemesValue = Atomic<[(ChatTheme, TelegramPresentationTheme)]>(value: [])
     public var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { chatThemesValue.get() |> deliverOnMainQueue }
@@ -40,16 +58,22 @@ open class AppContext<Shared: SharedAccountContextProtocol>: AccountContextCore<
     override public init(engine: TelegramEngine, sharedContext: Shared, window: PlatformWindow, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil,
                          walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {
         let postbox = engine.account.postbox
+        diceCache = DiceCache(postbox: postbox, engine: engine)
         inlinePacksContext = InlineStickersContext(postbox: postbox, engine: engine)
         fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: postbox, accountManager: sharedContext.accountManager))
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         super.init(engine: engine, sharedContext: sharedContext, window: window, isSupport: isSupport, isExternal: isExternal, initialData: initialData, walletAvailability: walletAvailability, configurationChanged: configurationChanged)
+        account.callSessionManager.updateVersions(versions: .supported)
         connectReactions()
         observeChatThemes()
-        DispatchQueue.global(qos: .userInitiated).async { [currentCountriesConfiguration] in
+        if !isExternal {
+            subscriptions.add(CacheStorageEnforcement.enforce(mediaBox: postbox.mediaBox, accountManager: sharedContext.accountManager))
+            observeFreeSpace()
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
             let bundled = CountriesConfiguration(countries: loadCountryCodes())
-            _ = currentCountriesConfiguration.modify { $0.countries.isEmpty ? bundled : $0 }
+            _ = currentCountries.modify { $0.countries.isEmpty ? bundled : $0 }
         }
         subscriptions.add((Signal<Void, NoError>.single(()) |> delay(2.0, queue: .mainQueue())).startStandalone(next: { [weak self] in self?.deferredStartup() }))
     }
@@ -70,6 +94,39 @@ open class AppContext<Shared: SharedAccountContextProtocol>: AccountContextCore<
         reactions.starsDisabled = { [weak self] in if let self { LoomAppUI.toast(L.chatReaction.starsDisabled, for: hostWindow) } }
     }
 
+    public func follow(in window: PlatformWindow) {
+        guard let context = self as? any AppAccountContext else { return }
+        let id = account.id, shared = sharedContext
+        subscriptions.add(followServer(showTerms: { [weak context] in if let context { LoomScreens.present("auth.terms", context: context) } }, showNotice: { [weak window] text, logOut in
+            guard let window else { return }
+            let notice = ServerNotice()
+            LoomAppUI.notice(text, logOut: logOut, for: window, closed: notice.end)
+        }, ended: {
+            FastSettings.clear_uuid(id.int64)
+            BrowserStateContext.cleanup(id)
+            closePipVideo(accountId: id)
+            if let call = shared.getCrossAccountGroupCall(), call.call.account.id == id { _ = shared.endGroupCall(terminate: false).start() }
+            Queue.mainQueue().async {
+                if let call = shared.getCrossAccountCallSession(), call.account.id == id { _ = call.hangUpCurrentCall() }
+            }
+        }))
+        subscriptions.add(askForLanguage(context))
+        subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { DeliveredNotifications.clear($0) }))
+        subscriptions.add(account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { [account] _ in DeliveredNotifications.clearRead(accountId: id, postbox: account.postbox) }))
+    }
+
+    private func observeFreeSpace() {
+        let space: Signal<UInt64?, NoError> = deferred { [folder = account.basePath] in .single(freeSystemGigabytes(at: folder)) } |> runOn(.concurrentDefaultQueue())
+        let checks = (space |> then(.complete() |> suspendAwareDelay(60 * 30, queue: .concurrentDefaultQueue()))) |> restart
+        subscriptions.add(combineLatest(queue: .mainQueue(), checks, isKeyWindow, sharedContext.isPasscodeLocked).start(next: { [weak self] space, isKeyWindow, locked in
+            guard let context = self as? any AppAccountContext, isKeyWindow, !locked, let space, space < 5 else { return }
+            let now = Date().timeIntervalSince1970
+            if let freeSpaceNoticeTime, freeSpaceNoticeTime + 60 * 60 * 3 >= now { return }
+            freeSpaceNoticeTime = now
+            showOutOfMemoryWarning(freeSpace: space, context: context)
+        }))
+    }
+
     private func observeChatThemes() {
         let postbox = account.postbox
         let prepared = preparedChatThemes(presentation: themeSignal, themes: engine.themes.getChatThemes(accountManager: sharedContext.accountManager), cacheWallpaper: { moveWallpaperToCache(postbox: postbox, wallpaper: $0) })
@@ -84,10 +141,13 @@ open class AppContext<Shared: SharedAccountContextProtocol>: AccountContextCore<
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
         _ = engine.peers.requestRecommendedAppsIfNeeded().startStandalone()
         subscriptions.add(engine.peers.managedUpdatedRecentApps().startStandalone())
-        subscriptions.add((engine.localization.getCountriesList(accountManager: sharedContext.accountManager, langCode: nil) |> deliverOnMainQueue).start(next: { [currentCountriesConfiguration] in
-            _ = currentCountriesConfiguration.swap(CountriesConfiguration(countries: $0))
-        }))
+        subscriptions.add(updateCountries(engine: engine, accountManager: sharedContext.accountManager))
         subscriptions.add((contentSettingsConfiguration(network: account.network) |> deliverOnMainQueue).startStandalone(next: { [weak self] in self?.contentConfig = $0 }))
+    }
+
+    override open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+        DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        super.applyMaxReadIndex(for: location, contextHolder: contextHolder, messageIndex: messageIndex)
     }
 
     override open func cleanup() {
@@ -100,13 +160,6 @@ open class AppContext<Shared: SharedAccountContextProtocol>: AccountContextCore<
     private func cleanupApp() {
         chatThemesValue.set(.single([]))
         captureExclusionManager.cleanup()
-    }
-
-    public func setChatInterfaceTempState(_ state: ChatInterfaceTempState, for peerId: PeerId, threadId: Int64?) {
-        interfaceStates[PeerAndThreadId(peerId: peerId, threadId: threadId)] = state.editState == nil ? nil : state
-    }
-
-    public func getChatInterfaceTempState(_ peerId: PeerId?, threadId: Int64?) -> ChatInterfaceTempState? {
-        peerId.flatMap { interfaceStates[PeerAndThreadId(peerId: $0, threadId: threadId)] }
+        diceCache.cleanup()
     }
 }

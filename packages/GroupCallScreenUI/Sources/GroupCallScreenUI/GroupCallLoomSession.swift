@@ -22,7 +22,6 @@ import TelegramMediaImages
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import TgVoipWebrtc
 
 private final class GroupCallImageSource: LoomImageSource {
     private let avatars: any LoomPeerAvatarSource
@@ -235,9 +234,15 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func makeVideoControl(source: String) -> LoomNativeControl? {
         guard let renderer = picture(source) as? GroupCallVideoRenderer, renderer.isNative else { return nil }
         renderer.observeOcclusion(of: resolvedWindow())
-        let container = LoomNativeContainer.wrapping(GroupCallVideoControl(renderer: renderer))
+        let control = GroupCallVideoControl(renderer: renderer)
+#if canImport(AppKit) && !LOOM_PORTABLE
+        let container = LoomNativeContainer.wrapping(control)
         container.view.layer?.zPosition = -1
         return container
+#else
+        control.nativeHost.hostView?.layer?.zPosition = -1
+        return control
+#endif
     }
 
     private func loadReactions() {
@@ -413,17 +418,17 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     private func setupPermissions() {
         data.call.permissions = { [weak self] action, completion in
-            switch action {
-            case .unmuted, .muted(isPushToTalkActive: true):
-                if Platform.current.capturePermissions.status(of: .audio) == .granted { completion(true); return }
-                self?.requestPermissionDisposable.set(requestMicrophonePermission().start(next: { [weak self] permission in
-                    completion(false)
-                    if !permission { self?.handle("microphoneDenied") }
-                }))
-            default:
+            let use = GroupCallMicrophoneUse(action)
+            guard use.needsAccess else {
                 self?.requestPermissionDisposable.set(nil)
                 completion(true)
+                return
             }
+            if Platform.current.capturePermissions.status(of: .audio) == .granted { completion(true); return }
+            self?.requestPermissionDisposable.set(requestMicrophonePermission().start(next: { [weak self] isGranted in
+                completion(use.starts(whenAnswered: isGranted))
+                if !isGranted { self?.handle("microphoneDenied") }
+            }))
         }
     }
 
@@ -433,7 +438,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     private func setupWindowHandlers() {
         if let originView {
-            originView.postsFrameChangedNotifications = true
             cancelFrameObserver = Hosts.current.observeFrame(of: originView) { [weak self] in if let self, let view = self.originView { resize(view.frame.size) } }
             resize(originView.frame.size)
         }
@@ -546,9 +550,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func shareSource(_ mode: VideoSourceMacMode, takeFirst: Bool) {
         guard let facts, let window = resolvedWindow() else { return }
         let sharedContext = data.call.sharedContext
-        let select: (VideoSourceMac) -> Void = { [weak self] source in
-            let isScreencast = (source is DesktopCaptureSourceMac) || ((source as? CameraCaptureDevice)?.device.capturesMuxedMedia == true)
-            if isScreencast {
+        let select: (DesktopCaptureSelection) -> Void = { [weak self] source in
+            if source.isScreencast {
                 self?.data.call.requestScreencast(deviceId: source.deviceIdKey())
             } else {
                 self?.data.call.requestVideo(deviceId: source.deviceIdKey())
@@ -561,16 +564,15 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             case .video:
                 let devicesContext = CallsCoreHooks.shared.devicesContext(sharedContext)
                 let deviceId = devicesContext.currentCameraId
-                actions.add((devicesContext.signal |> take(1) |> deliverOnMainQueue).start(next: { devices in
-                    let device = devices.camera.first { FastSettings.defaultVideoShare() == $0.uniqueID } ?? devices.camera.first { deviceId == $0.uniqueID }
-                    if let device { select(CameraCaptureDevice(device)) }
+                actions.add((devicesContext.signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] devices in
+                    let device = GroupCallCamera.withoutPicker(saved: FastSettings.defaultVideoShare(), chosen: deviceId, among: devices.camera)
+                    if let device { select(.camera(CameraCaptureDevice(device))) } else { self?.handle("notice", ["noCamera"]) }
                 }))
             case .screencast:
-                let screens = DesktopCaptureSourceManagerMac(_s: ()).list()
-                let windows = DesktopCaptureSourceManagerMac(_w: ()).list()
+                let (screens, windows) = DesktopCaptureSources().lists()
                 let target = FastSettings.defaultScreenShare()
-                if let first = screens.first(where: { $0.uniqueKey() == target }) ?? windows.first(where: { $0.uniqueKey() == target }) ?? screens.first {
-                    select(first)
+                if let first = screens.first(where: { $0.key == target }) ?? windows.first(where: { $0.key == target }) ?? screens.first {
+                    select(.desktop(first))
                 }
             }
             return
@@ -579,10 +581,14 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         if let sharing, sharing.mode == mode { sharing.orderFrontPicker(); return }
         sharing?.orderOutPicker()
         let picker = GroupCallScreenUIHooks.shared.presentDesktopCapturerWindow(mode, { [weak self] source, wantsToSpeak in
-            guard let self else { return }
-            guard !wantsToSpeak != self.facts?.isMuted else { select(source); return }
-            _ = (self.data.call.state |> map { ($0.muteState == nil && wantsToSpeak) || ($0.muteState != nil && !wantsToSpeak) } |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(completed: { select(source) })
-            self.data.call.toggleIsMuted()
+            guard let self, let isMuted = self.facts?.isMuted else { return }
+            for step in GroupCallSharingStep.steps(wantsToSpeak: wantsToSpeak, isMuted: isMuted) {
+                switch step {
+                case .mute: data.call.setIsMuted(action: .muted(isPushToTalkActive: false))
+                case .share: select(source)
+                case .unmute: data.call.toggleIsMuted()
+                }
+            }
         }, CallsCoreHooks.shared.devicesContext(sharedContext), facts.isMuted, data.call.accountContext)
         sharing = picker
         picker?.matchLevel(of: window)
@@ -617,7 +623,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func showPeerMenu(_ peerId: PeerId, rows: Value) {
         guard let peer = facts?.peer(peerId),
               let view = originView,
-              let event = view.menuEvent ?? Platform.current.input.nativeEvent else { return }
+              let event = view.menuInput ?? Platform.current.input.currentEvent else { return }
         let context = data.call.accountContext
         let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
             self?.handle("peerMenuPicked", [id, .string("\(peerId.toInt64())")])
@@ -694,6 +700,15 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             return GroupCallScreenUIHooks.shared.makeCustomReactionEffect(context, fileId, size)
         default:
             return nil
+        }
+    }
+}
+
+private extension GroupCallMicrophoneUse {
+    init(_ action: PresentationGroupCallMuteAction) {
+        switch action {
+        case .unmuted: self = .untilMuted
+        case let .muted(isPushToTalkActive): self = isPushToTalkActive ? .whileKeyIsHeld : .none
         }
     }
 }

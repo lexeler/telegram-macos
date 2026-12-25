@@ -650,7 +650,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private var liveAncestorsResetScheduled = false
 
     private func isLive(_ hosted: EmojiesHostedLayer) -> Bool {
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
         let root = view?.layer
         var visited: [ObjectIdentifier] = []
@@ -909,8 +909,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                 ["id": .int(segment), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
             })
         }
-        if mode == .forumTopic, let file = TelegramUtilsHooks.shared.topicFile?(host.topicTitle, host.topicColor, false) {
-            let item = EmojiesItem(file: file)
+        if mode == .forumTopic {
+            let item = EmojiesItem(file: TopicIcon.file(title: host.topicTitle, iconColor: host.topicColor))
             hostItems[item.fileId] = item
             fields["topicIcon"] = item.record()
         }

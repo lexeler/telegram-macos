@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='passcode-integration-') as temporary:
 import PackageDescription
 let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)], dependencies: [''' + package_dependencies + '''], targets: [.target(name: "PasscodeCore", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Sources"), .target(name: "PasscodeUI", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "PlatformServices", package: "PlatformServices")], path: "PasscodeSources"), .testTarget(name: "IntegrationTests", dependencies: ["PasscodeCore", "PasscodeUI", .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests", exclude: ''' + json.dumps(controller_fixtures) + ''')])
 ''')
-    inputs = [root / 'Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift', root / 'Telegram-Mac/account/AccountManagerSetup.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeCredentialHooks.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/LegacyPasscodeUnlock.swift']
+    inputs = [root / 'Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift', root / 'Telegram-Mac/account/AccountManagerSetup.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeCredentialHooks.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/LegacyPasscodeUnlock.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeDatabase.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/ColdStartLaunchFlow.swift']
     for path in inputs:
         source = path.read_text()
         for module in ['FeatureScreensUI', 'PasscodeUI', 'WalletContext', 'ApiCredentials', 'TelegramCore', 'Postbox']:
@@ -53,7 +53,7 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     metadata_start = app.index('        let rawLaunchData = accountManager.transaction {')
     metadata = app[metadata_start:app.index('            self.finishLaunchApp(', metadata_start)]
     completion = app.index('        if migratedPasscode {', metadata_start)
-    metadata += app[completion:app.index('        self.applyLaunchLocalization(', completion)]
+    metadata += app[completion:app.index('        self.language.apply(', completion)]
     launch_fixture = Path(__file__).with_name('LaunchCompletionTests.swift').read_text().replace('__APP_LAUNCH_METADATA__', metadata)
     (package / 'Tests/LaunchCompletionTests.swift').write_text(launch_fixture)
     controller = (root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLock.swift').read_text()

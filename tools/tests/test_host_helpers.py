@@ -1,11 +1,14 @@
 import importlib.util
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "packages/TelegramHost"))
 spec = importlib.util.spec_from_file_location("host_build", ROOT / "packages/TelegramHost/build.py")
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)

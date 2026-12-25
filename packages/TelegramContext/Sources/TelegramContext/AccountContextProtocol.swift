@@ -40,6 +40,7 @@ public protocol AccountContextProtocol: AnyObject {
     var premiumLimits: PremiumLimitConfig { get }
     var premiumOrder: PremiumPromoOrder { get }
     var globalPeerHandler: Promise<ChatLocation?> { get }
+    var cloudThemeList: Signal<[TelegramTheme], NoError> { get }
     var globalForumId: ValuePromise<PeerId?> { get }
     var globalLocationId: ChatLocation? { get }
     var autoplayMedia: AutoplayMediaPreferences { get }
@@ -53,14 +54,9 @@ public protocol AccountContextProtocol: AnyObject {
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError>
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex)
     func addRecentlyUsedPeer(peerId: PeerId)
-    #endif
-
-    #if !SHARE
     var giftAuctionsManager: GiftAuctionsManager { get }
     var debug: Bool { get }
-    var privacy: Signal<AccountPrivacySettings?, NoError> { get }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { get }
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings)
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext
     #endif
     func isLite(_ key: LiteModeKey) -> Bool
@@ -78,6 +74,12 @@ public protocol AccountContextProtocol: AnyObject {
     var isKeyWindow: Signal<Bool, NoError> { get }
     #endif
 }
+
+#if !SHARE
+public extension AccountContextProtocol {
+    func updateGlobalPeer() { _ = (globalPeerHandler.get() |> take(1)).start(next: { [weak self] in self?.globalPeerHandler.set(.single($0)) }) }
+}
+#endif
 
 private final class AccountPeerObservation {
     typealias Trial = AudioTranscription.TrialState
