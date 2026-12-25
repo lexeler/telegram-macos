@@ -19,10 +19,15 @@ def run(*command, cwd=PACKAGE, **environment):
     subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True)
 
 
+def build_ffmpeg(jobs):
+    folder = FFMPEG / ("x64" if platform.machine() == "x86_64" else "arm64")
+    if not (folder / "include/libavformat/avformat.h").is_file():
+        run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
+    return folder
+
+
 def build_helpers(output, jobs):
     run("bash", ROOT / "core-xprojects/loom-media/build.sh")
-    if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
-        run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
     for package, names in HELPERS.items():
         folder = ROOT / "packages" / package
         for name in names:
@@ -44,7 +49,7 @@ def main():
     engine = options.engine.resolve()
     run("cargo", "build", "--release", "--jobs", options.jobs, cwd=engine / "native")
     run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, cwd=WINDOW)
-    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": str(WINDOW / "target/release")}
+    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": str(WINDOW / "target/release"), "VOICE_OPUS_LIBRARY": str(build_ffmpeg(options.jobs))}
     flags = ["--configuration", options.configuration, "--jobs", options.jobs, "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = PACKAGE / ".build" / options.configuration

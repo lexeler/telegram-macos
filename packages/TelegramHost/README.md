@@ -23,7 +23,7 @@ The tray icon (`StartTray`) follows the switch in General Settings. A click on i
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [our FFmpeg](../../core-xprojects/calls/README.md#only-ffmpeg) need on Linux, and stage the engine once. The first build also builds FFmpeg, in about a minute, and the helpers that read photos, films, sounds and documents, and puts them beside the program. The helpers are always built as release, because a debug one needs several seconds for a photo:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [our FFmpeg](../../core-xprojects/calls/README.md#only-ffmpeg) need on Linux, and stage the engine once. The first build also builds FFmpeg, in about a minute, whose Opus also encodes voice messages, and the helpers that read photos, films, sounds and documents, and puts them beside the program. The helpers are always built as release, because a debug one needs several seconds for a photo:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>

@@ -139,7 +139,7 @@ python3 -B core-xprojects/calls/opus.py <folder>
 LOOM_PORTABLE=1 VOICE_OPUS_LIBRARY=<folder> swift test --package-path packages/MediaRecorder
 ```
 
-`<folder>` is an absolute path. `<folder>/<arch>` of `calls.py` works too. With it the package has the product `OpusPackets`, whose `LibOpus` is the codec for `OggOpusVoiceCodec`. Without it the package builds as before. It is for the recordings the app makes itself: voice messages from other people are read by the sandboxed player.
+`<folder>` is an absolute path. `<folder>/<arch>` of `calls.py` works too. With it the package has the product `OpusPackets`, whose `LibOpus` is the codec for `OggOpusVoiceCodec`. With `TELEGRAM_ENGINE` as well, `MediaRecorder` on Linux and Windows records voice messages with it. Without it the package builds as before, and a recording says that it failed. It is for the recordings the app makes itself: voice messages from other people are read by the sandboxed player.
 
 ## Build time
 

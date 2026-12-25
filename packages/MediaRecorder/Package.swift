@@ -9,12 +9,12 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 let folder = Context.environment["VOICE_OPUS_LIBRARY"] ?? ""
-#if os(Windows)
-let windowsOpus = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false && !folder.isEmpty
+#if os(macOS)
+let nativeOpus = false
 #else
-let windowsOpus = false
+let nativeOpus = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false && !folder.isEmpty
 #endif
-let opus: [Target.Dependency] = windowsOpus ? ["OpusPackets"] : portableOnly ? [] : [.product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))]
+let opus: [Target.Dependency] = nativeOpus ? ["OpusPackets"] : portableOnly ? [] : [.product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))]
 let opusPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding")]
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
@@ -42,7 +42,7 @@ let package = Package(
         .target(
             name: "MediaRecorder",
             dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom")] + opus + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            swiftSettings: windowsOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
+            swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
@@ -57,7 +57,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ] + opus,
             exclude: portableOnly ? ["RecorderTrimAndDataItemTests.swift"] : [],
-            swiftSettings: windowsOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
+            swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
     ]
 )
 

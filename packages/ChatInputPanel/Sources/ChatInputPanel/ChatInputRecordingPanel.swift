@@ -124,6 +124,8 @@ final class ChatInputRecordingPanel {
                     self.updateClock(duration, running: false)
                     self.updatePaused(true)
                 }
+            case let .interrupted(problem, duration):
+                self.interrupted(problem, duration: duration)
             }
         }))
     }
@@ -708,8 +710,26 @@ final class ChatInputRecordingPanel {
         }
     }
 
+    private func interrupted(_ problem: ChatRecordingProblem, duration: Double) {
+        let parent = self.parent, prompt = recordingFeedback(problem.rawValue, requested: true)
+        if duration > 0 {
+            recorder.analyticsRecordingJourney?.paused()
+            updateClock(duration, running: false)
+            if isPaused { loadPreview() } else { updatePaused(true) }
+            if state != .fixed { hold() }
+        } else {
+            recorder.analyticsRecordingJourney?.fail(problem == .microphoneDenied ? .permission : .preparation)
+            discardRecording()
+        }
+        showRecordingFailure(prompt, for: parent)
+    }
+
     private func showRecordingFailure() {
-        guard let parent, let prompt = recordingFeedback("failure", requested: true), case .record = prompt else { return }
+        showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
+    }
+
+    private func showRecordingFailure(_ prompt: Value?, for parent: HandlerWindow?) {
+        guard let parent, let prompt, case .record = prompt else { return }
         LoomAsk.present(for: parent, spec: prompt, appName: appName, images: nil) { _ in }
     }
 

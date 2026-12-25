@@ -8,9 +8,13 @@ import OnDeviceSpeech
 import ChatModeTypes
 import InputDataUI
 import VideoMessageRules
+import VoiceRecording
+public typealias ChatRecordingProblem = VoiceRecordingProblem
+
 public enum ChatRecordingStatus : Equatable {
     case paused(duration: Double)
     case recording(duration: Double)
+    case interrupted(ChatRecordingProblem, duration: Double)
 }
 
 private func trimmedVideoFile(_ path: String, trimRange: Range<Double>) -> Signal<VideoMessageMachine.Take?, NoError> {
@@ -397,6 +401,8 @@ public final class ChatRecordingAudioState : ChatRecordingState {
                 return .paused(duration: duration)
             case let .recording(duration, _):
                 return .recording(duration: duration)
+            case let .interrupted(problem, duration):
+                return .interrupted(problem, duration: duration)
             }
         }
     }

@@ -1661,6 +1661,12 @@ test "Recording feedback confirms trimmed resume and locked discard and reports 
     expect(recordingPrompt("failure", true) == ["title": nil, "text": "An error occurred, please try again later.", "ok": "OK", "single": true])
 }
 
+test "A missing or refused microphone is named and an unknown kind says nothing" {
+    expect(recordingPrompt("microphone", true) == ["title": nil, "text": "No microphone found. Connect a microphone and try again.", "ok": "OK", "single": true])
+    expect(recordingPrompt("microphoneDenied", true) == ["title": nil, "text": "Telegram needs access to your microphone to record voice messages.", "ok": "OK", "single": true])
+    expect(recordingPrompt("other", true) == nil)
+}
+
 test "Transcription failures show one localized notice each" {
     expect(transcriptionNotice("premiumRequired", 0) == ["title": nil, "text": "Your free transcriptions have been used. Telegram Premium is required to transcribe more audio.", "ok": "OK", "single": true, "third": nil])
     expect(transcriptionNoticeText("limitExceeded", 60) == "Too many transcription requests. Try again in 60 seconds.")
