@@ -49,6 +49,20 @@ final class StoryPhotoDrawingTests: XCTestCase {
         XCTAssertEqual(bins[3][0], 64 * 64)
     }
 
+    func testAnExportedVideoKeepsItsCover() throws {
+        let cover = try picture(CGSize(width: 90, height: 160), (0.8, 0.3, 0.2))
+        let area = StoryCreationLink(url: "https://telegram.org", title: "Telegram").area
+        let file = StoryDraftFile.temporary("mp4")
+        let media = try XCTUnwrap(StoryCreationRendering.exportedVideo(file, cover: cover, coverTime: 1.5, size: CGSize(width: 720, height: 1280), duration: 4, areas: [area]))
+        XCTAssertEqual([media.preview.width, media.preview.height], [90, 160])
+        XCTAssertEqual([media.dimensions.width, media.dimensions.height], [720, 1280])
+        XCTAssertEqual(media.mediaAreas, [area])
+        guard case let .video(video, duration, coverTime) = media.content else { return XCTFail("no video") }
+        XCTAssertTrue(video === file)
+        XCTAssertEqual(duration, 4)
+        XCTAssertEqual(coverTime, 1.5)
+    }
+
     func testACollageHasThePhotoOfEveryTileInItsPlace() throws {
         let photos = [try picture(CGSize(width: 40, height: 30), (0.2, 0.8, 0.4)), try picture(CGSize(width: 20, height: 50), (1, 0, 0))]
         let tiles = photos.map { StoryCollageTile(file: .temporary("jpg"), poster: $0) }

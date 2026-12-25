@@ -749,6 +749,11 @@ package enum StoryCreationRendering {
         return StoryVideoComposition(composition: builder.build(), originalAudio: originalAudio, soundtrackLevels: soundtrackLevels)
     }
 
+    static func exportedVideo(_ file: StoryDraftFile, cover: PlatformImage, coverTime: Double?, size: CGSize, duration: Double, areas: [MediaArea]) -> StoryCreationMedia? {
+        guard let preview = cover.cgImage else { return nil }
+        return StoryCreationMedia(preview: preview, dimensions: PixelDimensions(size), content: .video(file, duration: duration, coverTime: coverTime), mediaAreas: areas)
+    }
+
     package static func video(_ file: StoryDraftFile, adjustments: StoryCreationDrafts.Adjustments = .init(),
                       note: StoryCreationVideoNote? = nil, canvas: (any StoryCanvasEdits)? = nil, collage: StoryVideoCollage? = nil,
                       soundtrack: StoryCreationAudioTrack? = nil, photoFrames: ((Double) -> PlatformImage?)? = nil) -> Signal<StoryCreationMedia?, NoError> {
@@ -786,11 +791,10 @@ package enum StoryCreationRendering {
                              retaining: (file, note, collage, soundtrack), subscriber: subscriber) { result in
                 let outputSource: PlatformMediaSource = .url(result.url)
                 let selectedCover = adjustments.coverTime.map { max(0, min($0 - range.lowerBound, duration - 0.1)) }
-                guard let previewImage = videoPreview(outputSource, at: selectedCover ?? 0) ?? videoPreview(outputSource),
-                      let preview = previewImage.cgImage else { return nil }
-                return StoryCreationMedia(preview: preview, dimensions: PixelDimensions(renderSize),
-                    content: .video(result, duration: duration, coverTime: selectedCover),
-                    mediaAreas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []))
+                return (videoPreview(outputSource, at: selectedCover ?? 0) ?? videoPreview(outputSource)).flatMap {
+                    exportedVideo(result, cover: $0, coverTime: selectedCover, size: renderSize, duration: duration,
+                                  areas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []))
+                }
             }
         } |> runOn(queue)
     }
