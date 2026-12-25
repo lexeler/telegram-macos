@@ -70,6 +70,7 @@ SUITES = [
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
     {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
+    {"package": "InviteLinksUI", "suite": "InviteLinksDocumentTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
     {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
     {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
