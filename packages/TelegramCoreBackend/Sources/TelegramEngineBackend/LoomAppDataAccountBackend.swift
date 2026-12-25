@@ -3380,7 +3380,7 @@ extension LoomAppDataAccountBackend {
                 guard let peer = boost.peer else { return .record(fields) }
                 return records.namedPeer(peer, id: peer.id.toInt64(), fields: fields.merging(["peerId": .peerKey(peer.id)]) { own, _ in own })
             }
-            return LoomAppDataUpdate(.record(["ready": true, "slots": .list(slots)]), native: boosts.compactMap { $0.peer?._asPeer() })
+            return LoomAppDataUpdate(.record(["ready": true, "timeDifference": .double(self?.hooks.context?.timeDifference ?? 0), "slots": .list(slots)]), native: boosts.compactMap { $0.peer?._asPeer() })
         }
     }
     private func applyBoosts(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
