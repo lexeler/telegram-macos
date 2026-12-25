@@ -15,6 +15,8 @@ The media files are encrypted too. Their key is in the encrypted database of the
 
 The program uses Telegram's test servers unless it gets `--production`.
 
+A start makes the program open `tg:` links, so "Open in Telegram" in a browser starts it. It writes a desktop entry, or names the `telegram.desktop` that already runs it, and makes it the default for `x-scheme-handler/tg`. While another program opens these links nothing is written.
+
 One copy runs for each folder. A second start with a `tg:` link as the first argument after its own options hands the link to the running copy and ends (`StartLinks`), without a link it stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
