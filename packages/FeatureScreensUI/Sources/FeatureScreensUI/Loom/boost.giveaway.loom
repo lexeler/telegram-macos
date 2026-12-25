@@ -419,9 +419,9 @@ Screen {
                 Footer(text: starsPrizeText())
             } else if additionalPrizes {
                 let hasPrize = trim(prize) != ""
-                let subscriptions = replace(l10n(hasPrize ? "BoostGift.AdditionalPrizesInfoWithSubscriptions_other" : "BoostGift.AdditionalPrizesInfoSubscriptions_other", quantity), "\(quantity) ", "")
+                let subscriptions = replace(l10nPlural(hasPrize ? "BoostGift.AdditionalPrizesInfoWithSubscriptions" : "BoostGift.AdditionalPrizesInfoSubscriptions", quantity), "\(quantity) ", "")
                 let description = hasPrize ? "\(prize) \(subscriptions)" : subscriptions
-                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOn", quantity, description, l10n("BoostGift.AdditionalPrizesInfoForMonths_other", months)))
+                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOn", quantity, description, l10nPlural("BoostGift.AdditionalPrizesInfoForMonths", months)))
             } else {
                 Footer(text: l10n(givesStars() ? "BoostGift.AdditionalPrizesInfoStarsOff" : "BoostGift.AdditionalPrizesInfoOff"))
             }

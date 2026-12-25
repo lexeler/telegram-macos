@@ -226,7 +226,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
             Card {
                 for group, i in data.groups key group.id {
                     if i > 0 { RowSeparator(inset: 40) }
-                    let members = l10n("AIAgent.ProfileController.Members_other", count(group.members))
+                    let members = l10nPlural("AIAgent.ProfileController.Members", count(group.members))
                     let detail = first(group.members) == agent.id ? l10n("AIAgent.ProfileController.LeadMembers", members) : members
                     GroupRow(group: group, detail: detail).onTap { aiAgentProfile.openGroup(group.id) }
                 }
