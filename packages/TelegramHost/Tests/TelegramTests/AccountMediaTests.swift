@@ -456,6 +456,19 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(10) { isDark() == before }, "the night mode did not come back")
     }
 
+    func testAChatIsAPageOfTheChatPaneAndASettingsPageIsNot() throws {
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600))
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
+        let main = MainWindow(context, window: window)
+        defer { main.close() }
+        let chat = try XCTUnwrap(LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(Self.friend.toInt64()))]) as? LoomScreenHost)
+        XCTAssertTrue(main.shell.isChatPane(chat))
+        XCTAssertFalse(main.shell.isChatPane(main.shell.settings))
+        XCTAssertFalse(main.shell.isChatPane(try XCTUnwrap(LoomScreens.controller("settings.general", context: context) as? LoomScreenHost)))
+    }
+
     func testTheStartInstallsTheRecorder() throws {
         let usual = VideoRecorderPresentationHooks.shared
         defer { VideoRecorderPresentationHooks.shared = usual }
