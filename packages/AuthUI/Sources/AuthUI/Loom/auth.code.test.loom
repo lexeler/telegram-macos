@@ -17,3 +17,11 @@ test "the wait for a message counts minutes and padded seconds" {
     set(data: ["nextType": "call"])
     expect(countdown(65) == "Telegram will call you in 1:05")
 }
+
+test "the number is bold and Edit is a link, while an e-mail pattern keeps its stars" {
+    set(data: ["ready": true, "locked": false, "kind": "sms", "length": 5, "number": "+1 415 555 0100"])
+    expect(first(where(infoSpans(), "text", "+1 415 555 0100")) == ["text": "+1 415 555 0100", "size": 15, "weight": "medium"])
+    expect(last(infoSpans()) == ["text": "Edit", "size": 13.5, "weight": "regular", "color": "link", "link": "edit"])
+    set(data: ["ready": true, "locked": false, "kind": "email", "length": 5, "emailPattern": "a**b**@example.com"])
+    expect(count(infoSpans()) == 1 && contains(infoSpans()[0].text, "a**b**@example.com"))
+}
