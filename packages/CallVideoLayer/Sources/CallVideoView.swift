@@ -11,7 +11,6 @@ private let callVideoDocument: Document = {
     return document
 }()
 
-/// The Loom view that holds the layer of a call video (`PictureCallVideo.make` gives it).
 public func CallVideoMakeView(_ video: LoomHostedLayer) -> LoomView {
     let view = LoomView(document: callVideoDocument, frame: CGRect(x: 0, y: 0, width: 300, height: 300), layers: { _ in video }, trust: .app, rendersInitially: false)
     view.passesThroughNonInteractive = true

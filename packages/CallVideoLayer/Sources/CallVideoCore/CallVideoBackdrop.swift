@@ -1,6 +1,5 @@
 import Foundation
 
-/// The blurred, dimmed picture behind a call video that does not fill its view (the look of the Mac shader), one rule for every system.
 public enum CallVideoBackdrop {
     public static let side = 128
     public static let opacity: Float = 0.2
@@ -17,7 +16,6 @@ public enum CallVideoBackdrop {
         return toned(blurred(blurred(small, across: true), across: false))
     }
 
-    /// The backdrop of a frame as the picture maker holds it: the frame is reduced first, so a 1080p frame costs the same as a small one.
     public static func pixels(of source: CallVideoSource, order: CallVideoBitmap.Order = .bgra) -> [UInt8]? {
         let reduced = CallVideoPictureSizes.fitted(source.frame.resolution, covering: CGSize(width: side, height: side))
         return source.upright(reduced, order: order).map(pixels(of:))

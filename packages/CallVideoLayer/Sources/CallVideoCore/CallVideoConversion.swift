@@ -10,7 +10,6 @@ public struct CallVideoBitmap: Equatable {
 }
 
 public extension CallVideoBitmap {
-    /// For bytes that come from outside: nil unless they are exactly `width * height` pixels of four bytes.
     init?(width: Int, height: Int, order: Order, packed bytes: [UInt8]) {
         let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
         guard width > 0, height > 0, !overflow, pixels <= Int.max / 4, bytes.count == pixels * 4 else { return nil }

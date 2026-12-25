@@ -42,7 +42,6 @@ public extension CallVideoFrame {
     }
 }
 
-/// Which frames a call video asks for: one frame to have something to show, then frames only while it is on screen.
 public struct CallVideoPlayback {
     public var received = false
 

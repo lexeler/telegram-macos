@@ -20,10 +20,8 @@ public final class CallVideoPictureMaker<Frame, Source, Picture> {
     public struct Shown {
         public let metrics: CallVideo.VideoMetrics
         public let pictures: [Int: Picture]
-        /// The blurred picture behind the video, only when somebody asked for it and it was due (it is made at most ten times a second).
         public let backdrop: Picture?
 
-        /// What a later conversion adds to one nobody has shown yet: the newest picture of each watcher and of the backdrop wins, none is lost.
         public func merged(over older: Shown?) -> Shown {
             guard let older, older.metrics == metrics else { return self }
             return Shown(metrics: metrics, pictures: older.pictures.merging(pictures) { _, newer in newer }, backdrop: backdrop ?? older.backdrop)

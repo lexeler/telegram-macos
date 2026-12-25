@@ -144,7 +144,6 @@ extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoP
             if converters[size] == nil { converters[size] = MacVideoPictures(width: size.width, height: size.height) }
             return converters[size]?.picture(of: buffer)
         }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } }, backdrop: { pixels in
-            // The blur is made on the CPU by the rule every system shares. A frame that is only a pixel buffer is first brought to a small bitmap.
             var blurred: [UInt8]?
             if let software = pixels.software {
                 blurred = CallVideoBackdrop.pixels(of: CallVideoSource(frame: pixels.frame, pixels: software), order: .rgba)
