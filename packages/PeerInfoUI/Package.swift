@@ -61,7 +61,9 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []) + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PeerInfoUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"],
+            swiftSettings: [.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PeerInfoUITests",
             dependencies: [
