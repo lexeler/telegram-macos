@@ -1173,7 +1173,7 @@ private final class StoryCreationSession {
 
     func handlePlaybackKey(_ event: PlatformInputEvent) -> KeyHandlerResult {
         guard event.modifiers.intersection([.command, .control, .option, .shift]).isEmpty else { return .rejected }
-        if hostView?.window?.hasEditableTextResponder == true { return .invokeNext }
+        if (hostView?.window as? HandlerWindow)?.hasEditableTextResponder == true { return .invokeNext }
         guard let route = decide("playbackKey", editorFacts.record).asString else { return .rejected }
         if !event.isARepeat {
             if route == "tile" { toggleCollageClipPlayback() } else { togglePlayback() }
@@ -2546,7 +2546,7 @@ private final class StoryCreationSession {
         embeddedCanvas = nil
         controller.view.removeFromSuperview()
         controller.viewDidDisappear(false)
-        if hostView?.window?.hasTextResponder == true { focusHostView() }
+        if (hostView?.window as? HandlerWindow)?.hasTextResponder == true { focusHostView() }
         publishState()
     }
 

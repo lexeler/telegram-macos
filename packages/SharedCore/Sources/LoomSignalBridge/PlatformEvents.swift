@@ -134,6 +134,10 @@ public extension CAMediaTimingFunction {
 }
 
 #else
+public extension PlatformImage {
+    init(_ image: LoomImage) { self.init(image.precomposed()) }
+}
+
 public extension LoomStageCurve {
     var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
 }
