@@ -83,12 +83,12 @@ test "submit unedited fixtures 1" {
 }
 
 test "the member's presence is worded in the document" {
-    expect(memberStatus(["kind": "user", "presence": ["status": "lastWeek", "at": 0]]) == "last seen within a week")
-    expect(memberStatus(["kind": "bot", "presence": ["status": "longAgo", "at": 0]]) == "bot")
+    expect(memberStatus(["kind": "user", "presence": ["status": "lastWeek"]]) == "last seen within a week")
+    expect(memberStatus(["kind": "bot", "presence": ["status": "none"]]) == "bot")
     expect(memberStatus(["kind": "user", "presence": nil]) == "last seen recently")
-    expect(memberStatus(["kind": "user", "presence": ["status": "longAgo", "at": 0]]) == "last seen a long time ago")
-    expect(memberStatus(["kind": "user", "presence": ["status": "online", "at": 4102444800]]) == "online")
-    expect(!memberOnline(["kind": "user", "presence": ["status": "lastWeek", "at": 0]]))
+    expect(memberStatus(["kind": "user", "presence": ["status": "none"]]) == "last seen a long time ago")
+    expect(memberStatus(["kind": "user", "presence": ["status": "present", "timestamp": 4102444800]]) == "online")
+    expect(!memberOnline(["kind": "user", "presence": ["status": "lastWeek"]]))
 }
 
 test "the attribution names the admin who added the exception" {

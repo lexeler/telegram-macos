@@ -1,7 +1,7 @@
 import "./peer.info.member-rows.loom"
 import peers
 import ui
-import presence from "telegram:presence"
+import dates from "telegram:dates"
 import peerStatus from "telegram:peerStatus"
 
 requires account
@@ -44,7 +44,7 @@ func trustLabel(title, trust) = trust == "" ? "" : title + ", " + trust
 func leftMark(row) = peerStatus.markWidth(row, true)
 func rightMark(row) = peerStatus.markWidth(row, false)
 func lastSeen(row) = row.botAccess == nil && row.presence != nil
-    ? presence.status(["kind": row.presence, "until": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
+    ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
 func menuItem(peer, action, title, icon, destructive) = ["id": ["peer": peer, "action": action], "title": l10n(title), "icon": icon, "destructive": destructive]
 func editItem(peer) = menuItem(peer, "editTag", "Channel.Member.EditTag", "menu_tag_rename", false)
 func canEditTag(row) = row.channelParticipant && (data.channelRights.manageRanks || (row.id == data.accountId && data.channelRights.editRank))

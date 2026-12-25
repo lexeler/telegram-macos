@@ -52,6 +52,7 @@ let package = Package(
                 .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
             ]
         ),
         .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
@@ -105,6 +106,7 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
         .product(name: "Colors", package: "Strings"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+        .product(name: "TelegramContext", package: "TelegramContext"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
     ]
 #if os(Linux)

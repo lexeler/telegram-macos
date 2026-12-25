@@ -3,6 +3,7 @@ import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
+import TelegramContext
 import TelegramCore
 
 extension LoomAppDataAccountBackend {
@@ -187,25 +188,8 @@ struct LoomAppDataRecords {
         return [ "id": .peerKey(chat.id), "userId": .peerKey(chat.regularPeerId), "sha1": fingerprint.map { .list($0.sha1.data().map { .int(Int($0)) }) } ?? .null,
             "sha256": fingerprint.map { .list($0.sha256.data().map { .int(Int($0)) }) } ?? .null]
     }
-    static func presence(_ presence: EnginePeer.Presence?) -> Value {
-        guard let presence else { return .record(["status": "longAgo", "at": 0]) }
-        let status: String
-        var at = Int(presence.lastActivity)
-        switch presence.status {
-        case let .present(until): (status, at) = (until >= Int32(Date().timeIntervalSince1970) ? "online" : "offline", Int(until))
-        case let .recently(hidden):
-            status = "recently"
-            if hidden { at = 0 }
-        case let .lastWeek(hidden):
-            status = "lastWeek"
-            if hidden { at = 0 }
-        case let .lastMonth(hidden):
-            status = "lastMonth"
-            if hidden { at = 0 }
-        case .longTimeAgo: status = "longAgo"
-        }
-        return ["status": .string(status), "at": .int(at)]
-    }
+    /// The facts every document reads (`dates.userOnline`, `dates.userPresence`); no presence is `null`, shown as "last seen recently".
+    static func presence(_ presence: EnginePeer.Presence?) -> Value { UserPresenceFacts.record(presence?._asPresence()) }
     static func chatRules(_ peer: EnginePeer?, cachedData: EngineCachedPeerData?, limits: EngineConfiguration.Limits, accountPeerId: PeerId) -> [String: Value] {
         var timeout: Value = .null
         if case let .known(value)? = (cachedData as? CachedUserData)?.autoremoveTimeout ?? (cachedData as? CachedGroupData)?.autoremoveTimeout ?? (cachedData as? CachedChannelData)?.autoremoveTimeout {

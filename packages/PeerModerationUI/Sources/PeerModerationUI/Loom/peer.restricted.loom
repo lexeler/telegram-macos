@@ -62,11 +62,7 @@ func intervalText(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
 func attributionDate(timestamp) = dates.sameDay(dateParts(timestamp), dateParts(reference))
     ? l10n("Time.TodayAt", shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
     : dates.fullDate(timestamp)
-func memberPresence(peer) = peer.kind == "bot" || peer.presence == nil ? nil
-    : peer.presence.status == "online" || peer.presence.status == "offline" ? ["status": "present", "timestamp": peer.presence.at]
-    : peer.presence.status == "recently" ? ["status": "recently", "lastActivity": peer.presence.at]
-    : peer.presence.status == "longAgo" ? ["status": "none"]
-    : ["status": peer.presence.status]
+func memberPresence(peer) = peer.kind == "bot" ? nil : peer.presence
 func memberStatus(peer) = dates.userPresence(memberPresence(peer), now, timeDifference) ?? l10n(peer.kind == "bot" ? "Presence.bot" : "Peer.Status.recently")
 func memberOnline(peer) = dates.userOnline(memberPresence(peer), now, timeDifference)
 func duration(expiry) = expiry == 0 || expiry == forever ? l10n("Timer.Forever") : intervalText(expiry - reference)

@@ -27,11 +27,7 @@ state now = 0 from time.now(60000)
 state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
 func peerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : peer.title
-func memberPresence(peer) = peer.presence == nil ? nil
-    : peer.presence.status == "online" || peer.presence.status == "offline" ? ["status": "present", "timestamp": peer.presence.at]
-    : peer.presence.status == "recently" ? ["status": "recently", "lastActivity": peer.presence.at]
-    : peer.presence.status == "longAgo" ? ["status": "none"]
-    : ["status": peer.presence.status]
+func memberPresence(peer) = peer.presence
 func memberStatus(m) = m.bannedBy != nil ? ["restrictedBy": peerTitle(m.bannedBy), "blocked": m.blocked]
     : m.botAccess != nil ? ["botAccess": m.botAccess]
     : memberPresence(m.peer) == nil ? nil : ["presence": memberPresence(m.peer)]

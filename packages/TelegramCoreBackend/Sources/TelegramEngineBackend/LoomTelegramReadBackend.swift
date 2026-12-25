@@ -11,6 +11,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     private let searchCursors = SearchCursorStore()
     public init(engine: TelegramEngine, accountManager: AccountManager<TelegramAccountManagerTypes>, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         (self.engine, self.accountManager, self.visibility) = (engine, accountManager, visibility)
+        let network = engine.account.network
+        PresenceClock.follow { network.globalTimeDifference }
     }
     public func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
         let read = MetaDisposable(), gate = TelegramReadVisibilityGate()
