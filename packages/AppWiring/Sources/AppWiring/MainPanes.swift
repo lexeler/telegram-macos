@@ -1,3 +1,4 @@
+import AppAnalytics
 import ChatListUI
 import ChatUI
 import EntertainmentUI
@@ -157,6 +158,20 @@ public final class MainPanes<Context: AppAccountContext> {
         on("show_calls") { [weak shell] in shell?.showCalls() }
         on("show_settings") { [weak shell] in shell?.showPreferences() }
         on("switch_account", priority: .supreme) { LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]) }
+        window.set(shortcut: "quick_search", with: self) { [weak window] event in
+            guard let window, !context.sharedContext.lockState.isLocked else { return .rejected }
+            let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing)
+            notices.forEach { $0.close() }
+            guard !LoomModals.has(in: window) else { return .rejected }
+            guard notices.isEmpty else { return window.perform(shortcut: "quick_search", event: event) }
+            LoomScreens.open("quick.switcher", context: context)
+            return .invoked
+        }
+        window.set(shortcut: "global_search", with: self) { [weak shell] event in
+            if event?.kind == .keyDown { Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch)) }
+            shell?.focusSearch(animated: true)
+            return .invoked
+        }
         on(.Slash, .command) { LoomScreens.open("settings.shortcuts", context: context, presentation: .push); return .invoked }
         let digits: [KeyboardKey] = [.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
         for (index, key) in (digits + [.Minus]).enumerated() {

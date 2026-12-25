@@ -60,6 +60,28 @@ final class ScreensTests: XCTestCase {
         return (row.first { $0["kind"] as? String == "toggle" }?["value"] as? NSNumber)?.boolValue
     }
 
+    private func afterKeys(_ keys: [String], showing marker: String, _ arguments: String...) throws -> Set<String> {
+        var page: Set<String> = []
+        for seconds in [9, 20, 40] where !page.contains(marker) {
+            page = try texts(run(["--day", "--sample", folder.path, "--wait", String(seconds)] + arguments + keys.flatMap { ["--key", $0] } + ["--wait", "3"]).elements)
+        }
+        return page
+    }
+
+    func testTheKeysOfTheMainWindowOpenTheSwitcherTheAccountsAndTheChats() throws {
+        let switcher = "**TAB** or **↑ ↓** to navigate, **⮐** to select, **ESC** to dismiss"
+        for keys in [["ctrl+k"], ["ctrl+shift+m"]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }
+        let chat = try afterKeys(["ctrl+1"], showing: "Leave a Comment")
+        XCTAssertTrue(chat.contains("Leave a Comment") && !chat.contains(switcher), "\(chat)")
+        XCTAssertTrue(try afterKeys(["ctrl+2"], showing: "Send Message").contains("Send Message"))
+        XCTAssertFalse(try texts(run(["--day", "--sample", folder.path, "--wait", "12"]).elements).contains(switcher))
+    }
+
+    func testControlKDoesNothingWhileAWindowIsOpen() throws {
+        let page = try afterKeys(["ctrl+k"], showing: "Add another account", "--open", "settings.logout")
+        XCTAssertTrue(page.contains("Add another account") && !page.contains { $0.hasPrefix("**TAB**") }, "\(page)")
+    }
+
     func testTheListOfCountriesIsFoundNextToTheProgram() {
         XCTAssertTrue(loadCountryCodes().contains { $0.id == "DE" && $0.countryCodes.first?.code == "49" })
     }
