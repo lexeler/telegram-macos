@@ -93,7 +93,7 @@ public final class TelegramStart {
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
         shared.showUpgrade = { [window] progress, running in
-            if running { DatabaseUpgradeOverlay.show(progress, in: window) } else { DatabaseUpgradeOverlay.existing(in: window)?.dismiss() }
+            DatabaseUpgradeOverlay.update(progress, upgrading: running, in: window)
         }
         shared.observeSettings()
         subscriptions.add(language.follow(shared.accountManager))

@@ -49,4 +49,14 @@ final class DatabaseUpgradeOverlayTests: XCTestCase {
         XCTAssertNil(view.window)
         XCTAssertNil(DatabaseUpgradeOverlay.existing(in: window))
     }
+
+    func testAnOpenThatFailedTakesTheOverlayAwayAndAZeroDoesNotShowIt() throws {
+        DatabaseUpgradeOverlay.update(0, upgrading: false, in: window)
+        XCTAssertNil(DatabaseUpgradeOverlay.existing(in: window))
+        DatabaseUpgradeOverlay.update(0.3, upgrading: true, in: window)
+        let overlay = try XCTUnwrap(DatabaseUpgradeOverlay.existing(in: window))
+        XCTAssertFalse(overlay.isDismissing)
+        DatabaseUpgradeOverlay.update(0.5, upgrading: false, in: window)
+        XCTAssertTrue(overlay.isDismissing, "an open that failed after progress takes the overlay away")
+    }
 }
