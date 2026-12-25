@@ -5,6 +5,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let macOnlyTests = ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerInfoLoomPageTests.swift", "PeerInfoMediaPaneOverflowTests.swift", "PeerMediaLoomRulesWindowTests.swift"]
 let full = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -82,6 +83,6 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]),
             path: "Tests/PeerInfoUITests",
-            exclude: portableOnly ? ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerInfoLoomPageTests.swift", "PeerInfoMediaPaneOverflowTests.swift", "PeerMediaLoomRulesWindowTests.swift"] : []),
+            exclude: portableOnly ? macOnlyTests : []),
     ] : [])
 )
