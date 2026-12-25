@@ -67,6 +67,7 @@ do {
         start.start()
     }
     start.share(sharedFiles)
+    registerShare(in: folder)
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
     exit(finished && start.unopened == nil ? 0 : 1)
