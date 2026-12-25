@@ -23,8 +23,8 @@ let creation: [Target] = [
         "StoryRules", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + creationPackages.map { .product(name: $0, package: $0) }),
     .testTarget(name: "StoryCreationTests", dependencies: [
-        "StoryCreation", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
-    ] + ["InputView", "SharedCore", "TelegramUtils"].map { .product(name: $0, package: $0) }, exclude: portableOnly ? macOnlyTests : []),
+        "StoryCreation", .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+    ] + (["InputView", "SharedCore", "TelegramUtils"] + (portableOnly ? [] : ["LoomAppKit"])).map { .product(name: $0, package: $0) }, exclude: portableOnly ? macOnlyTests : []),
 ]
 let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")]
 

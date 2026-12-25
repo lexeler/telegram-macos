@@ -20,7 +20,7 @@ package struct StoryCreationDrafts {
         package var colors: StoryCreationColorSettings?
         package var link: StoryCreationLink?
         package var caption: String?
-        var captionAttributes: [ChatTextInputAttribute]?
+        package var captionAttributes: [ChatTextInputAttribute]?
         package var sourceLocation: StoryCreationSourceLocation?
 
         package init() {}

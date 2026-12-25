@@ -1,7 +1,5 @@
-import Colors
 import Foundation
 import LoomCore
-import LoomUI
 import PlatformServices
 import XCTest
 @testable import StoryCreation
@@ -51,35 +49,18 @@ final class StoryPhotoDrawingTests: XCTestCase {
         XCTAssertEqual(bins[3][0], 64 * 64)
     }
 
-    func testACollageIsWrittenInTheSizeOfAStory() throws {
-        #if !os(macOS)
-        let previous = LoomPictureBackends.current, backend = FilledInkBackend()
-        LoomPictureBackends.current = backend
-        defer { LoomPictureBackends.current = previous }
-        #endif
-        let photo = try picture(CGSize(width: 40, height: 40), (0.2, 0.8, 0.4))
-        let tile = StoryCollageTile(file: .temporary("jpg"), poster: photo)
+    func testACollageHasThePhotoOfEveryTileInItsPlace() throws {
+        let photos = [try picture(CGSize(width: 40, height: 30), (0.2, 0.8, 0.4)), try picture(CGSize(width: 20, height: 50), (1, 0, 0))]
+        let tiles = photos.map { StoryCollageTile(file: .temporary("jpg"), poster: $0) }
         let collage = StoryPhotoCollage(rows: [1, 1])
-        XCTAssertNil(collage.write([tile]))
-        let written = try XCTUnwrap(collage.write([tile, tile]))
-        XCTAssertEqual(try Data(contentsOf: written.url).prefix(2), Data([0xff, 0xd8]))
-        #if !os(macOS)
-        XCTAssertEqual(backend.sizes, [CGSize(width: 1080, height: 1920)])
-        #endif
+        XCTAssertNil(collage.artwork([tiles[0]]))
+        let artwork = try XCTUnwrap(collage.artwork(tiles))
+        XCTAssertEqual(artwork.images.mapValues { [$0.width, $0.height] }, ["0": [40, 30], "1": [20, 50]])
+        guard case let .list(placed)? = artwork.state["tiles"] else { return XCTFail("no tiles") }
+        let frames = placed.map { tile -> [Double?] in
+            guard case let .record(fields) = tile else { return [] }
+            return ["x", "y", "w", "h"].map { fields[$0]?.asDouble }
+        }
+        XCTAssertEqual(frames, [[0, 0, 1080, 960], [0, 960, 1080, 960]])
     }
 }
-
-#if !os(macOS)
-private final class FilledInkBackend: LoomInkBackend {
-    var sizes: [CGSize] = []
-
-    func image(of picture: LoomVectorPicture) -> LoomPixelImage? { nil }
-
-    func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over previous: LoomPixelImage?) -> LoomPixelImage? {
-        sizes.append(CGSize(width: width, height: height))
-        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](repeating: 255, count: width * height * 4))
-    }
-
-    func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
-}
-#endif

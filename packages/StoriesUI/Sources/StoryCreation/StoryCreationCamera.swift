@@ -68,7 +68,7 @@ package final class StoryCreationCamera {
         package var canSwitch = false
         package var alternateDeviceID: String?
 
-        package init() {}
+        package init(canSwitch: Bool = false, alternateDeviceID: String? = nil) { (self.canSwitch, self.alternateDeviceID) = (canSwitch, alternateDeviceID) }
     }
 
     package var onReady: ((Bool, Capabilities) -> Void)?
