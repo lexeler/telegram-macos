@@ -39,7 +39,6 @@ public final class CallVideoPictures: CallVideo {
         watch(size: size, backdrop: nil, show: show)
     }
 
-    /// With `backdrop` the watcher also gets the blurred picture that shows behind a video that does not fill its view. Nobody asks, nobody pays for it.
     public func watch(size: CGSize, backdrop: ((LoomPixelImage) -> Void)?, show: @escaping (LoomPixelImage) -> Void) -> () -> Void {
         nextWatcher += 1
         let id = nextWatcher
@@ -53,7 +52,6 @@ public final class CallVideoPictures: CallVideo {
         }
     }
 
-    /// Tells when the metrics of the frames change (a turn, a mirror, another size). Every view of this video has its own, `videoMetricsDidUpdate` stays for one owner.
     public func observeMetrics(_ changed: @escaping () -> Void) -> () -> Void {
         nextObserver += 1
         let id = nextObserver
@@ -85,7 +83,6 @@ public final class CallVideoPictures: CallVideo {
 
     private func show() {
         guard let shown = ready.swap(nil) else { return }
-        // The metrics are published last: a view that changes its watching because of them (it needs a backdrop now) finds the pictures of this frame ready to replay.
         if videoMetrics != shown.metrics { (newest, newestBackdrop) = (nil, nil) }
         newest = shown.pictures.values.max { $0.width < $1.width } ?? newest
         newestBackdrop = shown.backdrop ?? newestBackdrop

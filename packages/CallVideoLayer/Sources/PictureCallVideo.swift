@@ -2,8 +2,6 @@ import CallVideoCore
 import LoomCore
 import LoomUI
 
-/// The video of a call as Loom layers: the picture, turned and mirrored as its frame asks, and behind it the blurred backdrop when the picture does not fill the view.
-/// The same code draws it on every system; the pictures come from `CallVideoPictures`.
 public final class PictureCallVideo {
     private let backdrop = SimpleLayer()
     private let content = SimpleLayer()
@@ -61,7 +59,6 @@ public final class PictureCallVideo {
         watch()
     }
 
-    /// A video that nobody sees takes no more frames once one has arrived.
     private func watch() {
         stopWatching?()
         stopWatching = nil
@@ -75,7 +72,6 @@ public final class PictureCallVideo {
         }
     }
 
-    /// Returns whether the backdrop is wanted: only a picture that leaves a part of the view empty needs one.
     private func place() -> Bool {
         guard let size = slot?.layer.bounds.size else { return false }
         let metrics = pictures.videoMetrics, turns = metrics?.turns ?? 0, isMirrored = metrics?.isMirrored == true
