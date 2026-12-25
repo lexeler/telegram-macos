@@ -17,7 +17,7 @@ final class RightToLeftCutoutTests: XCTestCase {
 
     private func cutouts(_ runtime: LoomRuntime) -> [Element] {
         var found: [Element] = []
-        runtime.root.forEachDescendant { if $0.style.mask.fields?["path"]?.asString != nil { found.append($0) } }
+        runtime.root.forEachDescendant { if case let .record(mask) = $0.style.mask, mask["path"]?.asString != nil { found.append($0) } }
         return found
     }
 
