@@ -23,8 +23,8 @@ test "raw catalog derives selection, media, tabs and lock state" {
         "categories": []
     ])
     handle("change", args: ["catalog"])
-    expect(element("emoji.recent.recent:0:42.media").frame.width == 24)
-    expect(element("emoji.collectibles.collectibles:0:42.media").frame.width == 36)
+    expect(element("emoji.recent.0_42.media").frame.width == 24)
+    expect(element("emoji.collectibles.0_42.media").frame.width == 36)
     expect(element("tab.pack.5").exists)
     expect(element("packAction.pack.5").exists)
     handle("packAction", args: [["id": "pack.5", "installed": true, "hasPremium": true]])
