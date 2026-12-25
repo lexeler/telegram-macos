@@ -14,7 +14,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private let queue: DispatchQueue
     private let send: (PlatformMoviePlaybackEvent) -> Void
     private let work = DispatchQueue(label: "media.movie", qos: .userInitiated)
-    private let timer: DispatchSourceTimer
+    private let timer: PlatformTimer
 
     private let lock = NSLock()
     private var isClosed = false
@@ -45,15 +45,12 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     init(_ decoder: PlatformMediaDecoding, _ url: URL, _ surface: PlatformVideoSurface, _ queue: DispatchQueue,
          sound: PortableSoundClock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) {
         (self.decoder, self.sound, self.surface, self.queue, self.send) = (decoder, sound, surface, queue, send)
-        timer = DispatchSource.makeTimerSource(queue: work)
-        timer.schedule(deadline: .distantFuture)
-        timer.setEventHandler { [weak self] in self?.step() }
-        timer.resume()
+        timer = PlatformTimer(queue: work)
+        timer.onFire = { [weak self] in self?.step() }
         work.async { [weak self] in self?.open(url) }
     }
 
     deinit {
-        timer.cancel()
         sound.shutdown()
     }
 
@@ -92,7 +89,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         guard isFirst else { return }
         sound.shutdown()
         work.async { [self] in
-            timer.schedule(deadline: .distantFuture)
+            timer.stop()
             (pictures, voice, ready) = (nil, nil, [])
         }
     }
@@ -191,13 +188,13 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
                 present()
             } while !isRunning && ready.isEmpty && pictures != nil && !picturesEnded && !hasFailed && isOpen
         }
-        guard isRunning, !hasFailed else { return timer.schedule(deadline: .distantFuture) }
+        guard isRunning, !hasFailed else { return timer.stop() }
         if let soundEnd, sound.seconds >= soundEnd - Self.slack { removeTrack() }
         if sound.seconds >= length - Self.slack { return finish(length) }
         let now = sound.seconds, rate = sound.clock.rate
         let due = ready.first?.time.seconds ?? (pictures == nil || picturesEnded || !isSeen ? length : now)
         let wait = rate > 0 ? (min(due, length) - now) / rate : Self.heldWait
-        timer.schedule(deadline: .now() + min(max(wait, Self.slack), Self.longestWait), leeway: .milliseconds(1))
+        timer.schedule(after: min(max(wait, Self.slack), Self.longestWait))
     }
 
     private func fallBehind() {
@@ -210,7 +207,8 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private func waitToCatchUp() {
         let time = catchUpTime ?? .now() + Self.longestWait
         catchUpTime = time
-        timer.schedule(deadline: time)
+        let now = DispatchTime.now().uptimeNanoseconds
+        timer.schedule(after: time.uptimeNanoseconds > now ? Double(time.uptimeNanoseconds - now) / 1e9 : 0)
     }
 
     private func catchUp(_ length: Double) {
@@ -299,7 +297,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         hasEnded = true
         lock.withLock { isPlaying = false }
         sound.setRate(0, atSeconds: length)
-        if isBehind { waitToCatchUp() } else { timer.schedule(deadline: .distantFuture) }
+        if isBehind { waitToCatchUp() } else { timer.stop() }
         emit(.ended)
     }
 
@@ -308,7 +306,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         hasFailed = true
         lock.withLock { isPlaying = false }
         sound.setRate(0, atSeconds: nil)
-        timer.schedule(deadline: .distantFuture)
+        timer.stop()
         emit(.failed)
     }
 
