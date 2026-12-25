@@ -241,6 +241,10 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(hooks.members != nil && hooks.profileMedia != nil && hooks.makeMediaPhotosPage() != nil && AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
     }
 
+    func testEscapeGoesFromTheProfileToTheChat() throws {
+        XCTAssertFalse(try ids(of: "7770002", after: ["--key", "escape", "--wait", "3"], waits: [10]).contains("profile-list"))
+    }
+
     func testTheBackButtonGoesFromTheProfileToTheChat() throws {
         XCTAssertTrue(try ids(of: "7770002").contains("profile-list"))
         XCTAssertFalse(try ids(of: "7770002", after: ["--tap", "navigation.back", "--wait", "3"], waits: [10]).contains("profile-list"))

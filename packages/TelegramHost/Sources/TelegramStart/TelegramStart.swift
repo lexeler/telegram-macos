@@ -83,6 +83,12 @@ public final class TelegramStart {
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))
         TelegramPeerAvatars.install()
+        window.set(.Escape, nil, with: self, priority: .medium) { [unowned self] _ in
+            guard pages.stack.count > 1 else { return .rejected }
+            let result = pages.controller.escapeKeyAction()
+            if result == .rejected { pages.back() }
+            return result == .rejected ? .invoked : result
+        }
         ChatListUIHooks.install(.placeholder)
         StartChat.install()
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
