@@ -189,7 +189,8 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     private func announce(_ event: PlatformApplicationEvent) { NotificationCenter.default.post(name: Platform.current.application.notification(event), object: self) }
 
     private var input: LoomViewInput? { focusTarget as? LoomViewInput }
-    public var isComposingText: Bool { false }
+    private var editor: LoomDocumentTextInput? { focusedTextInput?.documentTextInput }
+    public var isComposingText: Bool { editor.map { $0.markedRange.location != NSNotFound } == true }
     public var hasTextResponder: Bool { input != nil }
     public var hasEditableTextResponder: Bool { input != nil }
     public var isEditingText: Bool { input != nil }
