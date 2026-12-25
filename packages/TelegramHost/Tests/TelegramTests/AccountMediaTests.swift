@@ -452,6 +452,7 @@ final class AccountMediaTests: XCTestCase {
             parent.cleanup()
         }
         StartTheme.install { Self.shared.baseSettings.liteMode }
+        StartChat.install()
         AppHooks.install()
         ChatWindows.open = { windows.open($1, from: $0 as! StartContext, environment: environment) }
         ChatWindows.context = { windows.context(of: $1, account: $0.account.id) }
