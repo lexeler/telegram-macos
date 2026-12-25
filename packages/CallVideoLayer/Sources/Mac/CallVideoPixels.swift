@@ -145,15 +145,15 @@ extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoP
             return converters[size]?.picture(of: buffer)
         }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } }, backdrop: { pixels in
             var blurred: [UInt8]?
-            if let software = pixels.software {
-                blurred = CallVideoBackdrop.pixels(of: CallVideoSource(frame: pixels.frame, pixels: software), order: .rgba)
-            } else if let buffer = pixels.buffer {
+            if let buffer = pixels.buffer {
                 let size = CallVideoPictureSizes.fitted(pixels.frame.resolution, covering: CGSize(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side))
                 if small?.size != size { small = MacVideoPictures(width: size.width, height: size.height).map { (size, $0) } }
                 if let image = small?.converter.picture(of: buffer), let data = image.bytes(in: CGColorSpaceCreateDeviceRGB(), .rgba, limit: .max),
                    let bitmap = CallVideoBitmap(width: size.width, height: size.height, order: .rgba, packed: [UInt8](data)) {
                     blurred = CallVideoBackdrop.pixels(of: bitmap)
                 }
+            } else if let software = pixels.software {
+                blurred = CallVideoBackdrop.pixels(of: CallVideoSource(frame: pixels.frame, pixels: software), order: .rgba)
             }
             return blurred.flatMap { PlatformImage(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side, pixels: PlatformPixels(premultipliedRGBA: Data($0)))?.cgImage }
         })
