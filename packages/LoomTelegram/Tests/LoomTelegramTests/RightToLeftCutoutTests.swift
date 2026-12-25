@@ -17,7 +17,7 @@ final class RightToLeftCutoutTests: XCTestCase {
 
     private func cutouts(_ runtime: LoomRuntime) -> [Element] {
         var found: [Element] = []
-        runtime.root.forEachDescendant { if $0.style.mask != .null { found.append($0) } }
+        runtime.root.forEachDescendant { if $0.style.mask.fields?["path"]?.asString != nil { found.append($0) } }
         return found
     }
 
@@ -48,10 +48,15 @@ final class RightToLeftCutoutTests: XCTestCase {
         try check(#"StorySeenAvatars(seen: ["a", "b", "c"])"#, count: 2)
     }
 
+    func testAPendingPaymentKeepsTheHoleAtItsBadge() throws {
+        try check(#"TransactionAvatar(image: "a", pending: true)"#, count: 1)
+        try check(#"TransactionAvatar(image: "a")"#, count: 0)
+    }
+
     func testNameColorsKeepTheHoleAtTheirNeighbor() throws {
-        let color = #"["main": "#ff0000", "secondary": "#00ff00", "tertiary": "#0000ff"]"#
+        let color = ##"["main": "#ff0000", "secondary": "#00ff00", "tertiary": "#0000ff"]"##
         for rightToLeft in [false, true] {
-            let found = try cutouts(root("PeerColorsStrip(colors: [\(color), \(color)])", rightToLeft: rightToLeft)).filter { $0.style.mask.asString == nil }
+            let found = try cutouts(root("PeerColorsStrip(colors: [\(color), \(color)])", rightToLeft: rightToLeft))
             XCTAssertEqual(found.map(isMirrored), [rightToLeft])
         }
         try check(#"OverlappingPeerColor { Rect().frame(width: 24, height: 24) }"#, count: 1)
