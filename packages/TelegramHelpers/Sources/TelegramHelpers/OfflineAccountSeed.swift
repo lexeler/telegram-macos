@@ -155,17 +155,17 @@ public enum OfflineAccountSeed {
 
     private static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false) -> TelegramMediaFile {
         let effects = premium ? [TelegramMediaFile.VideoThumbnail(dimensions: PixelDimensions(width: 512, height: 512), resource: CloudDocumentSizeMediaResource(datacenterId: 2, documentId: id, accessHash: 1, sizeSpec: "f", fileReference: nil))] : []
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: effects, immediateThumbnailData: nil,
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: effects, immediateThumbnailData: nil,
                                  mimeType: "application/x-tgsticker", size: 4_096, attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")], alternativeRepresentations: [])
     }
 
     private static func customEmojiFile(_ id: Int64, _ alt: String, pack: StickerPackReference) -> TelegramMediaFile {
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                  mimeType: "application/x-tgsticker", size: 4_096, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack), .ImageSize(size: PixelDimensions(width: 100, height: 100)), .FileName(fileName: "emoji.tgs")], alternativeRepresentations: [])
     }
 
     private static func savedGif(_ id: Int64) -> TelegramMediaFile {
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_004), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4_096,
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_004), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4_096,
                                  attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 400), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "animation.mp4")], alternativeRepresentations: [])
     }
 
