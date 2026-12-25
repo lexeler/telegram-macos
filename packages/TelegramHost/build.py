@@ -2,6 +2,7 @@
 import argparse
 import os
 import platform
+import plistlib
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,9 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "tools/package-app"))
+from package import app_information
 
 
 def run(*command, cwd=PACKAGE, **environment):
@@ -33,6 +37,7 @@ def main():
     flags = ["--configuration", options.configuration, "--jobs", options.jobs, "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = PACKAGE / ".build" / options.configuration
+    (output / "Info.plist").write_bytes(plistlib.dumps(app_information(PACKAGE, options.configuration.capitalize())))
     strings = output / "en.lproj"
     if not strings.exists():
         strings.symlink_to(ROOT / "Telegram-Mac/en.lproj", target_is_directory=True)
