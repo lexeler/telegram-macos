@@ -1,18 +1,13 @@
 #if os(Linux)
 import Foundation
-import IsolatedProcess
 import MediaDecodeValidation
 import PlatformServices
 import XCTest
 @testable import MediaDecodeXPC
 
-final class MediaDecodeVideoMediaTests: XCTestCase {
-    private let platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()))
-    private lazy var client: MediaDecodeClient = {
-        let service = platform.isolatedService(.mediaDecode)
-        return MediaDecodeClient { service }
-    }()
-    private lazy var media = MediaDecodeVideoMedia(client: client)
+final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
+    private lazy var decoder = client()
+    private lazy var media = MediaDecodeVideoMedia(client: decoder)
 
     private let sticker = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Playback/tests/media/sticker.webm").path
@@ -28,8 +23,8 @@ final class MediaDecodeVideoMediaTests: XCTestCase {
 
     private func decoded(_ path: String) throws -> [[UInt8]] {
         let source = try XCTUnwrap(MediaDecodeFile(path: path))
-        let stream = try XCTUnwrap(MediaDecodeWaiter.value {
-            self.client.open(input: MediaDecodeFileInput(source), size: source.size, identity: source.key, audio: false, hardware: false, completion: $0)
+        let stream = try XCTUnwrap(MediaDecodeWait.value {
+            self.decoder.open(input: MediaDecodeFileInput(source), size: source.size, identity: source.key, audio: false, hardware: false, completion: $0)
         })
         let cursor = MediaDecodeCursor(stream)
         var pictures: [[UInt8]] = []

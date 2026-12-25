@@ -60,7 +60,7 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
             guard let file = MediaDecodeFile(path: path) else { return nil }
             (input, size, identity) = (MediaDecodeFileInput(file), file.size, file.key)
         }
-        return MediaDecodeWaiter.value {
+        return MediaDecodeWait.value {
             self.client.open(input: input, size: size, identity: identity, audio: false, hardware: false, prefetchVideo: true, completion: $0)
         }.map(MediaDecodeCursor.init)
     }
