@@ -12,7 +12,8 @@ ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"]}
+HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["CodeHighlightService"]}
+GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 
 
 def run(*command, cwd=PACKAGE, **environment):
@@ -28,6 +29,7 @@ def build_helpers(output, jobs):
         for name in names:
             run("swift", "build", "--manifest-cache", "none", "--product", name, "--configuration", "release", "--jobs", jobs, cwd=folder)
             shutil.copy2(folder / ".build/release" / name, output / name)
+    shutil.copy2(GRAMMARS, output / GRAMMARS.name)
 
 
 def main():
@@ -41,6 +43,8 @@ def main():
         sys.exit("The window of this app is ready on Linux only")
     if not options.engine or not (options.engine / "Package.swift").is_file():
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
+    if not GRAMMARS.is_file():
+        sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine = options.engine.resolve()
     run("cargo", "build", "--release", "--jobs", options.jobs, cwd=engine / "native")
     run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, cwd=WINDOW)
