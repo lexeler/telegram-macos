@@ -17,6 +17,7 @@ requires account
 import ui
 import account
 import "./stars.marketplace.format.loom"
+import giftrarity from "telegram:giftrarity"
 
 state kind = ""
 state title = ""
@@ -71,10 +72,7 @@ func visible() {
         ? sortBy(filtered, item => item.floorStars ?? 9007199254740991)
         : sortBy(filtered, item => -item.count)
 }
-func tenths(permille) = parseInt(permille / 10)
-func rarityName(r) = r == "uncommon" ? "Uncommon" : (r == "rare" ? "Rare" : (r == "epic" ? "Epic" : (r == "legendary" ? "Legendary" : "")))
-func rarityText(item) = item.rarity == nil ? "" : (rarityName(item.rarity) != "" ? l10n("Gift.Unique.Rarity.\(rarityName(item.rarity))")
-    : (item.rarity == 0 ? "<0.1%" : (item.rarity == tenths(item.rarity) * 10 ? "\(tenths(item.rarity))%" : "\(tenths(item.rarity)).\(item.rarity - tenths(item.rarity) * 10)%")))
+func rarityText(item) = giftrarity.giftRarityText(item.rarity) ?? ""
 
 on appear() {
     if !started {

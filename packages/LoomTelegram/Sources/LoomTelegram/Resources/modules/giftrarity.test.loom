@@ -1,0 +1,9 @@
+import giftrarity from "telegram:giftrarity"
+
+test "a rarity has one name or percentage and one color" {
+    let values = [0, 1, 3, 10, 15, 100, 999, 1000, 1234]
+    expect(map(values, v => giftrarity.giftRarityText(v)) == ["<0.1%", "0.1%", "0.3%", "1%", "1.5%", "10%", "99.9%", "100%", "123.4%"])
+    expect(map(values, v => giftrarity.giftRarityColor(v)) == [nil, nil, nil, nil, nil, nil, nil, nil, nil])
+    expect(map(["uncommon", "rare", "epic", "legendary"], v => giftrarity.giftRarityColor(v)) == ["#22b447ff", "#25a3b9ff", "#af52deff", "#d57e32ff"])
+    expect(giftrarity.giftRarityText(nil) == nil && giftrarity.giftRarityColor(nil) == nil)
+}

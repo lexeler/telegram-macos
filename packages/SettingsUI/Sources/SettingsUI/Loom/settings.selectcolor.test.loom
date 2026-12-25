@@ -151,8 +151,8 @@ test "the purchase alert table lists the attributes with their rarity and the va
         ["title": "Backdrop", "value": "Midnight", "badge": "12%"],
         ["title": "Value", "value": "$12.50"]
     ])
-    expect(attributeRow(["kind": "model", "name": "M", "tier": "rare"]) == ["title": "Model", "value": "M", "badge": "rare", "badgeColor": "#25A3B9"])
-    expect(attributeRow(["kind": "pattern", "name": "M", "tier": "epic"]) == ["title": "Symbol", "value": "M", "badge": "epic", "badgeColor": "#AF52DE"])
+    expect(attributeRow(["kind": "model", "name": "M", "tier": "rare"]) == ["title": "Model", "value": "M", "badge": "rare", "badgeColor": "#25a3b9ff"])
+    expect(attributeRow(["kind": "pattern", "name": "M", "tier": "epic"]) == ["title": "Symbol", "value": "M", "badge": "epic", "badgeColor": "#af52deff"])
     expect(attributeRow(["kind": "backdrop", "name": "M", "tier": "legendary"]) == ["title": "Backdrop", "value": "M", "badge": "legendary", "badgeColor": "#D57E32"])
     expect(attributeRow(["kind": "model", "name": "M", "tier": "uncommon"]) == ["title": "Model", "value": "M", "badge": "uncommon", "badgeColor": "#22B447"])
     expect(rarityBadge(["permille": 1000]).badge == "100%" && rarityBadge(["permille": 5]).badge == "0.5%" && rarityBadge(["permille": 999]).badge == "99.9%")

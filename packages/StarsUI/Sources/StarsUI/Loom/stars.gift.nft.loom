@@ -27,6 +27,7 @@ import time
 import ui
 import "./stars.gift.link.loom"
 import navigate
+import giftrarity from "telegram:giftrarity"
 import "./stars.gift.message.loom"
 
 state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
@@ -615,15 +616,7 @@ on tableLink(target) {
 
 func giftTableBadge(color, action, text) = ["text": text, "color": color, "bg": substring(color, 0, 1) == "#" ? substring(color, 0, 7) + "33" : color + "@0.2", "action": action]
 
-func rarityPercent(permille) = permille == 0 ? "<0.1%"
-    : permille % 10 == 0 ? str(permille / 10) + "%"
-    : str(floor(permille / 10)) + "." + str(permille % 10) + "%"
-
-func rarityBadge(rarity) = rarity == "rare" ? giftTableBadge("#25a3b9ff", "", l10n("Gift.Unique.Rarity.Rare"))
-    : rarity == "epic" ? giftTableBadge("#af52deff", "", l10n("Gift.Unique.Rarity.Epic"))
-    : rarity == "legendary" ? giftTableBadge("#d57e32ff", "", l10n("Gift.Unique.Rarity.Legendary"))
-    : rarity == "uncommon" ? giftTableBadge("#22b447ff", "", l10n("Gift.Unique.Rarity.Uncommon"))
-    : giftTableBadge("accent", "", rarityPercent(rarity))
+func rarityBadge(rarity) = giftTableBadge(giftrarity.giftRarityColor(rarity) ?? "accent", "", giftrarity.giftRarityText(rarity))
 
 func attributeRow(attribute) = ["kind": attribute.kind, "id": attribute.kind + "." + str(attribute.index),
     "value": (attribute.name ?? attribute.value), "badge": rarityBadge(attribute.rarity),

@@ -346,8 +346,9 @@ test "the profile switch changes only when the server confirms, one change at a 
 }
 
 test "collectible attributes and rarities are worded and coloured here" {
-    expect(rarityText(15) == "1.5%" && rarityText(20) == "2%" && rarityText(0) == "<0.1%" && rarityText("epic") == "epic")
-    expect(rarityColor("rare") == "#25a3b9" && rarityColor("uncommon") == "#22b447" && rarityColor(12) == "accent")
+    let rows = map([0, 15, 20, 1000, "rare", "uncommon", nil], v => traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": v]], "attributes": [], "availability": nil, "hasNftGift": false]))
+    expect(map(rows, row => row.badgeText) == ["<0.1%", "1.5%", "2%", "100%", "rare", "uncommon", nil])
+    expect(map(rows, row => row.badgeColor) == ["accent", "accent", "accent", "accent", "#25a3b9ff", "#22b447ff", ""])
 }
 
 test "Fragment links match the old library" {

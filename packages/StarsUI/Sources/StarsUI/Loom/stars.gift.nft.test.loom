@@ -740,11 +740,7 @@ test "rarity badges match the legacy texts and colours" {
     expect(rarityBadge("legendary").bg == "#d57e3233")
     expect(rarityBadge("uncommon").text == "uncommon")
     expect(rarityBadge(15) == ["text": "1.5%", "color": "accent", "bg": "accent@0.2", "action": ""])
-    expect(rarityPercent(0) == "<0.1%")
-    expect(rarityPercent(3) == "0.3%")
-    expect(rarityPercent(10) == "1%")
-    expect(rarityPercent(1000) == "100%")
-    expect(rarityPercent(1234) == "123.4%")
+    expect(map([0, 3, 10, 1000, 1234], v => rarityBadge(v).text) == ["<0.1%", "0.3%", "1%", "100%", "123.4%"])
     expect(attributeRow(["kind": "model", "index": 2, "value": "Cozy", "rarity": 15]).id == "model.2")
 }
 

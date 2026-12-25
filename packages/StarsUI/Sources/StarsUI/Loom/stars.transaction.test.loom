@@ -241,3 +241,8 @@ test "the profile button of a profile gift without a Stars value changes its vis
     handle("action")
     expectCall("gifts.toggleSaved", count: 1)
 }
+
+test "a gift attribute is named or given as a percentage, with its color" {
+    expect(map([0, 3, 15, 1000, "legendary"], v => attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": v]).badgeText) == ["<0.1%", "0.3%", "1.5%", "100%", "legendary"])
+    expect(map([15, "epic"], v => rarityInk(v)) == ["accent", "#af52deff"])
+}

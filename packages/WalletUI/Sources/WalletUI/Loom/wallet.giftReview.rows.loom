@@ -1,7 +1,7 @@
 import text
 import "./wallet.gram-format.loom"
 import "./wallet.fiat-format.loom"
-import "./wallet.rarity.loom"
+import giftrarity from "telegram:giftrarity"
 
 func reviewTon(r, value) = gramAmount(value, r.decimal, r.grouping, 9)
 func reviewPercent(r) = " (" + (r.locale == nil ? formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2) : formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2, r.locale)) + ")"
@@ -40,7 +40,7 @@ func onchainRows(r) = r.action == "cancel" ? onchainCancelRows(r)
         + (r.gasless == nil ? [] : [reviewGramRow(r, l10n("WalletUI.Integration.GaslessAlternative"), r.gasless, "")]) + [onchainAddressRow(r)]
 
 func attributeLabel(type) = l10n(type == "model" ? "Gift.Unique.Model" : type == "pattern" ? "Gift.Unique.Symbol" : "Gift.Unique.Backdrop")
-func attributeRows(r, type) = map(filter(r.attributes ?? [], a => a.type == type), a => reviewRow(attributeLabel(type), a.name, "", false, false, rarityText(a.rarity), rarityColor(a.rarity)))
+func attributeRows(r, type) = map(filter(r.attributes ?? [], a => a.type == type), a => reviewRow(attributeLabel(type), a.name, "", false, false, giftrarity.giftRarityText(a.rarity), giftrarity.giftRarityColor(a.rarity) ?? "accent"))
 
 func offerFiat(r) = (r.usdRate ?? 0) <= 0 || r.amount * r.usdRate * 0 != 0 ? "" : " (" + walletTonFiat(r.amount, r.usdRate, "$", r.decimal, r.grouping, 0) + ")"
 
