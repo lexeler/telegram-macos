@@ -1,13 +1,9 @@
 {
-  "files_total": 1,
-  "types_total": 1,
+  "files_total": 0,
+  "types_total": 0,
   "portables_total": 21,
-  "files": [
-    "packages/RichTextEditorViews/Sources/RichTextEditorViews/PortableEditor.swift"
-  ],
-  "types": [
-    "RichTextEditorViews/PaintedBlock"
-  ],
+  "files": [],
+  "types": [],
   "portables": [
     "packages/CallVideoLayer/Sources/Portable/CallVideoBackdrop.swift",
     "packages/CallVideoLayer/Sources/Portable/PeerCallWindow.swift",

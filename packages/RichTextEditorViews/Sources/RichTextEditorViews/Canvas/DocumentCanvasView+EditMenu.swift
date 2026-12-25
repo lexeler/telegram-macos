@@ -132,53 +132,55 @@ extension DocumentCanvasSession {
 
     #if os(macOS)
     func allowsCommand(_ action: Selector) -> Bool? { allowsCommand(named: NSStringFromSelector(action)) }
-    func performCommand(_ action: Selector, sender _: Any?) -> Bool { performCommand(NSStringFromSelector(action)) }
+    func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action), sender: sender) }
     #else
     var string: String { text(inGlobalRange: 0, documentSize) }
     func select(_ range: NSRange) { accessibilitySelect(range) }
     func paste(_ text: String) { insert(text, replacing: NSRange(location: NSNotFound, length: 0)) }
     #endif
 
-    func performCommand(_ name: String) -> Bool {
+    func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
+
+    func performCommand(_ name: String, sender: Any?) -> Bool {
         switch name {
         case "cancelOperation:":
             guard hasMarkedText() else { return false }
             cancelMarkedText()
         case "undo:": effectiveUndoManager?.undo()
         case "redo:": effectiveUndoManager?.redo()
-        case "copy:": copy(nil)
-        case "cut:": cut(nil)
-        case "paste:": paste(nil)
-        case "selectAll:": selectAll(nil)
-        case "toggleBoldface:": toggleBoldface(nil)
-        case "toggleItalics:": toggleItalics(nil)
-        case "toggleUnderline:": toggleUnderline(nil)
-        case "moveLeft:": moveLeft(nil)
-        case "moveRight:": moveRight(nil)
-        case "moveUp:": moveUp(nil)
-        case "moveDown:": moveDown(nil)
-        case "moveLeftAndModifySelection:": moveLeftAndModifySelection(nil)
-        case "moveRightAndModifySelection:": moveRightAndModifySelection(nil)
-        case "moveUpAndModifySelection:": moveUpAndModifySelection(nil)
-        case "moveDownAndModifySelection:": moveDownAndModifySelection(nil)
-        case "moveWordLeft:": moveWordLeft(nil)
-        case "moveWordRight:": moveWordRight(nil)
-        case "moveWordLeftAndModifySelection:": moveWordLeftAndModifySelection(nil)
-        case "moveWordRightAndModifySelection:": moveWordRightAndModifySelection(nil)
-        case "moveToLeftEndOfLine:": moveToLeftEndOfLine(nil)
-        case "moveToRightEndOfLine:": moveToRightEndOfLine(nil)
-        case "moveToLeftEndOfLineAndModifySelection:": moveToLeftEndOfLineAndModifySelection(nil)
-        case "moveToRightEndOfLineAndModifySelection:": moveToRightEndOfLineAndModifySelection(nil)
-        case "moveToBeginningOfDocument:": moveToBeginningOfDocument(nil)
-        case "moveToEndOfDocument:": moveToEndOfDocument(nil)
-        case "moveToBeginningOfDocumentAndModifySelection:": moveToBeginningOfDocumentAndModifySelection(nil)
-        case "moveToEndOfDocumentAndModifySelection:": moveToEndOfDocumentAndModifySelection(nil)
-        case "insertNewline:": insertNewline(nil)
-        case "deleteBackward:": deleteBackward(nil)
-        case "deleteForward:": deleteForward(nil)
-        case "deleteWordBackward:": deleteWordBackward(nil)
-        case "insertTab:": insertTab(nil)
-        case "insertBacktab:": insertBacktab(nil)
+        case "copy:": copy(sender)
+        case "cut:": cut(sender)
+        case "paste:": paste(sender)
+        case "selectAll:": selectAll(sender)
+        case "toggleBoldface:": toggleBoldface(sender)
+        case "toggleItalics:": toggleItalics(sender)
+        case "toggleUnderline:": toggleUnderline(sender)
+        case "moveLeft:": moveLeft(sender)
+        case "moveRight:": moveRight(sender)
+        case "moveUp:": moveUp(sender)
+        case "moveDown:": moveDown(sender)
+        case "moveLeftAndModifySelection:": moveLeftAndModifySelection(sender)
+        case "moveRightAndModifySelection:": moveRightAndModifySelection(sender)
+        case "moveUpAndModifySelection:": moveUpAndModifySelection(sender)
+        case "moveDownAndModifySelection:": moveDownAndModifySelection(sender)
+        case "moveWordLeft:": moveWordLeft(sender)
+        case "moveWordRight:": moveWordRight(sender)
+        case "moveWordLeftAndModifySelection:": moveWordLeftAndModifySelection(sender)
+        case "moveWordRightAndModifySelection:": moveWordRightAndModifySelection(sender)
+        case "moveToLeftEndOfLine:": moveToLeftEndOfLine(sender)
+        case "moveToRightEndOfLine:": moveToRightEndOfLine(sender)
+        case "moveToLeftEndOfLineAndModifySelection:": moveToLeftEndOfLineAndModifySelection(sender)
+        case "moveToRightEndOfLineAndModifySelection:": moveToRightEndOfLineAndModifySelection(sender)
+        case "moveToBeginningOfDocument:": moveToBeginningOfDocument(sender)
+        case "moveToEndOfDocument:": moveToEndOfDocument(sender)
+        case "moveToBeginningOfDocumentAndModifySelection:": moveToBeginningOfDocumentAndModifySelection(sender)
+        case "moveToEndOfDocumentAndModifySelection:": moveToEndOfDocumentAndModifySelection(sender)
+        case "insertNewline:": insertNewline(sender)
+        case "deleteBackward:": deleteBackward(sender)
+        case "deleteForward:": deleteForward(sender)
+        case "deleteWordBackward:": deleteWordBackward(sender)
+        case "insertTab:": insertTab(sender)
+        case "insertBacktab:": insertBacktab(sender)
         default: return false
         }
         return true
