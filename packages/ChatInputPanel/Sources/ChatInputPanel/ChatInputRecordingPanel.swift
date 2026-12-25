@@ -287,7 +287,7 @@ final class ChatInputRecordingPanel {
     }
 
     private var overlayPointer: [Value] {
-        guard let content = overlayWindow?.contentHost, let point = pointerInOverlay.map({ content.point($0, fromHost: nil) }) else { return [.null, .null] }
+        guard let content = overlayWindow?.contentHost, let point = pointerInOverlay.map({ content.documentPoint(fromWindow: $0) }) else { return [.null, .null] }
         return [loomD(point.x), loomD(point.y)]
     }
 
@@ -316,10 +316,10 @@ final class ChatInputRecordingPanel {
 
     func pushOverlay(_ motion: Value = .null) {
         guard let overlayScreen, let content = overlayWindow?.contentHost else { return }
-        let center = content.point(sendButtonCenterInOverlaySpace, fromHost: nil)
+        let center = content.documentPoint(fromWindow: sendButtonCenterInOverlaySpace)
         var anchor: CGFloat?
         if let columnAnchor, let overlayWindow, let window = attachedWindow {
-            anchor = content.point(overlayWindow.point(columnAnchor, from: window), fromHost: nil).y
+            anchor = content.documentPoint(fromWindow: overlayWindow.point(columnAnchor, from: window)).y
         }
         let pointer = overlayPointer
         let value = OverlayFacts(
@@ -471,7 +471,7 @@ final class ChatInputRecordingPanel {
 
     private func handleDrag() {
         guard let parent, let content = overlayWindow?.contentHost else { return }
-        let start = content.point(startMouseLocation, fromHost: nil), location = content.point(parent.pointerLocation, fromHost: nil)
+        let start = content.documentPoint(fromWindow: startMouseLocation), location = content.documentPoint(fromWindow: parent.pointerLocation)
         dragged(dx: start.x - location.x, dy: start.y - location.y)
     }
 
