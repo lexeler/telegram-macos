@@ -98,14 +98,12 @@ let hookInstallers: [() -> Void] = [
     installNotificationListenerHooks,
     installAppLinks,
     installInstantPageRenderHooks,
-    installMediaRenderHooks,
     installLottieRenderHooks,
     {
         DispatchQueue.global(qos: .userInitiated).async {
             ImageDecodeClient.shared.prewarm()
         }
     },
-    installLockdownChatNavigation,
     installMessageTextUtilsHooks,
     installCallUIHooks,
     installStarsUIHooks,
