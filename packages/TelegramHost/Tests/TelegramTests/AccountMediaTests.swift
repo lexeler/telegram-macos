@@ -469,6 +469,18 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(main.shell.isChatPane(try XCTUnwrap(LoomScreens.controller("settings.general", context: context) as? LoomScreenHost)))
     }
 
+    func testTheTabBarIsLaidOutAgainWhenTheThemeChanges() {
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600))
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let main = MainWindow(StartContext(Self.account, shared: Self.shared, window: window, environment: environment), window: window)
+        defer { main.close() }
+        let tabs = main.shell.tabController.controller.view
+        tabs.needsLayout = false
+        main.shell.themeChanged()
+        XCTAssertTrue(tabs.needsLayout)
+    }
+
     func testTheStartInstallsTheRecorder() throws {
         let usual = VideoRecorderPresentationHooks.shared
         defer { VideoRecorderPresentationHooks.shared = usual }

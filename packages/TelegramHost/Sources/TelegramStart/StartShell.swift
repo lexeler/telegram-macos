@@ -11,6 +11,11 @@ final class StartShell: MainShellCore<StartContext> {
         super.isChatPane(page) || ChatController<StartContext>.binding(page) != nil
     }
 
+    /// The bar of the tabs draws its icons and its colours when it is laid out, so a new theme has to ask for that.
+    override func themeChanged() {
+        tabController.controller.view.needsLayout = true
+    }
+
     override func performSettingsAction(_ action: String) {
         switch action {
         case "toggleDark": toggleDarkMode(context: context)
