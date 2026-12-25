@@ -129,6 +129,39 @@ final class WidgetServiceTests: XCTestCase {
         wait("the neighbour goes on") { other.frames.count > count && middle(other.frames.last) == [255, 0, 0, 255] }
     }
 
+    /// A widget with a canvas of 64 MB.
+    private static let canvas = """
+    {"type":"ops","ops":[{"op":"el","id":2,"tag":"html","adopt":"html","attrs":[]},{"op":"el","id":4,"tag":"body","adopt":"body","attrs":[]},
+    {"op":"el","id":20,"tag":"canvas","attrs":[["width","4096"],["height","4096"],["style","width:64px;height:64px"]]},{"op":"ins","parent":4,"id":20,"before":null},
+    {"op":"canvas","id":20,"cmds":[["s","fillStyle","#00ff00"],["c","fillRect",0,0,4096,4096]]}]}
+    """
+
+    func testWidgetsThatTakeTooMuchEndAloneAndGiveTheirRoomBack() {
+        let earlier = Set(HelperProcesses.running(WidgetServiceHelper.name)), host = Host(), small = widget(host)
+        defer { small.destroy() }
+        small.send(Self.page("background:#f00"))
+        wait("the small widget's frame") { !host.frames.isEmpty }
+        let helper = HelperProcesses.running(WidgetServiceHelper.name).filter { !earlier.contains($0) }
+        for round in 1...2 {
+            var large: [(widget: RemoteWidgetRenderer, host: Host)] = []
+            for _ in 0..<20 {
+                let host = Host(), widget = widget(host)
+                large.append((widget, host))
+                widget.send(Self.canvas)
+                wait("a large widget is drawn or ends") { !host.frames.isEmpty || widget.deathReason != nil }
+            }
+            XCTAssertFalse(large[0].host.frames.isEmpty, "there is room for a large widget in round \(round)")
+            for item in large { item.widget.send(#"{"type":"query","qid":7,"query":{"q":"rect","id":4}}"#) }
+            wait("the ones that took too much end") { large.contains { $0.widget.deathReason != nil } }
+            XCTAssertTrue(large.contains { $0.widget.deathReason == nil })
+            for item in large { item.widget.destroy() }
+        }
+        small.send(##"{"type":"ops","ops":[{"op":"style","id":10,"name":"background","value":"#00f"}]}"##)
+        wait("the small widget goes on") { middle(host.frames.last) == [255, 0, 0, 255] }
+        XCTAssertNil(small.deathReason)
+        XCTAssertEqual(HelperProcesses.running(WidgetServiceHelper.name).filter { !earlier.contains($0) }, helper, "it is the same helper all the time")
+    }
+
     func testAKilledHelperIsReplacedForTheNextWidget() throws {
         let earlier = Set(HelperProcesses.running(WidgetServiceHelper.name)), host = Host(), first = widget(host)
         first.send(Self.page("background:#f00"))

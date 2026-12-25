@@ -304,7 +304,11 @@ impl Painter {
         (self.transform, self.is_hidden, self.refused_clips) = (layer.transform, layer.is_hidden, layer.refused_clips);
         let Some((below, _)) = layer.below else { return };
         let above = std::mem::replace(&mut self.pixels, below);
-        if !self.intersect(rounded(shape), FillRule::Winding) { return }
+        // Without room for the shape a filter's result is cut by the clip around it alone; a backdrop stays as it was.
+        if !self.intersect(rounded(shape), FillRule::Winding) {
+            if is_backdrop { return }
+            self.clips.push(self.clips.last().cloned().flatten());
+        }
         let how = PixmapPaint { blend_mode: if is_backdrop { BlendMode::Source } else { BlendMode::SourceOver }, ..PixmapPaint::default() };
         self.pixels.draw_pixmap(0, 0, above.as_ref(), &how, Transform::identity(), self.clips.last().and_then(Option::as_deref));
         self.clips.pop();
