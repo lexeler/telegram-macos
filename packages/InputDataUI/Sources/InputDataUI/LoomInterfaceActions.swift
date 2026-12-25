@@ -170,6 +170,11 @@ public enum LoomInterfaceActions {
             if let publish = screen.onPublish { publish(args.first ?? .null) } else { screen.onResult?(args.first ?? .null) }
         }
         libraries.implementAction("ui.done") { args, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(args.first ?? .null) }
+        libraries.implementAction("navigate.back") { _, call in
+            guard let screen = call.ownerScreen else { return }
+            if let modal = screen.modal, screen.popFromStack == nil { modal.close() } else { screen.leave() }
+        }
+        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) ?? call.fail(.string("unsupported")) }
         libraries.implementAction("ui.push") { args, call in
             guard let (screen, id, state) = call.page(args), !host.opens(id, state) else { return }
             screen.pushPage(id, state: state, event: args.count > 2 ? args[2].text : "")

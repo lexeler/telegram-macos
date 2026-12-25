@@ -646,11 +646,6 @@ let telegramLoomLibraries: LoomLibraries = {
         _ = context.engine.accountData.updatePersonalChannel(personalChannel: channel).startStandalone()
     }
     libraries.implementAction("navigate.createChannel") { _, call in account(call)?.composeCreateChannel() }
-    libraries.implementAction("navigate.back") { _, call in
-        guard let view = call.origin as? PlatformHost, let screen = LoomScreenController.owner(of: view) else { return }
-        if let modal = screen.modal, screen.popFromStack == nil { modal.close() } else { screen.leave() }
-    }
-    libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) ?? call.fail(.string("unsupported")) }
     libraries.implement("app.grams") { args in
         guard let amount = args.first?.asInt else { return .null }
         return .string(formatTonAmountText(Int64(amount), maxDecimalPositions: nil))
