@@ -145,6 +145,7 @@ public enum AppHooks {
             LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
         }
         installNews()
+        installPeerInfo()
         register(.articleData, or: nil) { context, article in
             context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
                 article?.subscribe(source, widths: widths, update: update) ?? {}
