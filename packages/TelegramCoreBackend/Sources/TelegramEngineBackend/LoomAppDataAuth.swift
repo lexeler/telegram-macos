@@ -131,12 +131,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
-    public static func stateAfterSendCodeTimeout(_ state: State) -> State {
-        var state = state
-        state.locked = false
-        return state
-    }
-
     public static func renderNeedsLoginToken(_ state: State) -> Bool {
         state.tokenAvailable && state.qrEnabled && state.tokenResult == nil
     }
@@ -748,7 +742,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func passkeyAvailable(in state: State) -> Bool {
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         return state.passkeyChallengeData != nil && state.passkeyWindowDismissed
         #else
         return false
@@ -756,7 +750,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func triggerPasskeyLogin() {
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         if #available(macOS 12.0, *), let challengeData = stateValue.with({ $0.passkeyChallengeData }) {
             performPasskeyLogin(challengeData: challengeData)
         }
@@ -766,7 +760,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private func updateTokenStep(_ token: AuthTransferExportedToken?, state: State) {
         qrToken = token?.value.base64EncodedString()
         qrUpdatedAt = ProcessInfo.processInfo.systemUptime
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         qrPasskey = passkeyAvailable(in: state)
         #endif
         qrReady = true
@@ -1011,23 +1005,20 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         stepRequestDisposable.set(nil)
         updateState { $0.locked = true }
         let signal = sendAuthorizationCode(accountManager: accountManager, account: account, phoneNumber: phoneNumber, apiId: hooks.apiId, apiHash: hooks.apiHash, pushNotificationConfiguration: nil, firebaseSecretStream: .never(), syncContacts: false, forcedPasswordSetupNotice: { _ in nil })
-            |> mapError(Optional.init)
-            |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(nil))
+            |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(.timeout))
             |> deliverOnMainQueue
 
         actionDisposable.set(signal.start(next: { [weak self] result in
             self?.modifyState(Self.stateAfterSentCode)
             if case let .sentCode(nextAccount) = result { self?.account = nextAccount }
-        }, error: { [weak self] error in
-            guard let self else { return }
-            if let error {
-                self.updateState { $0.error = error; $0.locked = false }
-            } else {
-                self.modifyState(Self.stateAfterSendCodeTimeout)
-                self.publishPrompt("connectionError", value: phoneNumber)
-            }
-        }))
+        }, error: { [weak self] in self?.receiveSendCodeError($0, phoneNumber: phoneNumber) }))
         _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: SystemLanguage.current.code).start()
+    }
+
+    func receiveSendCodeError(_ error: AuthorizationCodeRequestError, phoneNumber: String) {
+        let isUnreachable = error == .timeout
+        updateState { $0.error = isUnreachable ? nil : error; $0.locked = false }
+        if isUnreachable { publishPrompt("connectionError", value: phoneNumber) }
     }
 
     private func parsePasskeyData(_ passkeyDataString: String) -> PasskeyChallengeData? {
@@ -1045,7 +1036,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func checkPasskeyAvailabilityIfNeeded(in state: State) {
-        #if APP_STORE || os(Linux)
+        #if APP_STORE || os(Linux) || os(Windows)
         guard #available(macOS 12.0, *), state.passkeyChallengeData == nil, !passkeyAvailabilityRequested else { return }
         passkeyAvailabilityRequested = true
         passkeyDisposable.set((engine.auth.requestPasskeyLoginData(apiId: hooks.apiId, apiHash: hooks.apiHash) |> deliverOnMainQueue).start(next: { [weak self] in self?.receivePasskeyData($0) }))
@@ -1055,7 +1046,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     func receivePasskeyData(_ passkeyDataString: String?) {
         let challengeData = passkeyDataString.flatMap { parsePasskeyData($0) }
         updateState { $0.passkeyChallengeData = challengeData }
-        #if os(Linux)
+        #if os(Linux) || os(Windows)
         updateState { $0.passkeyWindowDismissed = Platform.current.passkeys.isAvailable }
         #else
         if let challengeData { performPasskeyLogin(challengeData: challengeData) }

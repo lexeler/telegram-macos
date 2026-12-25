@@ -29,6 +29,7 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
+    ("ChatCore", "../ChatCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
@@ -71,7 +72,7 @@ package = Package(
         .testTarget(
             name: "PreviewSenderUITests",
             dependencies: [
-                "PreviewSenderUI",
+                "PreviewSenderRules", "PreviewSenderUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),

@@ -15,7 +15,7 @@ public protocol WindowsClipboardTransport: AnyObject {
     var sequenceNumber: UInt32 { get }
     func availableFormats() -> [WindowsClipboardFormat]
     func read(_ format: WindowsClipboardFormat) -> Data?
-    func write(_ entries: [WindowsClipboardEntry]) -> Bool
+    func write(_ entries: [WindowsClipboardEntry], expecting sequence: UInt32?) -> Bool
 }
 
 public final class WindowsPasteboard: PlatformPasteboard {
@@ -84,7 +84,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int {
         let concealed = types.contains(.concealed)
         let entries = concealed ? Self.privacyEntries() : []
-        let wrote = transport.write(entries)
+        let wrote = transport.write(entries, expecting: nil)
         let sequence = transport.sequenceNumber
         lock.lock()
         ownedSequence = wrote ? sequence : nil
@@ -102,14 +102,14 @@ public final class WindowsPasteboard: PlatformPasteboard {
         let isMarked = addsConcealed && transport.availableFormats().contains(.excludeFromMonitor)
         var pendingCommit: [WindowsClipboardEntry]?
         lock.lock()
-        forgetReplacedCopyLocked(sequenceBefore)
         if addsConcealed {
+            forgetReplacedCopyLocked(sequenceBefore)
             isConcealed = true
             if ownedSequence != nil && !isMarked { pendingCommit = buildEntriesLocked() }
         }
         lock.unlock()
         if let entries = pendingCommit {
-            if transport.write(entries) {
+            if transport.write(entries, expecting: sequenceBefore) {
                 let updated = transport.sequenceNumber
                 lock.lock()
                 ownedSequence = updated
@@ -272,7 +272,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
 
     private func replaceClipboard(with entries: [WindowsClipboardEntry], concealed: Bool) -> Bool {
         let payload = concealed ? entries + Self.privacyEntries() : entries
-        guard transport.write(payload) else {
+        guard transport.write(payload, expecting: nil) else {
             lock.lock()
             ownedSequence = nil
             stagedOrder = []
@@ -294,9 +294,15 @@ public final class WindowsPasteboard: PlatformPasteboard {
     private func commit(format: WindowsClipboardFormat, data: Data?, marksConcealed: Bool) -> Bool {
         let sequenceBefore = transport.sequenceNumber
         lock.lock()
-        forgetReplacedCopyLocked(sequenceBefore)
+        let isPart = !stagedOrder.isEmpty && (data == nil || stagedOrder != [format])
+        let isLate = isPart && ownedSequence != sequenceBefore
+        if marksConcealed || !isLate { forgetReplacedCopyLocked(sequenceBefore) }
         let nextConcealed = isConcealed || marksConcealed
         isConcealed = nextConcealed
+        guard !isLate else {
+            lock.unlock()
+            return false
+        }
         var nextOrder = stagedOrder
         var nextData = stagedData
         if let data {
@@ -314,7 +320,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
         }
         lock.unlock()
 
-        guard transport.write(entries) else { return false }
+        guard transport.write(entries, expecting: isPart ? sequenceBefore : nil) else { return false }
         let sequenceAfter = transport.sequenceNumber
         lock.lock()
         ownedSequence = sequenceAfter
@@ -350,12 +356,13 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     private static func imageEntries(from image: PlatformImage) -> [WindowsClipboardEntry] {
-        guard WindowsClipboardCodec.dibPixelByteCount(width: image.width, height: image.height) != nil,
+        let fitsBitmap = WindowsClipboardCodec.dibPixelByteCount(width: image.width, height: image.height) != nil
+        guard image.height > 0, image.width <= WindowsClipboardCodec.maxImagePixels / image.height,
               let pixels = image.pixels(width: image.width, height: image.height, colorSpace: .sRGB)
                 ?? image.pixels(width: image.width, height: image.height)
                 ?? image.pixels else { return [] }
         var entries: [WindowsClipboardEntry] = []
-        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels, compressed: false),
+        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels, compressed: !fitsBitmap),
            png.count <= WindowsClipboardCodec.maxPayloadBytes {
             entries.append(WindowsClipboardEntry(format: .png, data: png))
         }

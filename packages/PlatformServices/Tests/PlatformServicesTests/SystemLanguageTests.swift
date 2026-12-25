@@ -42,6 +42,20 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(language.formatsIdentifier, "uk-UA")
     }
 
+    func testTheLanguageForTheServerHasARegion() {
+        for (environment, expected) in [
+            (["LANG": "de_DE.UTF-8"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LANGUAGE": "de_DE:en"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LANGUAGE": "de:en"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8"], "pt-BR"),
+            (["LANG": "C"], "en"), (["LANG": "C.UTF-8", "LANGUAGE": "de"], "en"), (["LANG": "POSIX"], "en"), ([:], "en"),
+        ] {
+            XCTAssertEqual(SystemLanguage(environment: environment).regionalIdentifier, expected, "\(environment)")
+        }
+        XCTAssertEqual(SystemLanguage(preferred: ["de-DE"], formats: "en-US").regionalIdentifier, "de-DE")
+        XCTAssertEqual(SystemLanguage(preferred: ["de"], formats: "de-CH").regionalIdentifier, "de-CH")
+    }
+
     func testTheRegionOfTheFormatsLeavesTheLanguageAlone() {
         let language = SystemLanguage(preferred: ["en-US"], formats: "ru-RU")
         XCTAssertEqual(language.identifier, "en-US")
@@ -82,6 +96,32 @@ final class SystemLanguageTests: XCTestCase {
             XCTAssertEqual(time.contains("AM") || time.contains("PM"), expected, time)
         }
     }
+
+    func testDatesAreWrittenInTheLanguageOfTheFormats() {
+        let day = Date(timeIntervalSince1970: 1_700_038_800)
+        for (language, long, medium) in [
+            ("ru_RU.UTF-8", "15 ноября 2023 г.", "15 нояб. 2023 г."), ("de_DE.UTF-8", "15. November 2023", "15.11.2023"),
+            ("en_US.UTF-8", "November 15, 2023", "Nov 15, 2023"), ("fr_FR.UTF-8", "15 novembre 2023", "15 nov. 2023"),
+        ] {
+            let locale = SystemLanguage(environment: ["LANG": language]).locale
+            for (style, expected) in [(DateFormatter.Style.long, long), (.medium, medium)] {
+                let written = SystemLanguage.string(from: day, dateStyle: style, locale: locale)
+                XCTAssertEqual(written.split(whereSeparator: \.isWhitespace).joined(separator: " "), expected)
+            }
+        }
+    }
+
+    #if !canImport(Darwin)
+    func testFileSizesAreWrittenInTheLanguageOfTheFormats() {
+        for (language, sizes) in [
+            ("ru_RU.UTF-8", ["512 байт", "12 кБ", "1,2 МБ"]), ("de_DE.UTF-8", ["512 Byte", "12 KB", "1,2 MB"]), ("en_US.UTF-8", ["512 bytes", "12 KB", "1.2 MB"]),
+        ] {
+            let locale = SystemLanguage(environment: ["LANG": language]).locale
+            let written = [512, 12_000, 1_234_567].map { SystemLanguage.fileSize($0, locale: locale).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            XCTAssertEqual(written, sizes)
+        }
+    }
+    #endif
 
     func testNamesAreInTheOrderOfTheLanguage() {
         for (language, names) in [

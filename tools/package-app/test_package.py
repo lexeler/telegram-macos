@@ -272,9 +272,10 @@ class TelegramPackageTests(unittest.TestCase):
         app = package.App(HOST)
         build = package.load(app.script)
         sources = [(HOST / source.partition("#")[0]).resolve() for source in app.licenses.values()]
+        ffmpeg = build.FFMPEG.resolve()
         for codec in package.load(build.CALLS).FFMPEG:
-            self.assertTrue(any(source.is_relative_to(build.FFMPEG) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
-        later = [build.FFMPEG]
+            self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
+        later = [ffmpeg]
         if not (REPOSITORY / "submodules/telegram-ios/third-party").is_dir():
             later.append(REPOSITORY / "submodules/telegram-ios")
         for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie"):
@@ -292,6 +293,15 @@ class TelegramPackageTests(unittest.TestCase):
             self.assertEqual((output / "zoneinfo/zoneinfo64.res").is_file(), loom)
             self.assertGreater((output / "en.lproj/Localizable.strings").stat().st_size, 0)
             self.assertEqual({path.name for path in output.glob("*.lproj")}, {path.parent.name for path in (REPOSITORY / "Telegram-Mac").glob("*.lproj/Localizable.strings")})
+
+    def test_the_build_script_finds_its_neighbours_when_it_is_loaded_from_elsewhere(self):
+        path = [entry for entry in sys.path if Path(entry).resolve() != HOST]
+        self.addCleanup(os.chdir, os.getcwd())
+        with tempfile.TemporaryDirectory() as elsewhere, patch.object(sys, "path", path), patch.dict(sys.modules):
+            sys.modules.pop("mac", None)
+            os.chdir(elsewhere)
+            self.assertEqual(package.load(HOST / "build.py").mac.__file__, str(HOST / "mac.py"))
+            os.chdir(REPOSITORY)
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)

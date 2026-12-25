@@ -1,7 +1,6 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -10,31 +9,26 @@ let portableOnly = true
 #endif
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let core = portableOnly ? ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"] : ["SharedCore"]
-let rules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")]
-    + core.map { .product(name: $0, package: portableOnly ? "TelegramEngine" : $0) }
-let rulesTargets: [Target] = portableOnly && engine.isEmpty ? [] : [
-    .target(name: "SettingsRules", dependencies: rules + ["SettingsState"]),
-    .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"]),
-]
-let rulesPackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI")]
 let package: Package
-if portableOnly {
+if portableOnly && engine.isEmpty {
 package = Package(
     name: "SettingsUI",
-    products: ["SettingsState", "SettingsUI"].map { .library(name: $0, targets: [$0]) } + (engine.isEmpty ? [] : [.library(name: "SettingsRules", targets: ["SettingsRules"])]),
-    dependencies: rulesPackages + [.package(path: "../Strings")],
-    targets: rulesTargets + [
+    dependencies: [.package(path: "../Strings")],
+    targets: [
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")],
-                path: "Sources/SettingsUI", exclude: ["Loom"], sources: ["SearchRouting"],
-                plugins: engine.isEmpty ? [] : [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+                path: "Sources/SettingsUI", exclude: ["Loom"], sources: ["SearchRouting"]),
         .testTarget(name: "SettingsUIAccountResetTests", dependencies: ["SettingsUI"],
                     path: "Tests/SettingsUIAccountResetTests/SearchRouting"),
     ]
 )
 } else {
+let rules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "SharedCore", package: "SharedCore")]
+    + (portableOnly ? ["ClientNative", "NetworkPrimitives", "WebProxyTransport"].map { .product(name: $0, package: "TelegramEngine") } : [])
+let otherPlatforms = portableOnly ? [] : ["Portable"]
+let enginePackage: [Package.Dependency] = portableOnly ? [.package(name: "TelegramEngine", path: engine)] : []
+let macOnly = portableOnly ? [] : ["InputTextView", "LoomAppKit"]
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("AssistantStudio", "../AssistantStudio"),
@@ -66,13 +60,14 @@ package = Package(
         .library(name: "AccountResetSupport", targets: ["AccountResetSupport"]),
     ],
     dependencies: [
-        .package(name: "InputTextView", path: "../InputTextView"),
         .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: rulesTargets + [
+    ] + enginePackage + macOnly.map { .package(name: $0, path: "../" + $0) } + deps.map { .package(name: $0.0, path: $0.1) },
+    targets: [
+        .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: otherPlatforms),
+        .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: otherPlatforms),
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(
@@ -89,7 +84,6 @@ package = Package(
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
-                .product(name: "HiddenSpace", package: "HiddenChats"),
                 .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",
@@ -120,10 +114,10 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-                .product(name: "InputTextView", package: "InputTextView"),
-                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ],
-            path: "Tests/SettingsUIAccountResetTests"),
+                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
+            ] + macOnly.map { .product(name: $0, package: $0) },
+            path: "Tests/SettingsUIAccountResetTests",
+            exclude: portableOnly ? ["BirthdayFocusTests.swift"] : []),
     ]
 )
 }
