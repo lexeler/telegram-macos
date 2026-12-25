@@ -40,6 +40,7 @@ public final class TelegramStart {
     private let libraries: StartLibraries
     private let settings = UserDefaults.settings
     private let interfaceScale = StartInterfaceScale()
+    private let screenScale = StartScale(frame: .zero)
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
@@ -67,10 +68,13 @@ public final class TelegramStart {
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
         language = AppLanguage(in: folder)
         shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, warn: warn)
+        System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         LottieRemoteHooks.install(log: warn)
         LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
         window = PortableWindow(size: size)
+        window.backingScaleFactor = System.backingScale
+        window.root.addSubview(screenScale)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared.accountManager, window: window)
@@ -87,6 +91,8 @@ public final class TelegramStart {
         ChatListUIHooks.install(.placeholder)
         StartChat.install()
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
+        KeyboardShortcutsCatalog.install()
+        StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
         navigation.viewWillAppear(false)
@@ -104,7 +110,8 @@ public final class TelegramStart {
         let observation = application.observeAppearance { changes.set(true) }
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
-        subscriptions.add((themeSettingsView(accountManager: shared.accountManager) |> deliverOnMainQueue).start(next: { telegramUpdateTheme(updateTheme(with: $0), animated: false) }))
+        let themes = resolvedThemeInputs(settings: themeSettingsView(accountManager: shared.accountManager), backingScale: screenScale.scale, systemColors: systemThemeColorsSignal())
+        subscriptions.add(themes.start(next: { telegramUpdateTheme(updateTheme(with: $0, resolvedSystemPalette: $0.palette, scaleFactor: $1), animated: false) }))
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
             window.root.backgroundColor = $0.presentation.colors.background.cgColor
             for pages in [navigation, self?.main?.pages] { pages?.applyAppearance($0.presentation) }
