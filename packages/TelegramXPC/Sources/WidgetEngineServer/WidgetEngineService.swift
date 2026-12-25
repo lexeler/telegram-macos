@@ -1,8 +1,13 @@
+import LoomAssetCore
+#if canImport(LoomAssetServer)
 import LoomAssetServer
+#endif
 import LoomAssetWire
 import Foundation
 import PlatformServices
+#if canImport(ServiceSandbox)
 import ServiceSandbox
+#endif
 import WidgetSandbox
 import WidgetSandboxProtocol
 import WidgetSandboxNova
@@ -26,6 +31,19 @@ public final class WidgetEngineService {
         self.resources = resources
     }
 
+    public static func resources(inFolder folder: URL) -> SandboxResources? {
+        let manager = FileManager.default
+        for name in ["WidgetSandbox_WidgetSandboxResources.resources", SandboxResources.resourceBundleName] {
+            let scripts = folder.appendingPathComponent(name).appendingPathComponent("WidgetJS")
+            func text(_ file: String) -> String? { try? String(contentsOf: scripts.appendingPathComponent(file), encoding: .utf8) }
+            func bytes(_ file: String) -> Data? { try? Data(contentsOf: scripts.appendingPathComponent(file)) }
+            guard manager.fileExists(atPath: scripts.path), let sandbox = text("sandbox-bundle.js"), let renderer = text("renderer-bundle.js"), let validator = text("validator-bundle.js") else { continue }
+            return SandboxResources(sandboxBundle: sandbox, rendererBundle: renderer, validatorBundle: validator,
+                                    sandboxBytecode: bytes("sandbox-bundle.qbc"), validatorBytecode: bytes("validator-bundle.qbc"))
+        }
+        return nil
+    }
+
     static func embeddedResources() -> SandboxResources? {
         guard let url = Bundle.main.resourceURL?.appendingPathComponent(SandboxResources.resourceBundleName), let bundle = Bundle(url: url) else {
             return nil
@@ -34,7 +52,11 @@ public final class WidgetEngineService {
     }
 
     private var sandboxed: Bool {
+        #if canImport(ServiceSandbox)
         return !requiresSandbox || ServiceSandbox.isActive
+        #else
+        return true
+        #endif
     }
 
     public func engine(on channel: IsolatedChannel) -> IsolatedChannel.Handlers {
@@ -115,11 +137,12 @@ final class WidgetEngineSession {
     }
 
     private func open(_ features: String, _ backend: String) -> String? {
-        core.open(features: features, backend: backend) { (features, backend: QuickJSBackend) in
+        let result = core.open(features: features, backend: backend) { (features, backend: QuickJSBackend) in
             let made = SandboxRemoteServer(sink: sink, features: features, resources: resources, backend: backend)
             made.engine.queue.operationWatchdog = { WidgetNativeWatchdog.shared.begin() }
             return made
         }
+        return result
     }
 
     private func answer(_ call: WidgetEngineCall, _ reply: @escaping (Data) -> Void) {

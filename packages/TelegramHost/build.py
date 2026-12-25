@@ -20,7 +20,10 @@ FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/package-app"))
 from package import app_information
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
+HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"], "WidgetRenderXPC": ["WidgetService"]}
+
+SANDBOX = ROOT / "third-party/widget-sandbox"
+NOVA = SANDBOX / "packages/nova-engine"
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -42,6 +45,7 @@ def build_helper(output, jobs, package, name, suffix=""):
     run("swift", "build", *flags, "--product", name, cwd=folder)
     binaries = Path(run("swift", "build", *flags, "--show-bin-path", cwd=folder, output=subprocess.PIPE).strip())
     shutil.copy2(binaries / (name + suffix), output)
+    return binaries
 
 
 def build_windows_helper(output, jobs):
@@ -53,14 +57,34 @@ def build_windows_helper(output, jobs):
         shutil.copy2(library, output)
 
 
+def build_nova():
+    if (NOVA / "NovaEngineFFI.artifactbundle/info.json").is_file():
+        return True
+    source = ROOT / "submodules/nova"
+    script = ROOT / "core-xprojects/nova-engine/nova-engine/build-linux.sh"
+    patched = "os(Linux)" in (SANDBOX / "Package.swift").read_text() if (SANDBOX / "Package.swift").is_file() else False
+    if platform.system() != "Linux" or not patched or not (source / "Cargo.toml").is_file() or not script.is_file():
+        return False
+    build = ROOT / "core-xprojects/nova-engine/build"
+    build.mkdir(parents=True, exist_ok=True)
+    run("bash", script, source, build, NOVA)
+    return (NOVA / "NovaEngineFFI.artifactbundle/info.json").is_file()
+
+
 def build_helpers(output, jobs):
     run("bash", ROOT / "core-xprojects/loom-media/build.sh")
     run("sh", ROOT / "core-xprojects/tlottie/build.sh")
+    run("bash", ROOT / "core-xprojects/widget-render/build.sh")
     if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
     for package, names in HELPERS.items():
         for name in names:
             build_helper(output, jobs, package, name)
+    if build_nova():
+        binaries = build_helper(output, jobs, "TelegramXPC", "WidgetEngineService")
+        for resources in ("WidgetSandbox_WidgetSandboxResources.resources", "WidgetSandbox_WidgetSandboxResources.bundle"):
+            if (binaries / resources).is_dir():
+                shutil.copytree(binaries / resources, output / resources, dirs_exist_ok=True)
 
 
 def main():

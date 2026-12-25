@@ -127,10 +127,10 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
                 guard let item, let table else {
                     return nil
                 }
-                if let rect = state?.twidgetAttachedRect(in: table) {
-                    return rect
-                }
                 let rect = table.twidgetRect(of: item)
+                if let attached = state?.twidgetAttachedRect(in: table), attached.intersects(rect) {
+                    return attached
+                }
                 return HTMLTwidgetFeedWindow.Rect(rect).isEmpty ? nil : rect
             }) {
                 slot.space = self

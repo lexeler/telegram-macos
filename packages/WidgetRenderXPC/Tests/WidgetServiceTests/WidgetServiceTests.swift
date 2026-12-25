@@ -180,6 +180,30 @@ final class WidgetServiceTests: XCTestCase {
         XCTAssertEqual(HelperProcesses.running(WidgetServiceHelper.name).filter { !earlier.contains($0) }, helper, "it is the same helper all the time")
     }
 
+    func testTheHostOfAnAppWithoutViewsShowsWhatTheProgramDraws() throws {
+        let previous = Platform.current
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
+        PortableRemoteWidgets.install()
+        defer {
+            Platform.remoteWidgetHost = nil
+            RemoteWidgetRenderer.channels = nil
+            Platform.install(previous)
+        }
+        let renderer = try XCTUnwrap(RemoteWidgetRenderer(theme: "light", width: 320, selectsTextByDefault: false))
+        defer { renderer.destroy() }
+        let host = try XCTUnwrap(renderer.host as? PortableRemoteWidgetHost)
+        XCTAssertNil(host.shown)
+        host.isOnScreen = true
+        renderer.send(Self.page("background:#f00"))
+        wait("the host shows a frame") { host.shown != nil }
+        XCTAssertEqual(middle(host.shown?.surface), [0, 0, 255, 255])
+        XCTAssertEqual(host.shown?.frame.width, 320)
+        XCTAssertTrue(host.windowVisible)
+        host.isOnScreen = false
+        XCTAssertFalse(host.windowVisible)
+        XCTAssertTrue(host.exposedBounds.isEmpty)
+    }
+
     func testAKilledHelperIsReplacedForTheNextWidget() throws {
         let earlier = Set(HelperProcesses.running(WidgetServiceHelper.name)), host = Host(), first = widget(host)
         first.send(Self.page("background:#f00"))

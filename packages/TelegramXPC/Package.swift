@@ -252,6 +252,7 @@ let package = Package(
             dependencies: [
                 "WidgetEngineContract",
                 "WidgetEngineCore",
+                .product(name: "LoomAssetCore", package: "Loom"),
                 .product(name: "LoomAssetServer", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
@@ -348,11 +349,27 @@ var hasWidgetClient = false
 let widgetSandbox = root.appendingPathComponent("third-party/widget-sandbox").path
 hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
     || (try? String(contentsOfFile: widgetSandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") == true
+let hasNova = FileManager.default.fileExists(atPath: widgetSandbox + "/packages/nova-engine/NovaEngineFFI.artifactbundle/info.json")
+#else
+let hasNova = false
 #endif
+
+if hasNova && portableOnly {
+    package.products.append(.executable(name: "WidgetEngineService", targets: ["WidgetEngineService"]))
+    package.targets.append(.executableTarget(
+        name: "WidgetEngineService",
+        dependencies: [
+            "WidgetEngineServer",
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
+        ]))
+}
 
 if portableOnly {
     var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
-                   "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
+                   "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
+    if !hasNova { macOnly.append("WidgetEngineServer") }
     var macPackages: [String?] = ["PlatformMac", "twidget"]
     if !hasWidgetClient {
         macOnly += ["WidgetEngineXPC", "WidgetEngineXPCTests"]
@@ -371,7 +388,7 @@ if portableOnly {
     for target in package.targets {
         target.dependencies.removeAll {
             switch $0 {
-            case let .productItem(name, package, _, _): return package == "PlatformMac" || name == "WidgetSandboxNova"
+            case let .productItem(name, package, _, _): return package == "PlatformMac" || package == "twidget" || name == "LoomAssetServer" || (name == "WidgetSandboxNova" && !hasNova)
             case let .targetItem(name, _), let .byNameItem(name, _): return macOnly.contains(name)
             @unknown default: return false
             }

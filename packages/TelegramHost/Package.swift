@@ -4,7 +4,7 @@ import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TelegramXPC", "WidgetRenderXPC"]
 
 let shared = ["AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "InstantPageRendering", "MediaRecorder", "ModelPreviewUI"]
 
@@ -121,6 +121,9 @@ let package = Package(
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
+            .product(name: "WidgetEngineXPC", package: "TelegramXPC", condition: .when(platforms: [.linux])),
+            .product(name: "WidgetRenderContract", package: "WidgetRenderXPC", condition: .when(platforms: [.linux])),
+            .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: .when(platforms: [.linux])),
             .product(name: "WindowChrome", package: "LoomAppKit"),
         ] + screens.map { .product(name: $0, package: $0) } + services + linuxStart, exclude: ownFilms),
         .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,

@@ -97,6 +97,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
+    func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost? { Platform.remoteWidgetHost?(width) }
+
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { videoEncoder?(configuration) }
 
     var mediaEditing: PlatformMediaEditing? { films?.mediaEditing }

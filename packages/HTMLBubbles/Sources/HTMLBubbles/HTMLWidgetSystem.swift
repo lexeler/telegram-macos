@@ -3,6 +3,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
+import WidgetRenderXPC
 import WidgetSandbox
 
 enum HTMLWidgetSystem {
@@ -39,7 +40,13 @@ enum HTMLWidgetSystem {
     }
 
     static func mounted(_ guest: WidgetSandbox.PlatformView?) -> LoomHost? {
+        #if canImport(WebKit) && !LOOM_PORTABLE
         guest as AnyObject? as? LoomHost
+        #elseif !canImport(AppKit) && !canImport(UIKit)
+        (guest as? PortableRemoteWidgetHost).map(WidgetFrameMount.mount(of:))
+        #else
+        nil
+        #endif
     }
 
     static func fit(_ view: LoomView, to viewport: CGSize) {
@@ -51,6 +58,15 @@ enum HTMLWidgetSystem {
     static func show(_ snapshot: HTMLTwidgetSnapshot?, in slot: HTMLSnapshotLayer) {
         #if canImport(WebKit) && !LOOM_PORTABLE
         if let snapshot { snapshot.install(in: slot.layer) } else { slot.layer.sublayers = nil }
+        #else
+        guard let snapshot, let pixels = snapshot.image.pixels else {
+            slot.layer.contents = nil
+            return
+        }
+        var bytes = [UInt8](pixels.premultipliedRGBA)
+        for index in stride(from: 0, to: bytes.count - 3, by: 4) { bytes.swapAt(index, index + 2) }
+        slot.layer.contentsGravity = .resize
+        slot.layer.contents = LoomPixelImage(width: snapshot.image.width, height: snapshot.image.height, bytesPerRow: snapshot.image.width * 4, pixels: bytes)
         #endif
     }
 

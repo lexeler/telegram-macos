@@ -4,10 +4,16 @@ import WidgetSandbox
 import WidgetSandboxProtocol
 import WidgetEngineContract
 import WidgetEngineCore
+#if canImport(LiteHTML)
 import LiteHTML
+#endif
 
 final class WidgetValidatorSession {
+    #if canImport(LiteHTML)
     static let defaultIconResolver: WidgetAssetResolver = { LHImages.iconPNGDataURL($0) }
+    #else
+    static let defaultIconResolver: WidgetAssetResolver = { _ in nil }
+    #endif
     static var iconResolver: WidgetAssetResolver = defaultIconResolver
     private let core = WidgetValidatorCore<TrustedValidatorRunner>()
     private let sandboxed: Bool
@@ -43,7 +49,7 @@ final class WidgetValidatorSession {
             return "the widget validator service runs only \(requiredBackend.rawValue)"
         }
         return core.open { [core] in
-            TrustedValidatorRunner(theme: theme, shared: shared, icons: icons, resources: resources,
+            return TrustedValidatorRunner(theme: theme, shared: shared, icons: icons, resources: resources,
                                    record: { [weak core] in core?.record($0, $1) }, charge: { [weak core] in core?.charge($0) })
         }
     }

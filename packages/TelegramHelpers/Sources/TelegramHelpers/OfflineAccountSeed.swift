@@ -84,6 +84,28 @@ public enum OfflineAccountSeed {
         return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: item.id), partialReference: nil, resource: resource(item), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(size), attributes: attributes, alternativeRepresentations: [])
     }
 
+    private static let widgetPage = """
+    <!DOCTYPE html>
+    <html><head><meta charset="utf-8"><style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #ffffff; color: #1c1c1e; }
+    @media (prefers-color-scheme: dark) { body { background: #1c1c1e; color: #f2f2f7; } }
+    h3 { margin: 0 0 8px; font-size: 16px; }
+    #count { font-size: 28px; font-weight: 700; margin: 4px 0 8px; }
+    button { padding: 8px 16px; border: 0; border-radius: 8px; background: #2481cc; color: #fff; font-size: 14px; }
+    #list { margin-top: 10px; height: 90px; overflow-y: auto; border: 1px solid #8e8e9344; border-radius: 8px; padding: 4px 8px; }
+    #list p { margin: 6px 0; font-size: 13px; }
+    </style></head><body>
+    <h3>Counter</h3>
+    <div id="count">0</div>
+    <button id="add">Add one</button>
+    <div id="list"><p>Row 1</p><p>Row 2</p><p>Row 3</p><p>Row 4</p><p>Row 5</p><p>Row 6</p><p>Row 7</p><p>Row 8</p></div>
+    <script>
+    var n = 0, output = document.getElementById('count');
+    document.getElementById('add').addEventListener('click', function () { n += 1; output.textContent = String(n); });
+    </script>
+    </body></html>
+    """
+
     private static func populate(transaction: Transaction, fixtures: String, folder: String?, pixelSize: (String) -> PixelDimensions?) {
         transaction.updatePeersInternal([user(selfId, "Media", "Lab"), user(friendId, "Alice", "Cooper")], update: { _, updated in updated })
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_TABS"] == "1" {
@@ -136,6 +158,9 @@ public enum OfflineAccountSeed {
                 add("", media: [file(item, mimeType: "application/x-tgsticker", size: size(item.fixture), attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .FileName(fileName: "sticker.tgs")])], tags: [], incoming: incoming)
             default: break
             }
+        }
+        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_WIDGETS"] == "1", let widget = TelegramMediaWidget(html: widgetPage, width: 300, height: 260) {
+            add("A widget", media: [widget], tags: [], incoming: true)
         }
         add("That's all", media: [], tags: [], incoming: false)
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)

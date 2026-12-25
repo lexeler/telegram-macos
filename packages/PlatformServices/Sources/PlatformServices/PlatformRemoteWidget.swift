@@ -57,3 +57,7 @@ public protocol PlatformRemoteWidgetHost: PlatformHost {
     func show(_ surface: PlatformFrameSurface, frame: CGRect, scale: CGFloat)
     func clearContent()
 }
+
+public extension Platform {
+    static var remoteWidgetHost: ((_ width: CGFloat) -> PlatformRemoteWidgetHost?)?
+}

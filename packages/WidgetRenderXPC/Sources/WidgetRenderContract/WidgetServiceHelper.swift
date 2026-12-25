@@ -31,7 +31,18 @@ public enum WidgetServiceHelper {
         ], maximumConcurrentRequests: 2, maximumWaitingRequests: 2, limits: limits, messages: messages)
     }()
 
+    public static let engineName = "WidgetEngineService"
+
+    public static let engineHelper: IsolatedHelper = {
+        var limits = IsolatedLimits()
+        limits.startupTime = 15
+        limits.cancellationGrace = 15
+        return IsolatedHelper(name: engineName, operations: [], limits: limits, messages: messages)
+    }()
+
     public static let channels = channels { Platform.current.isolatedService(helper) }
+
+    public static let engineChannels = channels { Platform.current.isolatedService(engineHelper) }
 
     public static func channels(over service: @escaping () -> IsolatedService) -> IsolatedChannels { IsolatedChannels(limits: messages, service: service) }
 
