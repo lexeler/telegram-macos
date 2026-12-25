@@ -46,6 +46,7 @@ final class EntertainmentWiringTests: XCTestCase {
     }
 
     override func tearDown() {
+        EntertainmentUIHooks.install(EntertainmentUIHooks())
         AppActions.unregister(.entertainmentMakeChatInteraction)
         AppActions.unregister(.entertainmentMakeStickerImage)
         AppActions.unregister(.forumMakeTopicEmojiPicker)

@@ -8,6 +8,7 @@ import Foundation
 import ImageCanvasUI
 import ImageDecodeXPC
 import InputDataUI
+import LoomCore
 import LoomUI
 import OnDeviceSpeech
 import PlatformServices
@@ -82,12 +83,13 @@ public func installEntertainmentActions() {
         let (peerId, initialIds, onPick) = input
         let panel = EmojiesPanel()
         panel.setSelectedItems(initialIds.map { .init(source: .custom($0), type: .normal) })
-        guard let created = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "channelReactions"], native: ["panel": panel]) as? LoomScreenController else { return nil }
+        guard let created = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "channelReactions"], native: ["panel": panel]) as? LoomScreenController,
+              let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) else { return nil }
         let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
         interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
             onPick(sticker)
         }
-        panel.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: context))
+        panel.update(with: interactions, chatInteraction: chatInteraction)
         return ChannelReactionsEmojiPicker(controller: created, setSelectedIds: { ids in
             _ = interactions
             panel.setSelectedItems(ids.map { .init(source: .custom($0), type: .normal) })
