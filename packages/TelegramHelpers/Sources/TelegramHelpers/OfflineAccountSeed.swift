@@ -54,7 +54,8 @@ public enum OfflineAccountSeed {
         Item(id: 9_004, fixture: "animation.mp4"),
         Item(id: 9_005, fixture: "document.pdf"),
         Item(id: 9_006, fixture: "audio.m4a"),
-        Item(id: 9_007, fixture: "sticker.tgs")
+        Item(id: 9_007, fixture: "sticker.tgs"),
+        Item(id: 9_104, fixture: "round.mp4")
     ]
 
     private static func resource(_ item: Item) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id) }
