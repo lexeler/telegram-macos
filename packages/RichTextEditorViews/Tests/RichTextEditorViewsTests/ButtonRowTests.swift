@@ -1,8 +1,4 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 import XCTest
 @testable import RichTextEditorViews
@@ -48,14 +44,8 @@ final class ButtonRowTests: AppKitTestCase {
     func test_packingAlignmentRTLWrappingTruncationBadgesAndArtwork() throws {
         for title in ["Open", "Test 👻", "", "Long clipped label with several letters"] {
             let a = mapper.buttonAttachment(button: button(title), isBlockPill: true, maxWidth: 120)
-            #if os(macOS)
-            let img = try XCTUnwrap(a.attachmentImage as? NSImage)
-            XCTAssertGreaterThan(img.size.width, 0)
-            XCTAssertGreaterThan(img.size.height, 0)
-            #else
             XCTAssertGreaterThan(a.size.width, 0)
             XCTAssertGreaterThan(a.size.height, 0)
-            #endif
         }
 
         XCTAssertTrue(pack([], alignment: .justify, width: 300).frames.isEmpty)

@@ -1,11 +1,8 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 import LoomUI
+import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -48,19 +45,12 @@ final class TableBlockBoxTests: AppKitTestCase {
         let vh = makeCanvas([.table(table2x2(isHeader: true))], width: 320, height: 400)
         let ht = vh.boxes.first as! TableBlockBox
         func font(_ r: Int, _ c: Int) -> LoomFont { LoomFont.attribute((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))! }
-        #if os(macOS)
-        func align(_ r: Int, _ c: Int) -> NSTextAlignment { ((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment ?? .natural }
-        #endif
+        func align(_ r: Int, _ c: Int) -> PlatformTextAlignment? { shownParagraph(of: ht.cells[r][c].boxes[0] as! BlockBox)?.alignment }
         XCTAssertTrue(font(0, 0).isBold)
         XCTAssertTrue(font(0, 1).isBold)
         XCTAssertFalse(font(1, 0).isBold)
         XCTAssertFalse(font(1, 1).isBold)
-        #if os(macOS)
         XCTAssertEqual(align(1, 1), .center); XCTAssertEqual(align(1, 0), .left)
-        #else
-        XCTAssertEqual((ht.cells[1][1].boxes[0] as! BlockBox).displayParagraphAttributes.alignment, .center)
-        XCTAssertEqual((ht.cells[1][0].boxes[0] as! BlockBox).displayParagraphAttributes.alignment, .left)
-        #endif
         guard case .table(let hout) = vh.currentBlocks()[0],
               case .paragraph(let hp) = hout.rows[0].cells[0].blocks[0],
               case .paragraph(let bp) = hout.rows[1].cells[1].blocks[0] else { return XCTFail() }

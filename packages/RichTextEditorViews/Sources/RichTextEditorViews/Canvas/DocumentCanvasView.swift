@@ -131,8 +131,7 @@ final class DocumentCanvasSession: DocumentEditor {
         return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
     }
 
-    @_implements(LoomDocumentTextInput, handleKey(_:))
-    func handleDocumentKey(_ event: some LoomInputEvent) -> Bool {
+    func handleKey(_ event: LoomPlatformEvent) -> Bool {
         guard LoomView.keyName(event) == "return" else { return false }
         insertReturn(leavingBlock: event.eventModifiers.contains(.shift))
         return true

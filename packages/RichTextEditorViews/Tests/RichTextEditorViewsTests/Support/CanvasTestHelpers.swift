@@ -1,15 +1,10 @@
-#if os(macOS)
-import AppKit
-import LoomAppKit
-#else
 import Foundation
-import LoomNavigation
-import LoomSignalBridge
-#endif
-@testable import RichTextEditorViews
+import LoomCore
 import LoomUI
 import PlatformServices
+@testable import RichTextEditorViews
 import RichTextEditorCore
+import XCTest
 
 final class FakePasteboard: TextPasteboard {
     var string: String? { didSet { richFragment = nil } }
@@ -21,53 +16,16 @@ func cell(_ id: String, _ text: String) -> Cell {
     Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: [TextRun(text: text)]))])
 }
 
-#if os(macOS)
-typealias TestHostView = NSView
-typealias TestWindow = NSWindow
-typealias TestScrollView = NSScrollView
-typealias TestClipView = NSClipView
-typealias TestEvent = NSEvent
-#else
-typealias TestHostView = LoomHostView
-typealias TestWindow = PortableWindow
-typealias TestScrollView = ScrollView
-typealias TestClipView = ScrollView.ClipView
-#endif
-
 private var retainedTestWindows: [TestWindow] = []
 
 @discardableResult
 func showInWindow(_ view: TestHostView) -> TestWindow {
-    #if os(macOS)
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
-    #else
-    let window = PortableWindow(size: CGSize(width: 600, height: 800))
-    #endif
+    let window = makeTestWindow()
     guard let content = window.contentView else { preconditionFailure("The window has no content") }
     content.addSubview(view)
     view.frame = content.bounds
     window.makeFirstResponder(view)
     return window
-}
-
-func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint = .zero, clicks: Int = 1, in window: TestWindow?) -> TestEvent {
-    #if os(macOS)
-    let types: [PlatformEventKind: NSEvent.EventType] = [.mouseDown: .leftMouseDown, .mouseDragged: .leftMouseDragged, .mouseUp: .leftMouseUp, .rightMouseDown: .rightMouseDown]
-    return NSEvent.mouseEvent(with: types[kind]!, location: point, modifierFlags: [], timestamp: 0, windowNumber: window?.windowNumber ?? 0,
-                              context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
-    #else
-    return TestEvent(kind, in: window, at: point, clicks: clicks)
-    #endif
-}
-
-func keyEvent(_ characters: String, code: UInt16, shift: Bool = false, in window: LoomPlatformWindow?) -> TestEvent {
-    #if os(macOS)
-    return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: ProcessInfo.processInfo.systemUptime,
-                            windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters,
-                            isARepeat: false, keyCode: code)!
-    #else
-    return TestEvent(.keyDown, in: window, key: code, characters: characters, modifiers: shift ? .shift : [])
-    #endif
 }
 
 @available(macOS 12, *)
@@ -77,9 +35,7 @@ func makeCanvas(_ blocks: [Block], width: CGFloat = 320, height: CGFloat = 600, 
 
 @available(macOS 12, *)
 func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFloat = 600, host: Bool = false) -> DocumentCanvasSession {
-    #if !os(macOS)
-    TestTextEditors.install()
-    #endif
+    prepareTestPlatform()
     let v = DocumentCanvasSession()
     v.setModelBlocks(blocks, width: width)
     v.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -161,12 +117,42 @@ func hasTable(_ v: DocumentCanvasSession) -> Bool {
 
 @available(macOS 12, *)
 func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false, in window: LoomPlatformWindow? = nil) {
-    let event = keyEvent("\r", code: keyCode, shift: shift, in: window)
-    #if os(macOS)
-    canvas.view.keyDown(with: event)
-    #else
-    if let window { _ = window.send(event) } else { _ = canvas.handleDocumentKey(event) }
-    #endif
+    sendKey(keyEvent("\r", code: keyCode, shift: shift, in: window), to: canvas)
+}
+
+@available(macOS 12, *)
+func shownParagraph(_ attribute: Any?, _ expected: PlatformParagraph) -> PlatformParagraph? {
+    (attribute as? NSObject)?.isEqual(expected.attribute) == true ? expected : nil
+}
+
+@available(macOS 12, *)
+func shownParagraph(of box: BlockBox) -> PlatformParagraph? {
+    shownParagraph(box.layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil),
+                   box.mapper.styleSheet.paragraphStyle(for: box.style, attributes: box.displayParagraphAttributes, list: box.listMembership))
+}
+
+@available(macOS 12, *)
+class AppKitTestCase: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        prepareTestPlatform()
+    }
+
+    func host(_ paragraphs: [ParagraphBlock]) -> (DocumentCanvasSession, TestWindow) { host(blocks: paragraphs.map { .paragraph($0) }) }
+
+    func host(blocks: [Block]) -> (DocumentCanvasSession, TestWindow) {
+        let canvas = DocumentCanvasSession()
+        canvas.setBlocks(blocks, width: 400)
+        let window = hostInWindow(canvas)
+        canvas.layoutSubtreeIfNeeded()
+        return (canvas, window)
+    }
+
+    @discardableResult
+    func hostInWindow(_ canvas: DocumentCanvasSession) -> TestWindow { showInWindow(canvas.view) }
+
+    @discardableResult
+    func hostInWindow(_ view: TestHostView) -> TestWindow { showInWindow(view) }
 }
 
 @available(macOS 12, *)

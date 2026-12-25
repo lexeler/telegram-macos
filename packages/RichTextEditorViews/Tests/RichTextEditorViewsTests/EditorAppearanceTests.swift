@@ -1,6 +1,3 @@
-#if os(macOS)
-import AppKit
-#endif
 import Colors
 import PlatformServices
 import XCTest
@@ -9,14 +6,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class EditorAppearanceTests: XCTestCase {
-    private func inEveryAppearance(_ body: () -> Void) throws {
-        #if os(macOS)
-        for name in [NSAppearance.Name.aqua, .darkAqua] { try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance(body) }
-        #else
-        body()
-        #endif
-    }
-
     func test_defaultAppearanceKeepsDayAndNightButtonColors() throws {
         try inEveryAppearance {
             let appearance = EditorAppearance.default

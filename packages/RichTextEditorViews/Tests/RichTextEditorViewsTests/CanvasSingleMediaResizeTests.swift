@@ -1,9 +1,5 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import LoomNavigation
-#endif
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -15,20 +11,14 @@ private final class ResizableMediaView: TestHostView, RichTextMediaBlockResizing
     var maximumHeights: [CGFloat] = []
     var resizedWhileAttached: [Bool] = []
     var acceptsResize = true
-    private let sizeForWidth: (CGFloat) -> NSSize
+    private var sizeForWidth: (CGFloat) -> NSSize = { _ in .zero }
 
-    init(width: CGFloat, sizeForWidth: @escaping (CGFloat) -> NSSize) {
+    convenience init(width: CGFloat, sizeForWidth: @escaping (CGFloat) -> NSSize) {
+        self.init(frame: CGRect(origin: .zero, size: sizeForWidth(width)))
         self.sizeForWidth = sizeForWidth
-        super.init(frame: CGRect(origin: .zero, size: sizeForWidth(width)))
         content.frame = bounds
         addSubview(content)
     }
-
-    #if os(macOS)
-    required init?(coder: NSCoder) { fatalError() }
-    #else
-    required init(frame: CGRect) { fatalError() }
-    #endif
 
     func resizeMediaBlock(toWidth width: CGFloat, maxHeight: CGFloat) -> Bool {
         widths.append(width)

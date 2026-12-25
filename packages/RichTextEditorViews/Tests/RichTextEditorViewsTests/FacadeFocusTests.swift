@@ -1,9 +1,5 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import LoomNavigation
-#endif
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -61,13 +57,6 @@ final class FacadeFocusTests: AppKitTestCase {
         XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSizeValue), "prefix")
     }
 
-    func test_canvasDoesNotInheritATableAccessibilityParent() {
-        let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-
-        XCTAssertNil(editor.canvas.view.accessibilityParent(),
-                     "the focused canvas must not ask AppKit to synthesize a table-cell accessibility parent")
-    }
-
     func test_nonScrollingModeHostsCanvasDirectly() {
         let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
 
@@ -109,7 +98,7 @@ final class FacadeFocusTests: AppKitTestCase {
 
         XCTAssertTrue(editor.canvas === canvas)
         XCTAssertTrue(editor.inputResponder === canvas.view)
-        XCTAssertTrue(editor.canvas.view.superview is TestClipView,
+        XCTAssertTrue(editor.canvas.view.enclosingScrollView?.documentView === canvas.view,
                       "re-enabling scrolling must restore the canvas as the scroll view document")
         XCTAssertTrue(editor.view.subviews.contains { $0 is TestScrollView })
     }

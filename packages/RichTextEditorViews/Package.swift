@@ -22,9 +22,10 @@ let nativePackages: [Package.Dependency] = [
     .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
     .package(name: "SwiftMath", path: "../SwiftMath"),
 ]
-let nativeEditorTests = ["Support/AppKitTestSupport.swift"] + [
-    "CanvasCaretPresentationTests", "DocumentInkTests", "DocumentReplayTests",
-].map { $0 + ".swift" }
+let macOnlyTests = [
+    "Support/AppKitTestSupport.swift", "CanvasAppKitTests.swift", "CanvasCaretPresentationTests.swift", "DocumentInkTests.swift", "DocumentReplayTests.swift",
+]
+let portableOnlyTests = ["Support/PortableTestSupport.swift", "PortableEditorTests.swift"]
 let nativeTests: [Target.Dependency] = [
     .product(name: "LoomAppKit", package: "LoomAppKit"),
     .product(name: "PlatformFormulaMac", package: "PlatformMac"),
@@ -80,7 +81,7 @@ let testDependencies: [Target.Dependency] = [
 let viewsTestTarget: Target = .testTarget(
     name: "RichTextEditorViewsTests",
     dependencies: testDependencies,
-    exclude: portableOnly ? nativeEditorTests : [])
+    exclude: portableOnly ? macOnlyTests : portableOnlyTests)
 
 let viewsTargets: [Target] = !hasCore ? [] : [viewsTarget, viewsTestTarget]
 

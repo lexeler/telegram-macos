@@ -1,9 +1,5 @@
 import Colors
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import PlatformServices
 import XCTest
 @testable import RichTextEditorViews

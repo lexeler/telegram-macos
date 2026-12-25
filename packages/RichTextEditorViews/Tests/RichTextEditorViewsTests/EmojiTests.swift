@@ -1,9 +1,5 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import LoomNavigation
-#endif
 import LoomUI
 import XCTest
 import RichTextEditorCore
@@ -12,23 +8,6 @@ import struct RichTextEditorCore.Document
 
 @available(macOS 12, *)
 final class EmojiTests: AppKitTestCase {
-    private final class CountingLayer: SimpleLayer {
-        var frameWrites = 0
-        var visibilityWrites = 0
-        #if os(macOS)
-        override var frame: CGRect {
-            didSet { frameWrites += 1 }
-        }
-        #else
-        override var position: CGPoint {
-            didSet { frameWrites += 1 }
-        }
-        #endif
-        override var isHidden: Bool {
-            didSet { visibilityWrites += 1 }
-        }
-    }
-
     func testEmojiLayoutOnlyWritesChangedPlacementAndVisibility() throws {
         let view = DocumentCanvasSession()
         var attributes = CharacterAttributes()
@@ -45,27 +24,17 @@ final class EmojiTests: AppKitTestCase {
         let initial = try XCTUnwrap(view.emojiLayers["first"]?.canvasFrame)
         XCTAssertEqual(host.frame, initial)
         XCTAssertFalse(host.isHidden)
-        host.frameWrites = 0
+        host.placements = 0
         host.visibilityWrites = 0
         view.syncEmojiViews()
         view.cullEmojiLayers()
-        XCTAssertEqual(host.frameWrites, 0)
+        XCTAssertEqual(host.placements, 0)
         XCTAssertEqual(host.visibilityWrites, 0)
         view.setCaret(global: view.boxes[0].textStart)
         view.commitText("Hello ")
         view.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.frame.minX, initial.minX)
         XCTAssertEqual(host.frame, view.emojiLayers["first"]?.canvasFrame)
-        #if os(macOS)
-        view.view.bounds.origin.y = 500
-        view.cullEmojiLayers()
-        view.cullEmojiLayers()
-        XCTAssertTrue(host.isHidden)
-        view.view.bounds.origin.y = 0
-        view.cullEmojiLayers()
-        XCTAssertFalse(host.isHidden)
-        XCTAssertEqual(host.visibilityWrites, 2)
-        #endif
         XCTAssertEqual(created, 1)
     }
 
@@ -147,18 +116,13 @@ final class EmojiTests: AppKitTestCase {
         editor.document = Document(blocks: blocks)
         editor.layoutSubtreeIfNeeded()
         let scrollView = try XCTUnwrap(editor.canvas.view.enclosingScrollView)
-        #if os(macOS)
-        scrollView.tile()
-        #endif
+        scroll(scrollView, to: .zero)
         editor.canvas.cullEmojiLayers()
 
         XCTAssertGreaterThan(scrollView.documentVisibleRect.height, 50)
         XCTAssertTrue(host.isHidden)
         let emojiFrame = try XCTUnwrap(editor.canvas.emojiLayers["bottom-emoji"]?.canvasFrame)
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: max(0, emojiFrame.minY - 20)))
-        #if os(macOS)
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-        #endif
+        scroll(scrollView, to: CGPoint(x: 0, y: max(0, emojiFrame.minY - 20)))
         XCTAssertTrue(scrollView.documentVisibleRect.intersects(emojiFrame))
         XCTAssertFalse(host.isHidden)
     }

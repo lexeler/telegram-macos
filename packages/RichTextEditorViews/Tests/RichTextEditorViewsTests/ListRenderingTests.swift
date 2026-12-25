@@ -1,10 +1,6 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import PlatformServices
-#endif
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -17,17 +13,10 @@ final class ListRenderingTests: AppKitTestCase {
                                           (.ordered, 1, step * 3 / 2 + inset)] as [(ListMarker?, Int, CGFloat)] {
             let block = ParagraphBlock(id: BlockID("a"), list: marker.map { ListMembership(marker: $0, level: level) }, runs: [TextRun(text: "Item")])
             let mapper = AttributedStringMapper()
-            #if os(macOS)
-            let text = mapper.attributedString(for: block)
-            let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-            XCTAssertEqual(style.firstLineHeadIndent, expected, accuracy: 0.5)
-            XCTAssertEqual(style.headIndent, expected, accuracy: 0.5)
-            #else
-            let style = mapper.styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph, list: block.list)
+            let attribute = mapper.attributedString(for: block).attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+            let style = try XCTUnwrap(shownParagraph(attribute, mapper.styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph, list: block.list)))
             XCTAssertEqual(style.firstIndent, expected, accuracy: 0.5)
             XCTAssertEqual(style.indent, expected, accuracy: 0.5)
-            XCTAssertNotNil(mapper.attributedString(for: block).attribute(.paragraphStyle, at: 0, effectiveRange: nil))
-            #endif
         }
     }
 

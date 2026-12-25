@@ -1,9 +1,5 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import LoomNavigation
-#endif
 import XCTest
 @testable import RichTextEditorViews
 import PlatformServices

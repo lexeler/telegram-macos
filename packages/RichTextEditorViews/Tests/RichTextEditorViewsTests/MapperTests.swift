@@ -1,10 +1,6 @@
 import Colors
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 import PlatformServices
 @testable import RichTextEditorViews
@@ -22,15 +18,9 @@ final class MapperTests: XCTestCase {
                 XCTAssertEqual(attrs.fontSize, Double(size))
                 XCTAssertEqual(attrs.bold, font.isBold)
             }
-            #if os(macOS)
-            let custom = try XCTUnwrap(NSFont(name: "Georgia", size: size))
+            let custom = try XCTUnwrap(georgia(size: size))
             let attrs = mapper.characterAttributes(from: [.font: custom])
             XCTAssertTrue((attrs.fontFamily, attrs.fontSize) == ("Georgia", Double(size)))
-            #else
-            let custom = LoomFont(name: "Georgia", size: size, ascender: size * 0.9, descender: size * -0.2, capHeight: size * 0.7)
-            let attrs = mapper.characterAttributes(from: [.font: custom])
-            XCTAssertTrue((attrs.fontFamily, attrs.fontSize) == ("Georgia", Double(size)))
-            #endif
         }
 
         let ca = CharacterAttributes(bold: true, italic: true, underline: true, strikethrough: true,
@@ -45,11 +35,7 @@ final class MapperTests: XCTestCase {
 
         let codeDict = mapper.attributes(for: CharacterAttributes(inlineCode: true), style: .body)
         XCTAssertEqual(LoomFont.attribute(codeDict[.font])?.pointSize, 14)
-        #if os(macOS)
-        XCTAssertNotEqual((codeDict[.font] as? NSFont)?.fontName, NSFont.systemFont(ofSize: 16).fontName)
-        #else
         XCTAssertEqual(LoomFont.attribute(codeDict[.font])?.isMonospaced, true)
-        #endif
         let codeBack = mapper.characterAttributes(from: codeDict)
         XCTAssertTrue(codeBack.inlineCode && !codeBack.bold && !codeBack.italic)
         XCTAssertNil(codeBack.fontFamily); XCTAssertNil(codeBack.highlight); XCTAssertNil(codeBack.fontSize)

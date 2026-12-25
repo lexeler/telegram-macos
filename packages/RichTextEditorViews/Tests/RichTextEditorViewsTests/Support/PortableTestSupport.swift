@@ -1,9 +1,45 @@
-#if !os(macOS)
 import Colors; import Foundation; import PlatformServices
 import LoomCore; import LoomNavigation; import LoomSignalBridge; import LoomUI
 import RichTextEditorCore
 import XCTest
 @testable import RichTextEditorViews
+
+typealias TestHostView = LoomHostView
+typealias TestWindow = PortableWindow
+typealias TestScrollView = ScrollView
+
+func prepareTestPlatform() { TestTextEditors.install() }
+func makeTestWindow() -> PortableWindow { PortableWindow(size: CGSize(width: 600, height: 800)) }
+func moveContent(of window: PortableWindow, by offset: CGPoint) { window.origin = offset }
+func scroll(_ view: ScrollView, to point: CGPoint) { view.contentView.scroll(to: point) }
+
+func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint = .zero, clicks: Int = 1, in window: LoomViewWindow?) -> TestEvent {
+    TestEvent(kind, in: window, at: point, clicks: clicks)
+}
+
+func keyEvent(_ characters: String, code: UInt16, shift: Bool = false, in window: LoomViewWindow?) -> TestEvent {
+    TestEvent(.keyDown, in: window, key: code, characters: characters, modifiers: shift ? .shift : [])
+}
+
+func sendKey(_ event: TestEvent, to canvas: DocumentCanvasSession) {
+    guard let window = canvas.view.window, window.focusTarget === canvas.view else {
+        _ = canvas.handleKey(event)
+        return
+    }
+    if !window.send(event), let text = event.characters, text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F }) {
+        canvas.insert(text, replacing: NSRange(location: NSNotFound, length: 0))
+    }
+}
+
+func inEveryAppearance(_ body: () -> Void) throws { body() }
+func georgia(size: CGFloat) -> LoomFont? { LoomFont(name: "Georgia", size: size, ascender: size * 0.9, descender: size * -0.2, capHeight: size * 0.7) }
+
+final class CountingLayer: SimpleLayer {
+    var placements = 0
+    var visibilityWrites = 0
+    override var position: CGPoint { didSet { placements += 1 } }
+    override var isHidden: Bool { didSet { visibilityWrites += 1 } }
+}
 
 class RawTestEvent: LoomInputEvent {
     let eventKind: LoomEventKind
@@ -62,7 +98,7 @@ extension LoomView {
         return result.text
     }
     func attributedSubstring(forProposedRange range: NSRange, actualRange: Never?) -> NSAttributedString? { canvas.substring(in: range)?.text }
-    func keyDown(with event: TestEvent) { _ = window?.send(event) }
+    func keyDown(with event: TestEvent) { sendKey(event, to: canvas) }
 
     func accessibilityPlaceholderValue() -> String? { canvas.accessibility.placeholder }
     func accessibilityValue() -> Any? { canvas.accessibility.value }
@@ -85,29 +121,6 @@ extension LoomView {
         guard range.location >= 0, range.location <= text.length, range.length >= 0, range.length <= text.length - range.location else { return nil }
         return text.substring(with: range)
     }
-}
-
-class AppKitTestCase: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTextEditors.install()
-    }
-
-    func host(_ paragraphs: [ParagraphBlock]) -> (DocumentCanvasSession, TestWindow) { host(blocks: paragraphs.map { .paragraph($0) }) }
-
-    func host(blocks: [Block]) -> (DocumentCanvasSession, TestWindow) {
-        let canvas = DocumentCanvasSession()
-        canvas.setBlocks(blocks, width: 400)
-        let window = hostInWindow(canvas)
-        canvas.layoutSubtreeIfNeeded()
-        return (canvas, window)
-    }
-
-    @discardableResult
-    func hostInWindow(_ canvas: DocumentCanvasSession) -> TestWindow { showInWindow(canvas.view) }
-
-    @discardableResult
-    func hostInWindow(_ view: TestHostView) -> TestWindow { showInWindow(view) }
 }
 
 final class TestTextScroller: PlatformTextScroller {
@@ -225,4 +238,3 @@ private final class EditedText: NSMutableAttributedString {
     override func removeAttribute(_ name: NSAttributedString.Key, range: NSRange) { edited { super.removeAttribute(name, range: range) } }
     override func setAttributedString(_ text: NSAttributedString) { edited { super.setAttributedString(text) } }
 }
-#endif

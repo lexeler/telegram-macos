@@ -1,10 +1,6 @@
 import Colors
-#if os(macOS)
-import AppKit
-#else
 import Foundation
 import LoomNavigation
-#endif
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -221,6 +217,19 @@ final class SpoilerOverlayTests: AppKitTestCase {
         view.commitText("New ")
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)
         XCTAssertGreaterThan(effect.surface.frame.minX, x)
+    }
+
+    func testAClickOnACoverReachesTheTextAndRevealsIt() throws {
+        let view = canvas()
+        view.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Before "), hidden("secret")])], width: 400)
+        let window = hostInWindow(view)
+        view.setCaret(global: view.firstRenderableGlobal())
+        view.layoutSubtreeIfNeeded()
+        let cover = try XCTUnwrap(view.spoilerDustViews.values.first?.effect as? Effect), frame = cover.surface.frame
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        XCTAssertTrue(view.view.hitTest(point) === view.view)
+        XCTAssertTrue(view.handlePointer(pointerEvent(.mouseDown, at: view.view.convert(point, to: nil), in: window)))
+        XCTAssertTrue(cover.isRevealed)
     }
 
     func testShiftingSpoilerDownMovesFrameWithoutRestartingEffect() throws {

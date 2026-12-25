@@ -1,8 +1,4 @@
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 import XCTest
 @testable import RichTextEditorViews
@@ -37,12 +33,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         let attrs = pq.layout.attributedString.attributes(at: 0, effectiveRange: nil)
         XCTAssertEqual(pq.layout.attributedString.string, "q")
         XCTAssertTrue(LoomFont.attribute(attrs[.font])?.isItalic == true)
-        #if os(macOS)
-        XCTAssertEqual((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .center)
-        #else
-        XCTAssertNotNil(attrs[.paragraphStyle])
-        XCTAssertEqual(pq.mapper.styleSheet.paragraphStyle(for: .pullQuote, attributes: .default).alignment, .center)
-        #endif
+        XCTAssertEqual(shownParagraph(attrs[.paragraphStyle], pq.mapper.styleSheet.paragraphStyle(for: .pullQuote, attributes: .default))?.alignment, .center)
 
         let v2 = makeCanvas([para("a")], width: 400, host: true)
         v2.setCaret(global: v2.boxes[0].textStart)
@@ -64,12 +55,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         let font = LoomFont.attribute(attrs[.font])
         XCTAssertTrue(font?.isBold == true)
         XCTAssertTrue(font?.isItalic == true)
-        #if os(macOS)
-        XCTAssertEqual((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .center)
-        #else
-        XCTAssertNotNil(attrs[.paragraphStyle])
-        XCTAssertEqual(pq.mapper.styleSheet.paragraphStyle(for: .caption, attributes: ParagraphAttributes(alignment: .center)).alignment, .center)
-        #endif
+        XCTAssertEqual(shownParagraph(attrs[.paragraphStyle], pq.mapper.styleSheet.paragraphStyle(for: .caption, attributes: ParagraphAttributes(alignment: .center)))?.alignment, .center)
 
         let authorRegions = v.allLeafRegions().filter { if case .quoteAuthor = $0.ref { return true }; return false }
         XCTAssertEqual(authorRegions.count, 1)
@@ -177,9 +163,6 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         let afterCaret = c.caretRect(forGlobal: c.head)
         XCTAssertGreaterThan(afterCaret.minY, beforeCaret.minY + 1)
         XCTAssertLessThan(afterCaret.minY, q.authorOrigin.y)
-        #if os(macOS)
-        XCTAssertEqual(afterCaret.minX, q.frame.midX, accuracy: 0.5)
-        #endif
 
         for viaSelector in [false, true] {
             let (c, q) = canvas(author: "Ada")

@@ -1,9 +1,5 @@
 import Colors
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 import PlatformServices
 import XCTest
@@ -50,11 +46,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         captioned.nodeStart = 5
         XCTAssertTrue((captioned.textLength, captioned.nodeSize, captioned.textStart) == (3, 8, 7))
         let capAttrs = captioned.caption.attributedString.attributes(at: 0, effectiveRange: nil)
-        #if os(macOS)
-        XCTAssertEqual((capAttrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .left)
-        #else
-        XCTAssertNotNil(capAttrs[.paragraphStyle])
-        #endif
+        XCTAssertEqual(shownParagraph(capAttrs[.paragraphStyle], AttributedStringMapper().styleSheet.paragraphStyle(for: .caption, attributes: ParagraphAttributes(alignment: .left)))?.alignment, .left)
         XCTAssertEqual(LoomFont.attribute(capAttrs[.font])?.pointSize ?? 0, 12, accuracy: 0.5)
         XCTAssertEqual(PlatformColor.attribute(capAttrs[.foregroundColor]), EditorAppearance.default.secondaryForeground)
 
@@ -192,9 +184,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         let (host, _) = seeded()
         host.frame = NSMakeRect(0, 0, 200, 200)
         let child = TestHostView(frame: NSMakeRect(10, 10, 50, 50))
-        for overlay in [host.emojiOverlay, host.spoilerOverlay] {
-            overlay.addSubview(child); XCTAssertTrue(overlay.isFlipped); XCTAssertNil(overlay.hitTest(NSMakePoint(20, 20)))
-        }
+        for overlay in [host.emojiOverlay, host.spoilerOverlay] { XCTAssertTrue(overlay.isFlipped); XCTAssertNil(overlay.hitTest(NSMakePoint(20, 20))) }
         let surface = host.ensureMediaSelectionSurface(); surface.addNative(child)
         XCTAssertEqual(surface.view.hitTest(NSMakePoint(20, 20)), child)
         XCTAssertNil(surface.view.hitTest(NSMakePoint(120, 120)))

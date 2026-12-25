@@ -1,9 +1,5 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -118,9 +114,7 @@ final class CanvasEditMenuActionTests: AppKitTestCase {
         try check(openMenu(canvas), text: "Hello", from: start, window: first)
         let pick = try openMenu(canvas)
         let second = hostInWindow(canvas)
-        #if os(macOS)
-        second.contentView?.setBoundsOrigin(CGPoint(x: 7, y: 13))
-        #endif
+        moveContent(of: second, by: CGPoint(x: 7, y: 13))
         canvas.view.setFrameOrigin(CGPoint(x: 40, y: 60))
         canvas.anchor = start + 11
         canvas.head = start + 6

@@ -1,9 +1,5 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
 @testable import RichTextEditorViews
 @testable import RichTextEditorCore

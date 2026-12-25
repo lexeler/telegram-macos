@@ -1,4 +1,3 @@
-#if !os(macOS)
 import Foundation
 import LoomCore; import LoomNavigation; import LoomSignalBridge; import LoomUI
 import RichTextEditorCore
@@ -23,14 +22,15 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertEqual(canvas.text(inGlobalRange: canvas.selFrom, canvas.selTo), "llo w")
     }
 
-    func testPlainKeysTypeMoveAndBreakTheLine() {
-        let (canvas, window) = host(blocks: [para("p", "ab")])
+    func testPlainKeysMoveDeleteAndSplitAListItem() {
+        let (canvas, window) = host(blocks: [para("p", "ab", list: ListMembership(marker: .bullet))])
         canvas.setCaret(global: canvas.boxes[0].textStart + 1)
         _ = window.send(RawTestEvent(.keyDown, in: window, key: 124))
         XCTAssertEqual(canvas.head, canvas.boxes[0].textStart + 2)
         _ = window.send(RawTestEvent(.keyDown, in: window, key: 51, characters: "\u{7f}"))
         _ = window.send(RawTestEvent(.keyDown, in: window, key: 36, characters: "\r"))
         XCTAssertEqual(canvas.currentParagraphs().map { $0.runs.map(\.text).joined() }, ["a", ""])
+        XCTAssertEqual(canvas.currentParagraphs().map(\.list?.marker), [.bullet, .bullet])
     }
 
     func testAWideTableScrollsSidewaysWithTheWheel() throws {
@@ -72,10 +72,10 @@ final class PortableEditorTests: AppKitTestCase {
         canvas.insertMediaBlock(kind: .image, mediaID: "old")
         let box = try XCTUnwrap(canvas.boxes.first { $0 is MediaBlockBox })
         func media() -> [String] { canvas.currentModelBlocks().compactMap { if case let .media(block) = $0 { return block.mediaID }; return nil } }
-        canvas.replaceMedia(blockID: box.id.rawValue, newMediaID: "new")
+        let undo = withUndo(canvas) { canvas.replaceMedia(blockID: box.id.rawValue, newMediaID: "new") }
         XCTAssertEqual(media(), ["new"])
         XCTAssertTrue(canvas.boxes.contains { $0.id == box.id })
-        canvas.effectiveUndoManager?.undo()
+        undo.undo()
         XCTAssertEqual(media(), ["old"])
     }
 
@@ -151,4 +151,3 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertGreaterThan(row.pillFrames[0].width, 14)
     }
 }
-#endif
