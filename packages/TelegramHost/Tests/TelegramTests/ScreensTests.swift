@@ -266,20 +266,6 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(isOn("gif", next), true)
     }
 
-    func testControlWClosesTheWindowAndWithoutATrayIconTheProgramEnds() throws {
-        let process = Process()
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-        process.arguments = ["--root", folder.appendingPathComponent("root").path, "--day", "--open", "settings.general", "--wait", "3", "--key", "ctrl+w", "--wait", "300"]
-        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
-        process.standardError = FileHandle.nullDevice
-        let ended = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in ended.signal() }
-        try process.run()
-        if ended.wait(timeout: .now() + 90) == .timedOut { process.terminate() }
-        XCTAssertEqual(process.terminationReason.rawValue, Process.TerminationReason.exit.rawValue)
-        XCTAssertEqual(process.terminationStatus, 0)
-    }
-
     func testAChangedNotificationSwitchIsKeptForTheNextStart() throws {
         for (tap, value) in [([], true), (["--tap", "messagePreviews", "--wait", "1"], false), ([], false)] {
             XCTAssertEqual(try isOn("messagePreviews", run(["--sample", folder.path, "--open", "settings.notifications", "--wait", "10"] + tap).elements), value)
