@@ -712,7 +712,9 @@ final class ChatInputRecordingPanel {
 
     private func interrupted(_ problem: ChatRecordingProblem, duration: Double) {
         let parent = self.parent, prompt = recordingFeedback(problem.rawValue, requested: true)
-        if duration > 0 {
+        if isTranscribing {
+            chatInteraction.voiceTranscription?.recordingStopped()
+        } else if duration > 0 {
             recorder.analyticsRecordingJourney?.paused()
             updateClock(duration, running: false)
             if isPaused { loadPreview() } else { updatePaused(true) }

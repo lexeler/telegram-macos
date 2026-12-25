@@ -36,7 +36,7 @@ public extension StoryRecordingSession where Self: ChatRecordingState {
         let updates: Signal<ChatRecordingStatus, NoError> = self.status
         return updates |> map { value in
             switch value {
-            case let .paused(duration): return .paused(duration: duration)
+            case let .paused(duration), let .interrupted(_, duration): return .paused(duration: duration)
             case let .recording(duration): return .recording(duration: duration)
             }
         }

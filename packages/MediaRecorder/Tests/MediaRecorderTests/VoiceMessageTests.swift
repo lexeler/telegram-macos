@@ -98,6 +98,16 @@ final class VoiceMessageTests: XCTestCase {
         XCTAssertNotNil(voice.waveform)
     }
 
+    func testLiveDictationHearsWhatIsRecorded() throws {
+        let recorder = started(temporaryPath()), id = UUID()
+        devices.opened[0].playTone(seconds: 0.2, amplitude: 8000)
+        var heard = Data()
+        XCTAssertFalse(try XCTUnwrap(first(recorder.beginPCMTap(id: id) { heard.append($0) })).isEmpty)
+        devices.opened[0].playTone(seconds: 1, amplitude: 8000)
+        heard.append(first(recorder.finishPCMTap(id: id)))
+        XCTAssertEqual(Double(heard.count) / 96000, 1, accuracy: 0.021)
+    }
+
     func testAMicrophoneThatGoesAwayLeavesAMessageOfWhatWasSaid() throws {
         let path = temporaryPath(), recorder = started(path)
         var states: [AudioRecordingState] = []

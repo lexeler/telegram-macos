@@ -15,6 +15,16 @@ public enum ChatRecordingStatus : Equatable {
     case paused(duration: Double)
     case recording(duration: Double)
     case interrupted(ChatRecordingProblem, duration: Double)
+
+    static let shortestVoice = 0.5
+
+    init(_ voice: AudioRecordingState) {
+        switch voice {
+        case let .paused(duration): self = .paused(duration: duration)
+        case let .recording(duration, _): self = .recording(duration: duration)
+        case let .interrupted(problem, duration): self = .interrupted(problem, duration: duration > Self.shortestVoice ? duration : 0)
+        }
+    }
 }
 
 private func trimmedVideoFile(_ path: String, trimRange: Range<Double>) -> Signal<VideoMessageMachine.Take?, NoError> {
@@ -395,16 +405,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     }
     
     public override var status: Signal<ChatRecordingStatus, NoError> {
-        return recorder.recordingState |> map { state in
-            switch state {
-            case let .paused(duration):
-                return .paused(duration: duration)
-            case let .recording(duration, _):
-                return .recording(duration: duration)
-            case let .interrupted(problem, duration):
-                return .interrupted(problem, duration: duration)
-            }
-        }
+        return recorder.recordingState |> map { ChatRecordingStatus($0) }
     }
     
     public override var canPause: Bool {
@@ -424,7 +425,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     public override var data: Signal<[MediaSenderContainer], NoError> {
         let isOneTime = self.isOneTime
         let recorder = self.recorder
-        let path = self.path, context = self.context, shortest = 0.5
+        let path = self.path, context = self.context, shortest = ChatRecordingStatus.shortestVoice
         let takeMedia: () -> Signal<[MediaSenderContainer], NoError> = {
             return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.shared.recordingNotStored(context, $1 > shortest ? $1 : nil) } }) |> map { value in
                 guard let value, value.duration > shortest else {

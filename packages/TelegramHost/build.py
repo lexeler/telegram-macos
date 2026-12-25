@@ -21,7 +21,7 @@ def run(*command, cwd=PACKAGE, **environment):
 
 def build_ffmpeg(jobs):
     folder = FFMPEG / ("x64" if platform.machine() == "x86_64" else "arm64")
-    if not (folder / "include/libavformat/avformat.h").is_file():
+    if not all((folder / name).is_file() for name in ("include/libavformat/avformat.h", "include/third_party/opus/src/include/opus.h", "lib/libopus.a")):
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
     return folder
 
@@ -47,9 +47,10 @@ def main():
     if not options.engine or not (options.engine / "Package.swift").is_file():
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     engine = options.engine.resolve()
+    voice = build_ffmpeg(options.jobs)
     run("cargo", "build", "--release", "--jobs", options.jobs, cwd=engine / "native")
     run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, cwd=WINDOW)
-    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": str(WINDOW / "target/release"), "VOICE_OPUS_LIBRARY": str(build_ffmpeg(options.jobs))}
+    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": str(WINDOW / "target/release"), "VOICE_OPUS_LIBRARY": str(voice)}
     flags = ["--configuration", options.configuration, "--jobs", options.jobs, "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = PACKAGE / ".build" / options.configuration
