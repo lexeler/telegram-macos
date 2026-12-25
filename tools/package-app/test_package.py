@@ -74,7 +74,8 @@ class LinuxLibraryTests(unittest.TestCase):
                 f"\tlibasound.so.2 => {sound} (0x00007f4d6396e000)\n"
                 "\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f4d6397e000)\n"
             )
-            package.collect_libraries(output, ["App", "Helper"], ["libwindow.so"])
+            shipped = package.collect_libraries(output, ["App", "Helper"], ["libwindow.so"])
+            self.assertEqual(sorted(shipped), ["libasound.so.2", "libexample.so.1"])
             copy.assert_any_call(library, output / "lib/libexample.so.1")
             copy.assert_any_call(sound, output / "lib/sound/libasound.so.2")
             self.assertEqual(copy.call_count, 2)
@@ -85,6 +86,68 @@ class LinuxLibraryTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as stopped:
                 package.collect_libraries(Path(scratch), ["App"], [])
             self.assertEqual(str(stopped.exception), "App needs libmissing.so.1")
+
+
+class LicenceTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.output = self.root / "output"
+        self.output.mkdir()
+        for name, content in (("doc/libthing1/copyright", "Files: *\nSee /usr/share/common-licenses/LGPL-2.1.\n"), ("common/LGPL-2.1", "the LGPL"),
+                              ("toolchain/usr/share/swift/LICENSE.txt", "Apache"), ("toolchain/usr/lib/swift/linux/libswiftCore.so", "x"), ("output/LICENSE-window.txt", "MIT")):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(content)
+
+    def add(self, found, own):
+        def dpkg(command, **options):
+            owned = command[-1].endswith("libthing.so.1")
+            return subprocess.CompletedProcess(command, 0 if owned else 1, "libthing1:amd64: " + command[-1] if owned else "")
+
+        with patch.object(package, "DOCUMENTS", self.root / "doc"), patch.object(package, "COMMON_LICENCES", self.root / "common"), \
+                patch("shutil.which", return_value="dpkg"), patch("subprocess.run", dpkg):
+            package.library_licences(self.output, found, own)
+
+    def test_every_packed_library_gets_its_licence(self):
+        swift = self.root / "toolchain/usr/lib/swift/linux/libswiftCore.so"
+        self.add({"libthing.so.1": "/usr/lib/libthing.so.1", "libswiftCore.so": str(swift), "libwindow.so": "/build/libwindow.so"}, {"libwindow.so": ["LICENSE-window.txt"]})
+        self.assertEqual({path.relative_to(self.output / "licenses").as_posix(): path.read_text() for path in (self.output / "licenses").rglob("*") if path.is_file()},
+                         {"libthing1.txt": (self.root / "doc/libthing1/copyright").read_text(), "Swift.txt": "Apache", "common-licenses/LGPL-2.1": "the LGPL"})
+
+    def test_a_library_without_a_licence_stops_the_packaging(self):
+        with self.assertRaisesRegex(SystemExit, "no licence for libstranger.so from /opt/libstranger.so"):
+            self.add({"libstranger.so": "/opt/libstranger.so"}, {})
+        with self.assertRaisesRegex(SystemExit, "libwindow.so has no licence: LICENSE-absent.txt"):
+            self.add({"libwindow.so": "/build/libwindow.so"}, {"libwindow.so": ["LICENSE-absent.txt"]})
+
+    def test_the_licence_files_of_linked_crates_are_copied_and_the_others_listed(self):
+        def crate(name, kind="lib", license_file=None):
+            return {"id": name, "name": name, "version": "1.0.0", "license": "MIT", "license_file": license_file,
+                    "manifest_path": str(self.root / name / "Cargo.toml"), "targets": [{"kind": [kind]}]}
+
+        for file in ("app/Cargo.toml", "used/LICENSE-MIT", "used/lib.rs", "bare/lib.rs", "macro/LICENSE", "tool/LICENSE"):
+            (self.root / file).parent.mkdir(exist_ok=True)
+            (self.root / file).write_text(file)
+        dependency = lambda name, kind=None: {"pkg": name, "dep_kinds": [{"kind": kind}]}
+        metadata = {"packages": [crate("app"), crate("used"), crate("bare"), crate("macro", "proc-macro"), crate("tool")],
+                    "resolve": {"root": "app", "nodes": [{"id": "app", "deps": [dependency("used"), dependency("bare"), dependency("macro"), dependency("tool", "build")]},
+                                                         *({"id": name, "deps": []} for name in ("used", "bare", "macro", "tool"))]}}
+
+        def cargo(*command, **options):
+            return subprocess.CompletedProcess(command, 0, "host: here\n" if command[0] == "rustc" else json.dumps(metadata))
+
+        with patch.object(package, "run", cargo):
+            package.rust_licences(self.output, [self.root / "app"])
+        notices = self.output / "licenses/rust"
+        self.assertEqual(sorted(path.relative_to(notices).as_posix() for path in notices.rglob("*") if path.is_file()), ["CRATES.txt", "used-1.0.0/LICENSE-MIT"])
+        self.assertEqual((notices / "CRATES.txt").read_text(), "app-1.0.0: MIT, the crate holds no licence file\nbare-1.0.0: MIT, the crate holds no licence file\nused-1.0.0: MIT\n")
+
+    def test_the_libraries_of_telegram_name_files_of_the_package(self):
+        app = package.App(HOST)
+        self.assertTrue(app.library_licences)
+        for name, files in app.library_licences.items():
+            self.assertTrue(files and set(files) <= set(app.licenses), name)
 
 
 class RuntimeTests(unittest.TestCase):

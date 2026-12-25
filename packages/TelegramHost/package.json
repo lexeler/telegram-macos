@@ -20,8 +20,15 @@
     "LICENSE-tgcalls.txt": "../../submodules/tgcalls/LICENSE",
     "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE",
     "LICENSE-SwiftMath.txt": "../../submodules/telegram-ios/third-party/SwiftMath/LICENSE",
-    "LICENSE-SQLCipher.txt": "../../submodules/telegram-ios/submodules/sqlcipher/Sources/sqlite3.c#Begin file sqlcipher.c"
+    "LICENSE-SQLCipher.txt": "../../submodules/telegram-ios/submodules/sqlcipher/Sources/sqlite3.c#Begin file sqlcipher.c",
+    "LICENSE-Lean.txt": "../../submodules/telegram-ios/third-party/lean-runtime/lean/LICENSE",
+    "LICENSE-mimalloc.txt": "../../submodules/telegram-ios/third-party/lean-runtime/mimalloc/LICENSE"
   },
+  "libraries": {
+    "libloom_gpui.so": ["LICENSE-Loom.txt", "LICENSE-IBM-Plex.txt"],
+    "libcall_engine.so": ["LICENSE-WebRTC.txt", "LICENSE-tgcalls.txt"]
+  },
+  "rustCrates": ["engine:native", "../Loom/Devkit/gpui", "../Loom/Devkit/media", "../../submodules/tlottie"],
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
   "smoke": ["--open", "settings.general"]
 }

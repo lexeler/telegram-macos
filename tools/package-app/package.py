@@ -30,6 +30,8 @@ MACHINES = {0x8664: "x64", 0xAA64: "arm64", 0x14C: "x86"}
 ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
 VISUAL_CPP = re.compile(r"(?:vcruntime|msvcp|concrt|vccorlib)\d+\w*\.dll")
 WINDOWS_SET = re.compile(r"(?:api|ext)-ms-.*\.dll")
+DOCUMENTS, COMMON_LICENCES = Path("/usr/share/doc"), Path("/usr/share/common-licenses")
+CRATE_LICENCE = re.compile(r"(?:un)?licen[cs]e|copying|notice", re.I)
 SYSTEM_LIBRARIES = ("ld-linux", "libc.", "libm.", "libdl.", "libpthread.", "librt.", "libresolv.", "libgcc_s.", "libstdc++.", "libasound.")
 INFORMATION = ("Telegram-Mac/Info.plist", "Telegram-Mac/{}.xcconfig", "Telegram.xcodeproj/project.pbxproj")
 PT_LOAD, PT_DYNAMIC, DT_STRTAB, DT_RPATH, DT_RUNPATH = 1, 2, 5, 15, 29
@@ -185,6 +187,66 @@ def load(script):
     return module
 
 
+def system_licence(path):
+    real = Path(path).resolve()
+    if "/lib/swift/linux/" in real.as_posix():
+        return "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
+    for candidate in (str(real), str(path), str(real).removeprefix("/usr")):
+        found = subprocess.run(["dpkg", "-S", candidate], capture_output=True, text=True) if shutil.which("dpkg") else None
+        if found and found.returncode == 0:
+            owner = found.stdout.split(":")[0]
+            return f"{owner}.txt", DOCUMENTS / owner / "copyright"
+    return None, None
+
+
+def library_licences(output, found, own):
+    folder = output / "licenses"
+    folder.mkdir(exist_ok=True)
+    for name, path in found.items():
+        if name in own:
+            absent = [file for file in own[name] if not (output / file).is_file()]
+            if absent or not own[name]:
+                sys.exit(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
+            continue
+        target, source = system_licence(path)
+        if not source or not source.is_file():
+            sys.exit(f"no licence for {name} from {path}: name its files under libraries in package.json")
+        shutil.copy2(source, folder / target)
+        for common in set(re.findall(rb"/usr/share/common-licenses/([\w.+-]*[\w+])", source.read_bytes())):
+            if (COMMON_LICENCES / common.decode()).is_file():
+                (folder / "common-licenses").mkdir(exist_ok=True)
+                shutil.copy2(COMMON_LICENCES / common.decode(), folder / "common-licenses" / common.decode())
+
+
+def rust_licences(output, folders):
+    notices = output / "licenses/rust"
+    notices.mkdir(parents=True, exist_ok=True)
+    listed = {}
+    for folder in folders:
+        host = re.search("^host: (.*)$", run("rustc", "-vV", cwd=folder, capture_output=True, encoding="utf-8").stdout, re.M).group(1)
+        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, cwd=folder, capture_output=True, encoding="utf-8").stdout)
+        nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+        crates = {crate["id"]: crate for crate in metadata["packages"]}
+        waiting = [metadata["resolve"]["root"]] if metadata["resolve"]["root"] else list(metadata["workspace_members"])
+        linked = set()
+        while waiting:
+            one = waiting.pop()
+            if one in linked:
+                continue
+            linked.add(one)
+            waiting += [dependency["pkg"] for dependency in nodes[one]["deps"]
+                        if any(kind["kind"] is None for kind in dependency["dep_kinds"]) and not any(target["kind"] == ["proc-macro"] for target in crates[dependency["pkg"]]["targets"])]
+        for crate in (crates[one] for one in linked):
+            name = f"{crate['name']}-{crate['version']}"
+            root = Path(crate["manifest_path"]).parent
+            files = [file for file in root.iterdir() if file.is_file() and (CRATE_LICENCE.match(file.name) or file.name == crate["license_file"])]
+            for file in files:
+                (notices / name).mkdir(exist_ok=True)
+                shutil.copy2(file, notices / name / file.name)
+            listed[name] = f"{crate['license'] or 'no licence field'}{'' if files else ', the crate holds no licence file'}"
+    (notices / "CRATES.txt").write_text("".join(f"{name}: {about}\n" for name, about in sorted(listed.items())))
+
+
 def collect_libraries(output, programs, own):
     libraries = output / "lib"
     (libraries / "sound").mkdir(parents=True)
@@ -196,14 +258,19 @@ def collect_libraries(output, programs, own):
                 sys.exit(f"{program} needs {name}")
             if path.startswith("/"):
                 found[name] = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", path)
+    shipped = {}
     for name, path in found.items():
         if name.startswith("libasound."):
             shutil.copy2(path, libraries / "sound" / name)
-        elif name not in own and not name.startswith(SYSTEM_LIBRARIES):
+        elif name.startswith(SYSTEM_LIBRARIES):
+            continue
+        elif name not in own:
             shutil.copy2(path, libraries / name)
+        shipped[name] = path
     launcher = output / "Telegram"
     launcher.write_text(LAUNCHER.replace("@PROGRAM@", programs[0]))
     launcher.chmod(0o755)
+    return shipped
 
 
 def executable(path):
@@ -458,6 +525,8 @@ class App:
         self.tree = tree
         self.script = tree / description["script"] if "script" in description else None
         self.licenses = description["licenses"]
+        self.library_licences = description.get("libraries")
+        self.rust_crates = description.get("rustCrates", [])
         self.smoke = description["smoke"]
         self.data = description.get("data", [])
         self.desktop = description.get("desktop")
@@ -481,6 +550,10 @@ class App:
                 linux = parts["linux"] if SYSTEM == "Linux" else {"libraries": [], "programs": []}
                 self.prebuilt += [Path(folder) / LIBRARY(name) for name in (*parts["libraries"], *linux["libraries"])]
                 self.programs += linux["programs"]
+
+    def rust_folders(self):
+        engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine") if self.script else None
+        return [(engine / folder.removeprefix("engine:") if folder.startswith("engine:") else self.tree / folder).resolve() for folder in self.rust_crates]
 
     def libraries(self):
         return [] if self.script else [LIBRARY(self.window["library"]), *(path.name for path in self.prebuilt)]
@@ -576,7 +649,10 @@ def main():
         collect_runtime(output, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
     if SYSTEM == "Linux":
         programs = [packed(program) for program in app.programs]
-        collect_libraries(output, programs, app.libraries())
+        found = collect_libraries(output, programs, app.libraries())
+        if app.library_licences is not None:
+            library_licences(output, found, app.library_licences)
+            rust_licences(output, app.rust_folders())
         relocate(output, programs)
         check_package(output, programs)
     if app.resources:
