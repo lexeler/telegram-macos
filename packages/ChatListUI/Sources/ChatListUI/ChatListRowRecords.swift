@@ -976,6 +976,7 @@ enum ChatListLoomRows {
         if let active = withoutServiceInk(preview) {
             fields["textActive"] = active
         }
+        fields["spoken"] = .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines))
         if draft != nil, !ignoresDraft,
            let plain = record(entry, key: key, groupId: groupId, savedMessages: savedMessages, context: context, width: width, dates: dates,
                               topicsOverride: topicsOverride, previousFolderTagTopicWidth: previousFolderTagTopicWidth, topicCache: topicCache(), activityCache: activityCache(), ignoresDraft: true) {
@@ -1003,6 +1004,7 @@ enum ChatListLoomRows {
             "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(item.hasFailed && message != nil),
             "sending": .bool(message?.flags.contains(.Unsent) == true), "outgoingRead": outgoingRead(message, readState: item.readCounters, context: context),
             "senderName": .string(""), "text": preview, "typing": .string(""), "badge": .string(badge),
+            "spoken": .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines)),
             "badgeMuted": .bool(item.isMuted || (item.readCounters?.isMuted ?? false)), "mention": .bool(item.hasUnseenMentions), "gram": .bool(false),
             "reaction": .bool(item.hasUnseenReactions), "poll": .bool(false), "assistant": .bool(false), "archived": .bool(groupId != .root), "call": .bool(false),
             "live": .bool(false), "monoforum": .null, "liveTop": .double(0), "star": .bool(false), "community": .bool(false), "timer": .string(""),
