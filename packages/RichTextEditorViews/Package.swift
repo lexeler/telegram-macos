@@ -3,26 +3,8 @@ import PackageDescription
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-let otherSystemSources = ["PortableEditor.swift"]
 #else
 let portableOnly = true
-let otherSystemSources = [
-    "NativeEditor.swift",
-    "RichTextEditorView.swift",
-    "Canvas/BlockPaint.swift",
-    "Canvas/CanvasMediaSelectionSurface.swift",
-    "Canvas/SpoilerEffectView.swift",
-    "Canvas/DocumentCanvasView.swift",
-    "Canvas/DocumentCanvasView+Decorations.swift",
-    "Canvas/DocumentCanvasView+EditMenu.swift",
-    "Canvas/DocumentCanvasView+EditMenuActions.swift",
-    "Canvas/DocumentCanvasView+Emoji.swift",
-    "Canvas/DocumentCanvasView+Interaction.swift",
-    "Canvas/DocumentCanvasView+MediaBlocks.swift",
-    "Canvas/DocumentCanvasView+MediaGroup.swift",
-    "Canvas/DocumentCanvasView+Spoilers.swift",
-    "Canvas/DocumentCanvasView+TableControls.swift",
-]
 #endif
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
@@ -86,7 +68,7 @@ let viewsTarget: Target = .target(
         .product(name: "LoomTelegram", package: "LoomTelegram"),
         core,
     ],
-    exclude: ["Loom"] + otherSystemSources,
+    exclude: ["Loom"],
     plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
 
 let testDependencies: [Target.Dependency] = [

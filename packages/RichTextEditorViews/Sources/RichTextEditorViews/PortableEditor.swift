@@ -2,7 +2,20 @@
 import Colors; import Foundation; import PlatformServices
 import LoomCore; import LoomUI
 
-protocol PaintedBlock: AnyObject {}
+typealias Selector = String
+
+func NSStringFromSelector(_ selector: Selector) -> String { selector }
+
+extension LoomHostWindow {
+    var canBecomeKey: Bool { (self as? PlatformWindow)?.canBecomeKey ?? true }
+}
+
+extension DocumentCanvasSession {
+    var string: String { substring(in: NSRange(location: 0, length: documentSize))?.text.string ?? "" }
+    func select(_ range: NSRange) { accessibilitySelect(range) }
+    func paste(_ text: String) { insert(text, replacing: NSRange(location: NSNotFound, length: 0)) }
+    func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
+}
 
 private let wordEdges = try? NSRegularExpression(pattern: "\\b", options: .useUnicodeWordBoundaries)
 
@@ -116,6 +129,7 @@ final class UndoManager {
         if !group.isEmpty { keep(group) }
     }
 
+    func removeAllActions() { (done, undone, open, depth) = ([], [], nil, 0) }
     func undo() { perform(.undoing) { done.popLast() } }
     func redo() { perform(.redoing) { undone.popLast() } }
 

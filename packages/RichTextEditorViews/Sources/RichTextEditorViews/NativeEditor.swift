@@ -1,10 +1,6 @@
+#if os(macOS)
 import Foundation
 import LoomCore; import LoomUI; import PlatformServices
-
-@available(macOS 12, *)
-protocol PaintedBlock: AnyObject {
-    func contextualPaint() -> [LoomContextPaint]
-}
 
 func wordRanges(in text: NSString) -> [NSRange] {
     var ranges: [NSRange] = []
@@ -45,3 +41,4 @@ extension LoomFont {
 extension LoomContextInk {
     var attachmentPicture: AnyObject? { attachmentImage()?.nsImage }
 }
+#endif
