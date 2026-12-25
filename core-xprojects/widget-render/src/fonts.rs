@@ -48,17 +48,26 @@ pub fn prepare<P: AsRef<Path>>(directories: &[P], locale: &str) -> usize {
         })
         .collect();
     faces.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
-    let (mut kept, mut bytes, mut last) = (0, 0, None);
-    for (_, size, path, id, weight) in faces {
-        let more = if last.as_ref() == Some(&path) { 0 } else { size };
-        if kept < MAXIMUM_FACES && more <= MAXIMUM_FONT_BYTES - bytes && system.get_font(id, weight).is_some() {
-            (kept, bytes, last) = (kept + 1, bytes + more, Some(path));
-        } else {
-            system.db_mut().remove_face(id);
-        }
+    let room = fitting(faces.iter().map(|(_, size, path, ..)| (path.as_path(), *size)));
+    let mut kept = 0;
+    for ((.., id, weight), has_room) in faces.iter().zip(room) {
+        if has_room && system.get_font(*id, *weight).is_some() { kept += 1 } else { system.db_mut().remove_face(*id) }
     }
     *SHARED.lock().unwrap_or_else(PoisonError::into_inner) = Some(system);
     kept
+}
+
+/// Which faces fit, given the file of each and its size, faces of one file next to each other.
+fn fitting<'a>(faces: impl Iterator<Item = (&'a Path, u64)>) -> Vec<bool> {
+    let (mut count, mut bytes, mut last) = (0, 0, None);
+    faces
+        .map(|(path, size)| {
+            let more = if last == Some(path) { 0 } else { size };
+            let fits = count < MAXIMUM_FACES && more <= MAXIMUM_FONT_BYTES - bytes;
+            if fits { (count, bytes, last) = (count + 1, bytes + more, Some(path)) }
+            fits
+        })
+        .collect()
 }
 
 fn shared() -> MutexGuard<'static, Option<FontSystem>> {
@@ -280,6 +289,15 @@ fn parse_features(list: &str) -> FontFeatures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mapped_fonts_stay_within_their_bytes() {
+        let [own, large, small] = ["own", "large", "small"].map(Path::new);
+        // Two faces of one file take its room once.
+        assert_eq!(fitting([(own, 100 << 20), (own, 100 << 20), (large, 93 << 20), (small, 92 << 20), (small, 92 << 20)].into_iter()), [true, true, false, true, true]);
+        assert_eq!(fitting((0..MAXIMUM_FACES + 5).map(|_| (small, 1))).iter().filter(|fits| **fits).count(), MAXIMUM_FACES);
+        assert_eq!(fitting([(large, u64::MAX)].into_iter()), [false]);
+    }
 
     #[test]
     fn kept_glyphs_stay_within_their_bytes() {
