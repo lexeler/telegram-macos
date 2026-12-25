@@ -14,6 +14,7 @@ meta closeButtonState = "modalClose"
 import entities from "telegram:entities"
 import text
 import ui
+import people from "telegram:people"
 
 state width = 280
 state appliedRevision = 0
@@ -183,21 +184,9 @@ func applyModalChrome() {
     modalClose = alertHasHeader(data) && data.hasClose == true
 }
 
-func ownershipUserTitle(user) {
-    let firstName = user.firstName
-    let lastName = user.lastName
-    let separator = firstName != nil && lastName != nil ? " " : ""
-    let name = (firstName ?? "") + separator + (lastName ?? "")
-    let phone = user.phone ?? ""
-    return user.anonymous ? l10n("ChatList.AuthorHidden")
-        : firstName == nil && lastName == nil ? l10n("Peer.DeletedUser")
-        : name != "" ? name
-        : phone != "" ? phone : " "
-}
-
 func ownershipPeerTitle(peer) {
     let title = peer.title ?? ""
-    return peer.user != nil ? ownershipUserTitle(peer.user) : (peer.repost || title != "" ? title : " ")
+    return peer.user != nil ? people.longName(peer.user) : (peer.repost || title != "" ? title : " ")
 }
 
 func syncData() {

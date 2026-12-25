@@ -13,6 +13,7 @@ import messages
 import peers
 import ui
 import chatRights from "telegram:rights"
+import people from "telegram:people"
 
 state options = ["ready": false] from messages.moderation()
 state authors = [] from peers.list(options.peerIds ?? [])
@@ -35,7 +36,7 @@ state submitting = false
 
 func singlePeer() = count(options.peerIds) == 1
 func subOptions() = singlePeer() && options.canDeleteReactions
-func authorTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : ((peer.title ?? "") != "" ? peer.title : ((peer.phone ?? "") != "" ? peer.phone : " "))
+func authorTitle(peer) = people.readyTitle(peer)
 func compactName(peer) = (peer.firstName ?? "") != "" ? peer.firstName
     : (peer.lastName ?? "") != "" ? peer.lastName
     : (peer.phone ?? "") != "" ? peer.phone : authorTitle(peer)

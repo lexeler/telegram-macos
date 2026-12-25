@@ -13,6 +13,7 @@ import navigate
 import app
 import ui
 import "./chatlist.saved-peer.view.loom"
+import people from "telegram:people"
 
 state data = ["ready": false, "items": []] from savedMessages.list()
 state search = ["active": false, "query": "", "responder": false]
@@ -39,14 +40,7 @@ on savedEditSearch(active, query, responder) {
     search = ["active": active, "query": query, "responder": responder]
 }
 
-func searchTitle(peer) {
-    let user = peer.user
-    let name = user.firstName ?? user.lastName
-    return user == nil ? titleOrSpace(peer.title) :
-        user.anonymous ? l10n("ChatList.AuthorHidden") :
-        user.firstName != nil && user.lastName != nil ? user.firstName + " " + user.lastName :
-        name == nil ? l10n("Peer.DeletedUser") : name == "" ? titleOrSpace(user.phone) : name
-}
+func searchTitle(peer) = peer.user == nil ? titleOrSpace(peer.title) : people.longName(peer.user)
 
 func menuItems(chat) = filter([
     data.privateSpace ? ["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"] : nil,

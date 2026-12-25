@@ -12,6 +12,7 @@ import account
 import navigate
 import peers
 import ui
+import people from "telegram:people"
 
 state reportErrors = false
 state requiresUsername = false
@@ -35,6 +36,8 @@ state revoked = false
 state creating = false
 state bar = ["loading": false]
 
+func shortName(peer) = peer.user == nil ? (peer.title ?? "") : people.shortName(peer.user)
+
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
 func hasValidation() = hasPublicNameValidation(username, validation)
 func canEditUsername() = requiresUsername && !needsSlot()
@@ -50,14 +53,6 @@ func timerTitle(seconds) {
         : duration < 31104000 ? l10n("Timer.Months_other", floor(duration / 2592000))
         : l10n("Timer.Years_other", max(1, floor(duration / 31536000)))
 }
-func shortName(peer) {
-    let user = peer.user
-    if user == nil { return peer.title ?? "" }
-    if user.anonymous { return l10n("ChatList.AuthorHidden") }
-    return first([user.firstName, user.lastName, user.phone], s => s != nil && s != "") ??
-        (user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " ")
-}
-
 func timerValues() = [86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 1814400, 2592000, 7776000, 15552000, 31536000]
 func shownMembers() = filter(members, m => contains(peerIds, m.id))
 

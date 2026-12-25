@@ -10,6 +10,7 @@ import navigate
 import format
 import text
 import ui
+import people from "telegram:people"
 
 state peerId = ""
 state isGroup = false
@@ -140,7 +141,7 @@ component BoostLink(link) {
 
 func expiryDate(timestamp) = dates.fullDate(timestamp)
 
-func boosterTitle(booster) = booster.peer != nil ? (booster.peer.deleted ? l10n("Peer.DeletedUser") : booster.peer.title)
+func boosterTitle(booster) = booster.peer != nil ? people.readyTitle(booster.peer)
     : booster.stars != nil ? l10n("ChannelBoost.Booster.Stars_other", booster.stars)
     : booster.unclaimed ? l10n("ChannelBoost.Booster.Unclaimed")
     : booster.giveaway ? l10n("ChannelBoost.Booster.ToBeDistributed") : l10n("VoiceOver.Chat.Unknown")

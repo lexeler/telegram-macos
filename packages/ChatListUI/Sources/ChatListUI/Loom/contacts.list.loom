@@ -13,6 +13,7 @@ import theme
 import navigate
 import time
 import ui
+import people from "telegram:people"
 
 state visible = false
 state openOnPress = false
@@ -24,7 +25,7 @@ state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
 state location = nil from chats.location()
 state selection = ""
 
-func contactName(peer) = peer.deleted == true ? l10n("Peer.DeletedUser") : peer.title
+func contactName(peer) = people.readyTitle(peer)
 
 func contactRank(p) = p == nil ? 5 : p.status == "online" || p.status == "offline" ? -p.at :
     (["recently": 1, "lastWeek": 2, "lastMonth": 3][p.status] ?? 4)

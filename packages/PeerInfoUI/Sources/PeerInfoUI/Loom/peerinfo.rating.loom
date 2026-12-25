@@ -10,6 +10,7 @@ meta returnKey = "primary"
 import peers
 import text
 import ui
+import people from "telegram:people"
 
 state peerId = ""
 state backingScale = 1
@@ -69,11 +70,7 @@ on change(slot) {
     }
 }
 
-func ratingUserName(user, compact) {
-    let name = compact ? (user.firstName != "" ? user.firstName : user.lastName) : user.title
-    let fallback = (compact || !user.deleted) && user.phone != "" ? user.phone : (user.deleted ? l10n("Peer.DeletedUser") : " ")
-    return name != "" ? name : fallback
-}
+func ratingUserName(user, compact) = compact ? people.shortName(user) : people.readyTitle(user)
 
 func ratingPeerTitle(compact) {
     let user = rating.peer
