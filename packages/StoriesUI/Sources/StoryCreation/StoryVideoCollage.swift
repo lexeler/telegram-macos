@@ -221,6 +221,8 @@ extension StoryCreationVideoNote {
         package let image: PlatformPicture
         package var placement: Placement
 
+        package init(image: PlatformPicture, placement: Placement) { (self.image, self.placement) = (image, placement) }
+
         func composited(over base: PlatformPicture) -> PlatformPicture {
             let rect = placement.drawnFrame(in: base.extent)
             let size = rect.width
