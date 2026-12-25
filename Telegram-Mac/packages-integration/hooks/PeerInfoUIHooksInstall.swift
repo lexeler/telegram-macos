@@ -9,6 +9,7 @@ import TelegramCoreBackend
 import SwiftSignalKit
 import FeatureScreensUI
 import TelegramMedia
+import AppWiring
 import AvatarEditorUI
 import CallsUI
 import ChatHistoryModel
@@ -170,10 +171,6 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
     }
 }
 
-extension PeerMediaPhotosPage: @retroactive PeerInfoMediaPhotosSearchable {
-
-}
-
 extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive PeerInfoStoryMediaController {
     public func setPeerInfoProfileTheme(_ colors: PeerInfoStoryMediaColors?) {
         setProfileTheme(colors.map {
@@ -192,15 +189,6 @@ private func storyMediaHex(_ color: PlatformColor) -> String {
     let rgb = color.sRGB
     let r = Int((rgb.redComponent * 255).rounded()), g = Int((rgb.greenComponent * 255).rounded()), b = Int((rgb.blueComponent * 255).rounded()), a = Int((rgb.alphaComponent * 255).rounded())
     return String(format: "#%02x%02x%02x%02x", r, g, b, a)
-}
-
-private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> PeerInfoVideoAvatarState {
-    switch state {
-    case let .start(thumb): return .start(thumb: thumb)
-    case let .progress(progress): return .progress(progress)
-    case let .complete(thumb, video, keyFrame): return .complete(thumb: thumb, video: video, keyFrame: keyFrame)
-    case .error: return .error
-    }
 }
 
 func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
@@ -256,13 +244,6 @@ func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current:
     if let callJoinPeerId {
         join(callJoinPeerId, nil, false)
     } else { selectGroupCallJoiner(context: context, peerId: peerId, completion: join, waiting: peerInfoActionWait(link: true)) }
-}
-
-private func installPeerInfoChannelAppActions() {
-    AppActions.register(.peerInfoMakeInviteLinksManager) { context, peerId in
-        guard let store = (context as? AccountContext)?.loomAppData.inviteLinkStore(peerId, adminId: nil) else { return nil }
-        return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
-    }
 }
 
 private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> LoomScreenModal? {
@@ -331,94 +312,50 @@ private func installPreviewSenderEditorAppActions() {
 }
 
 func installPeerInfoUIHooks() {
-    var hooks = PeerInfoUIHooks(
-        showProfileMusicPlayerList: showPeerInfoProfileMusicPlayerList,
-        activeProfileMusic: activePeerInfoProfileMusic
-    )
-    hooks.members = { context, source in
-        guard let context = context as? AccountContext else { return nil }
-        let manager = context.peerChannelMemberCategoriesContextsManager
-        let peerId = source.peerId
-        return context.loomAppData.memberList(peerId: peerId, rows: source.rows,
-            loadMore: { [weak source] in source?.loadMore() },
-            refresh: { [weak source] in source?.refresh($0, run: $1) },
-            remove: { [weak source] in source?.remove($0, peer: $1, request: $2, failed: $3) },
-            ban: { manager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)) })
-    }
-    hooks.startProfileMusic = { context, peer, profileSavedMusic, musicFile, savedMusic in
-        let controller = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
-        controller.show()
-        controller.start()
-        showPeerInfoProfileMusicPlayerList(context, peer, musicFile, savedMusic, profileSavedMusic)
-    }
-    hooks.profileMusicPlayback = { context, peerId in
-        let context = context as! AccountContext
-        let accountId = context.account.id
-        return context.sharedContext.inlineAudioController |> mapToSignal {
-            matchingProfileMusicController($0, peerId: peerId, accountId: accountId)?.playbackPlayer ?? .single(nil)
+    installPeerInfo(AccountContext.self, showProfileMusicPlayerList: showPeerInfoProfileMusicPlayerList, activeProfileMusic: activePeerInfoProfileMusic) { hooks in
+        hooks.startProfileMusic = { context, peer, profileSavedMusic, musicFile, savedMusic in
+            let controller = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
+            controller.show()
+            controller.start()
+            showPeerInfoProfileMusicPlayerList(context, peer, musicFile, savedMusic, profileSavedMusic)
         }
-    }
-    hooks.profileMusicTrack = { context, peerId in
-        let context = context as! AccountContext
-        let accountId = context.account.id
-        return context.sharedContext.inlineAudioController |> deliverOnMainQueue |> mapToSignal { controller -> Signal<ProfileMusicTrack?, NoError> in
-            guard let controller = matchingProfileMusicController(controller, peerId: peerId, accountId: accountId) else { return .single(nil) }
-            return controller.playbackPlayer |> deliverOnMainQueue |> mapToSignal { [weak controller] player -> Signal<ProfileMusicTrack?, NoError> in
-                guard let player, case let .savedMusic(reference, _)? = controller?.currentSong?.entry else { return .single(nil) }
-                return player.status |> map { ProfileMusicTrack(file: reference.media, playing: $0.status == .playing && $0.generationTimestamp > 0) }
+        hooks.profileMusicPlayback = { context, peerId in
+            let context = context as! AccountContext
+            let accountId = context.account.id
+            return context.sharedContext.inlineAudioController |> mapToSignal {
+                matchingProfileMusicController($0, peerId: peerId, accountId: accountId)?.playbackPlayer ?? .single(nil)
             }
         }
+        hooks.profileMusicTrack = { context, peerId in
+            let context = context as! AccountContext
+            let accountId = context.account.id
+            return context.sharedContext.inlineAudioController |> deliverOnMainQueue |> mapToSignal { controller -> Signal<ProfileMusicTrack?, NoError> in
+                guard let controller = matchingProfileMusicController(controller, peerId: peerId, accountId: accountId) else { return .single(nil) }
+                return controller.playbackPlayer |> deliverOnMainQueue |> mapToSignal { [weak controller] player -> Signal<ProfileMusicTrack?, NoError> in
+                    guard let player, case let .savedMusic(reference, _)? = controller?.currentSong?.entry else { return .single(nil) }
+                    return player.status |> map { ProfileMusicTrack(file: reference.media, playing: $0.status == .playing && $0.generationTimestamp > 0) }
+                }
+            }
+        }
+        hooks.makeVoiceChat = openVoiceChat
+        hooks.startPhoneCall = { context, peerId, isVideo in
+            phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue |> afterNext { applyUIPCallResult(context, $0) } |> map { _ in }
+        }
+        hooks.addBotAsMember = { context, bot, group, added, failed in
+            let request = addBotAsMember(context: context, peer: bot, to: group)
+            _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
+        }
+        hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
+        hooks.toggleWebAppLocationPermission = { context, peerId in
+            _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
+                WebAppPermissionsState(location: WebAppPermissionsState.Location(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
+            }.start()
+        }
+        hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
+        hooks.profileGiftDropSupportsClubLighting = { MetalProfileGiftDropLayer.supportsClubLighting }
+        hooks.makeProfileGiftDropSurface = { MetalProfileGiftDropLayer.isAvailable ? MetalProfileGiftDropLayer(pass: $0) : nil }
+        hooks.makeProfileGiftSymbolAtlas = { MetalProfileGiftDropLayer.symbolAtlas($0) }
     }
-    hooks.makeVoiceChat = openVoiceChat
-    hooks.startPhoneCall = { context, peerId, isVideo in
-        phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue |> afterNext { applyUIPCallResult(context, $0) } |> map { _ in }
-    }
-    hooks.addBotAsMember = { context, bot, group, added, failed in
-        let request = addBotAsMember(context: context, peer: bot, to: group)
-        _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
-    }
-    hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
-    hooks.toggleWebAppLocationPermission = { context, peerId in
-        _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
-            WebAppPermissionsState(location: WebAppPermissionsState.Location(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
-        }.start()
-    }
-    hooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
-    hooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
-    hooks.selectReportReason = reportReasonSelector(context:)
-    hooks.selectVideoAvatar = { context, path, localize, signal, confirm in
-        selectVideoAvatar(context: context, path: path, localize: localize, signal: { signal($0 |> map(peerInfoVideoAvatarState)) }, confirm: confirm)
-    }
-    hooks.showAvatarConstructor = { context, photo, video in
-        presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) }) }
-    }
-    hooks.isChatControllerForPeer = { controller, peerId, requireNoThread in
-        guard let chat = ChatController.binding(controller) else { return false }
-        return requireNoThread ? (chat.chatLocation.peerId == peerId && chat.chatLocation.threadId == nil) : chat.chatInteraction.peerId == peerId
-    }
-    hooks.triggerChatTranslation = { controller in
-        guard let chat = ChatController.binding(controller), let to = chat.chatInteraction.presentation.translateState?.to else { return }
-        chat.chatInteraction.translateTo(to)
-    }
-    hooks.openChatSearch = { ChatController.binding($0)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
-    hooks.showInlineAudioPlayerInChat = { navigation, controller in
-        guard let chat = ChatController.binding(navigation.stack.first { ChatController.binding($0) != nil }) else { return false }
-        chat.showInlineAudioPlayer(controller)
-        return true
-    }
-    hooks.profileMedia = { context, peer, bot, archive in
-        (context as? AccountContext)?.loomAppData.profileMediaSources(peer: peer, bot: bot, archive: archive)
-    }
-    hooks.selectionRestriction = MessageActionsRestriction.text
-    hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
-    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
-    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
-    hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }
-    hooks.profileGiftDropSupportsClubLighting = { MetalProfileGiftDropLayer.supportsClubLighting }
-    hooks.makeProfileGiftDropSurface = { MetalProfileGiftDropLayer.isAvailable ? MetalProfileGiftDropLayer(pass: $0) : nil }
-    hooks.makeProfileGiftSymbolAtlas = { MetalProfileGiftDropLayer.symbolAtlas($0) }
-    PeerInfoUIHooks.install(hooks)
-    installPeerInfoChannelAppActions()
     installPreviewSenderChatHooks()
     installPreviewSenderEditorAppActions()
 }
