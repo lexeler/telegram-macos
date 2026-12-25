@@ -44,7 +44,7 @@ final class AccountMediaTests: XCTestCase {
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
+    private static var usual: PlatformServicing!, account: Account!, shared: StartShared!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
 
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
@@ -59,6 +59,7 @@ final class AccountMediaTests: XCTestCase {
                 try bytes.write(to: file)
             }
             shared = try StartAccounts.open(in: root, usesTestServers: true, links: [], openLinks: { _ in }, warn: { _ in })
+            logger = .shared
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
             let accounts = shared.openAccounts!
             subscriptions.add(accounts.signIns.start(next: { request in
@@ -408,10 +409,19 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 
-    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+    private func showAccount() -> StartContext {
         StartTheme.install { .standart }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+        return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+    }
+
+    func testTheShownAccountAsksForItsContacts() {
+        let account = showAccount().account
+        XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
+    }
+
+    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+        let context = showAccount(), environment = context.loomUI
         let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
         var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
         let hooks = videoRecorderPresentationHooks { _, native, onResult in
