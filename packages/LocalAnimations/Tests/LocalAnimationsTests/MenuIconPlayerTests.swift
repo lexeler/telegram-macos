@@ -96,7 +96,7 @@ final class MenuIconPlayerTests: XCTestCase {
     }
 
     func testTheIconStaysAtRestWhenTheAnimationsOfMenusAreOff() {
-        let icon = MenuIconPlayer(.menu_smile, frames: frames, playsOnHover: { false })
+        let icon = MenuIconPlayer(.menu_delete, frames: frames, playsOnHover: { false })
         icon.load(red, scale: 2)
         icon.update(hot: true, color: red, scale: 2)
         XCTAssertEqual(pictures(of: icon, for: 1), 1)
