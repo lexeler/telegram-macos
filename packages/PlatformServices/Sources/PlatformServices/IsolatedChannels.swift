@@ -213,7 +213,6 @@ final class IsolatedChannelTable {
     private var channels: [UInt64: IsolatedChannel] = [:]
     private var hasEnded = false
     var onRemove: () -> Void = {}
-    var servesFromHelper = false
 
     init(epoch: UInt64, maximumMessageBytes: Int, send: @escaping (IsolatedMessage) -> Void) {
         self.epoch = epoch
@@ -267,12 +266,7 @@ final class IsolatedChannelTable {
         let isClosing = envelope.event == .close
         if isClosing { channel.end() }
         guard isClosing || !channel.receive(envelope, attachments) else { return }
-        let tidy = { [self] in isClosing ? remove(channel) : channel.close() }
-        if servesFromHelper {
-            DispatchQueue(label: "org.telegram.IsolatedChannelTable.upkeep", qos: .userInitiated).async(execute: tidy)
-        } else {
-            DispatchQueue.global(qos: .userInitiated).async(execute: tidy)
-        }
+        DispatchQueue(label: "org.telegram.IsolatedChannelTable.upkeep", qos: .userInitiated).async { [self] in isClosing ? remove(channel) : channel.close() }
     }
 }
 
@@ -415,7 +409,6 @@ public final class IsolatedChannelHost {
             let previous = self.table
             if let previous, epoch <= previous.epoch { return (nil, epoch == previous.epoch ? previous : nil) }
             let next = IsolatedChannelTable(epoch: epoch, maximumMessageBytes: limits.maximumChannelMessageBytes, send: post)
-            next.servesFromHelper = true
             self.table = next
             return (previous, next)
         }
