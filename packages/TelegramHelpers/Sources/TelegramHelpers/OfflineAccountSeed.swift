@@ -145,9 +145,46 @@ public enum OfflineAccountSeed {
         }
         populateGroup(transaction: transaction, timestamp: now)
         populateChannel(transaction: transaction, timestamp: now)
+        populateStickers(transaction: transaction)
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STORIES"] == "1" {
             populateStoryChats(transaction: transaction, timestamp: now)
         }
+    }
+
+    private static let stickerPackId = 8_800_001 as Int64, emojiPackId = 8_800_002 as Int64
+
+    private static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false) -> TelegramMediaFile {
+        let effects = premium ? [TelegramMediaFile.VideoThumbnail(dimensions: PixelDimensions(width: 512, height: 512), resource: CloudDocumentSizeMediaResource(datacenterId: 2, documentId: id, accessHash: 1, sizeSpec: "f", fileReference: nil))] : []
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: effects, immediateThumbnailData: nil,
+                                 mimeType: "application/x-tgsticker", size: 4_096, attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")], alternativeRepresentations: [])
+    }
+
+    private static func customEmojiFile(_ id: Int64, _ alt: String, pack: StickerPackReference) -> TelegramMediaFile {
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                 mimeType: "application/x-tgsticker", size: 4_096, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack), .ImageSize(size: PixelDimensions(width: 100, height: 100)), .FileName(fileName: "emoji.tgs")], alternativeRepresentations: [])
+    }
+
+    private static func savedGif(_ id: Int64) -> TelegramMediaFile {
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_004), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4_096,
+                                 attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 400), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "animation.mp4")], alternativeRepresentations: [])
+    }
+
+    /// An installed sticker set (one of them a Premium sticker), an installed emoji set, recent and favourite stickers and saved GIFs: what the panel of stickers, emoji and GIFs shows offline.
+    private static func populateStickers(transaction: Transaction) {
+        let stickers = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: stickerPackId), emoji = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: emojiPackId)
+        let stickerPack = StickerPackReference.id(id: stickerPackId, accessHash: 1), emojiPack = StickerPackReference.id(id: emojiPackId, accessHash: 1)
+        let faces = ["😀", "🎂", "👍", "🔥", "🎉", "❤️"]
+        let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1) }
+        let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack) }
+        transaction.replaceItemCollectionInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks, itemCollectionInfos: [(stickers, StickerPackCollectionInfo(id: stickers, flags: [], accessHash: 1, title: "Lab Stickers", shortName: "labstickers", thumbnail: nil, thumbnailFileId: files[0].fileId.id, immediateThumbnailData: nil, hash: 1, count: Int32(files.count)))])
+        transaction.replaceItemCollectionItems(collectionId: stickers, items: files.enumerated().map { StickerPackItem(index: ItemCollectionItemIndex(index: Int32($0.offset), id: $0.element.fileId.id), file: $0.element, indexKeys: [MemoryBuffer(data: Data(faces[$0.offset].utf8))]) })
+        transaction.replaceItemCollectionInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks, itemCollectionInfos: [(emoji, StickerPackCollectionInfo(id: emoji, flags: [.isEmoji], accessHash: 1, title: "Lab Emoji", shortName: "labemoji", thumbnail: nil, thumbnailFileId: emojis[0].fileId.id, immediateThumbnailData: nil, hash: 1, count: Int32(emojis.count)))])
+        transaction.replaceItemCollectionItems(collectionId: emoji, items: emojis.enumerated().map { StickerPackItem(index: ItemCollectionItemIndex(index: Int32($0.offset), id: $0.element.fileId.id), file: $0.element, indexKeys: [MemoryBuffer(data: Data(faces[$0.offset].utf8))]) })
+        func recent(_ file: TelegramMediaFile) -> OrderedItemListEntry? { CodableEntry(RecentMediaItem(file)).map { OrderedItemListEntry(id: RecentMediaItemId(file.fileId).rawValue, contents: $0) } }
+        transaction.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentStickers, items: files.prefix(3).reversed().compactMap(recent))
+        transaction.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers, items: files.prefix(2).enumerated().compactMap { index, file in
+            CodableEntry(SavedStickerItem(file: file, stringRepresentations: [faces[index]])).map { OrderedItemListEntry(id: RecentMediaItemId(file.fileId).rawValue, contents: $0) } })
+        transaction.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [8_830_001, 8_830_002].map(savedGif).compactMap(recent))
     }
 
     private static func populateGroup(transaction: Transaction, timestamp: Int32) {
