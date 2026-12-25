@@ -1,3 +1,4 @@
+import AppWiring
 import ChatListUI
 import Foundation
 import InAppSettings
@@ -38,6 +39,7 @@ final class MainWindow {
         columns.split.view.frame = window.root.bounds
         window.root.addSubview(columns.split.view)
         shell.showChatList()
+        MainWindowKeys.install(in: window, owner: self, context: context, shell: shell)
     }
 
     private static func blank() -> LoomScreenHost {

@@ -1434,15 +1434,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func globalSearch(_ sender: Any) {
-        if (NSApp.keyWindow as? Window)?.perform(shortcut: "global_search", event: Platform.current.input.nativeEvent) == .invoked {
-            return
-        }
-        if let context = currentApplicationContext?.context {
-            if Platform.current.input.nativeEvent?.type == .keyDown {
-                Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch))
-            }
-            context.bindings.mainViewController?.focusSearch(animated: true)
-        }
+        let event = Platform.current.input.nativeEvent
+        if (NSApp.keyWindow as? Window)?.perform(shortcut: "global_search", event: event) == .invoked { return }
+        _ = currentApplicationContext?.context.window.perform(shortcut: "global_search", event: event)
     }
     @IBAction func closeWindow(_ sender: Any) {
         NSApp.keyWindow?.close()
@@ -1479,22 +1473,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @IBAction func showQuickSwitcher(_ sender: Any) {
-        let event = Platform.current.input.nativeEvent
-        if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: event) == .invoked { return }
-        guard authContextValue == nil else { return }
-        _ = sharedContextOnce.start(next: { applicationContext in
-            guard !applicationContext.notificationManager.isLocked else { return }
-            self.enumerateApplicationContexts { applicationContext in
-                let window = applicationContext.context.window
-                guard window.isKeyWindow else { return }
-                let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing)
-                notices.forEach { $0.close() }
-                guard !LoomModals.has(in: window) else { return }
-                if !notices.isEmpty, window.perform(shortcut: "quick_search", event: event) == .invoked { return }
-                LoomScreens.open("quick.switcher", context: applicationContext.context)
-                window.makeKeyAndOrderFront(sender)
-            }
-        })
+        (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: Platform.current.input.nativeEvent)
     }
 
     func applyExternalLoginCode(_ code: String) {

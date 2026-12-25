@@ -311,32 +311,7 @@ final class AuthorizedApplicationContext: NSObject {
     }
 
     private func installShortcuts(_ context: AccountContext, window: Window) {
-        window.set(shortcut: "open_saved_messages", with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-            if let navigation = self?.rightController { LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], presentation: .push, navigation: navigation) }
-            return .invoked
-        }
-        window.set(shortcut: "show_chats", with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-            self?.leftController.showChatList()
-            return .invoked
-        }
-        window.set(shortcut: "show_calls", with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-            self?.leftController.showCalls()
-            return .invoked
-        }
-        window.set(shortcut: "show_settings", with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-            self?.leftController.showPreferences()
-            return .invoked
-        }
-        let digits: [KeyboardKey] = [.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
-        func registerChats(_ keys: [KeyboardKey], force: Bool) {
-            for (index, key) in keys.enumerated() {
-                window.set(handler: { [weak self] _ in
-                    self?.leftController.openChat(index, force: force)
-                    return .invoked
-                }, with: self, for: key, priority: .low, modifierFlags: force ? [.command, .option] : [.command])
-            }
-        }
-        registerChats(digits, force: false)
+        MainWindowKeys.install(in: window, owner: self, context: context, shell: leftController, isLocked: { appDelegate?.sharedApplicationContextValue?.notificationManager.isLocked == true })
         window.set(shortcut: "lock_passcode", with: self, priority: .supreme) { _ -> KeyHandlerResult in
             if HiddenChatsContext.context(for: context.account).isPrivate {
                 HiddenChatsCoordinator.shared.leaveAll(animated: true)
@@ -352,16 +327,11 @@ final class AuthorizedApplicationContext: NSObject {
             })
             return .invoked
         }
-        registerChats(digits + [.Minus], force: true)
-        for (index, key) in digits.enumerated() {
+        for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine].enumerated() {
             window.set(handler: { [weak self] _ in
                 self?.switchAccount(index)
                 return .invoked
             }, with: self, for: key, priority: .low, modifierFlags: [.control])
-        }
-        window.set(shortcut: "switch_account", with: self, priority: .supreme) { _ -> KeyHandlerResult in
-            LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")])
-            return .invoked
         }
         weak var altTabController: AltTabSwitcher? = nil
         var altTabData: AltTabSwitcherData? = nil
@@ -397,10 +367,6 @@ final class AuthorizedApplicationContext: NSObject {
             return .invoked
         }, with: self, for: .Y, priority: .supreme, modifierFlags: [.command])
         #endif
-        window.set(handler: { _ -> KeyHandlerResult in
-            LoomScreens.open("settings.shortcuts", context: context, presentation: .push)
-            return .invoked
-        }, with: self, for: .Slash, priority: .low, modifierFlags: [.command])
     }
 
     private func observePreferences(_ context: AccountContext, window: Window) {
