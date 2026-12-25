@@ -18,8 +18,15 @@ final class LinuxServicesTests: XCTestCase {
     private var previous: PlatformServicing?
     private var requests: [URLRequest] = []
 
-    override func setUp() { previous = Platform.current }
-    override func tearDown() { previous.map(Platform.install) }
+    override func setUp() {
+        previous = Platform.current
+        Platform.installCodeSigning(nil)
+    }
+    override func tearDown() {
+        Platform.installSystemProxy(nil)
+        Platform.installCodeSigning(nil)
+        previous.map(Platform.install)
+    }
 
     private final class Sharing: DesktopShareTransport {
         var requests: [DesktopShareRequest] = []
@@ -220,6 +227,71 @@ final class LinuxServicesTests: XCTestCase {
             XCTAssertTrue(LinuxAudio.install(native))
             XCTAssertTrue(Platform.current.audio is LinuxAudio)
         }
+    }
+
+    func testTheSystemProxyStaysWhenAWindowPutsItsPlatformInFront() {
+        defer { Platform.installSystemProxy(nil) }
+        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+            Platform.installSystemProxy(nil)
+            Platform.install(Platform.headless())
+            XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+            XCTAssertTrue(Platform.current.systemProxy is LinuxSystemProxy)
+            Platform.install(window(Platform.current))
+            XCTAssertTrue(Platform.current.systemProxy is LinuxSystemProxy)
+            Platform.installSystemProxy(nil)
+            XCTAssertFalse(Platform.current.systemProxy is LinuxSystemProxy)
+        }
+    }
+
+    func testInstallUsesCustomSystemProxyAndResolvesThroughFollower() {
+        defer { Platform.installSystemProxy(nil) }
+        let proxy = LinuxSystemProxy(bus: nil, environment: { ["ALL_PROXY": "socks5://127.0.0.1:1080"] })
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: proxy)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
+
+        let replacement = LinuxSystemProxy(bus: nil)
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: replacement)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
+
+        final class StaticNetwork: PlatformNetwork {
+            func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
+                queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false, address: Data([10, 0, 0, 1]))) }
+                return PlatformBlockObservation {}
+            }
+        }
+
+        let resolved = expectation(description: "resolved")
+        let settings = UserDefaults(suiteName: "linux-proxy-test-\(UUID().uuidString)")!
+        let follower = SystemProxyFollower(service: Platform.current.systemProxy, network: StaticNetwork(), url: URL(string: "https://149.154.167.50:443/")!, settings: settings)
+        let observation = follower.observe { status in
+            if status.route == .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)) {
+                resolved.fulfill()
+            }
+        }
+        withExtendedLifetime(observation) { wait(for: [resolved], timeout: 5) }
+    }
+
+    func testTheCodeSigningStaysWhenAWindowPutsItsPlatformInFront() {
+        let custom = UnsignedCode(verifySignature: { signature, message, algorithm, certificate in
+            (signature, message, algorithm, certificate) == (Data([1]), Data([2]), .ecdsaSHA256, Data([3]))
+        })
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(codeSigning: custom, followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        Platform.install(Elsewhere(Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        XCTAssertTrue(Platform.current.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertFalse(Platform.current.codeSigning === custom)
+        Platform.install(Elsewhere(Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertFalse(Platform.current.codeSigning === custom)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {
