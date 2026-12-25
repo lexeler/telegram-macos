@@ -79,6 +79,7 @@ final class SharedMediaRowTests: XCTestCase {
         XCTAssertTrue(opens(.paragraph(.empty)))
         XCTAssertFalse(opens(.paragraph(.empty), type: "telegram_album"))
         XCTAssertFalse(opens(.paragraph(.empty), site: "Instagram"))
+        XCTAssertTrue(opens(.paragraph(.empty), site: "Telegram"))
         XCTAssertFalse(SharedMediaRow.hasInstantPage(page("https://example.org")))
     }
 

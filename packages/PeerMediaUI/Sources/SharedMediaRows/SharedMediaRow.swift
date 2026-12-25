@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import MessageTypes
 import Postbox
 import TelegramCore
 
@@ -43,14 +44,8 @@ public enum SharedMediaRow: String {
     }
 
     public static func hasInstantPage(_ media: Media?) -> Bool {
-        guard case let .Loaded(content)? = (media as? TelegramMediaWebpage)?.content, let page = content.instantPage, content.type != "telegram_album",
-              !["instagram", "twitter", "telegram"].contains(content.websiteName?.lowercased() ?? "") else { return false }
-        let blocks = page._parse().blocks
-        guard blocks.count == 3 else { return true }
-        switch blocks[2] {
-        case let .collage(_, caption), let .slideshow(_, caption): return !caption.text.plainText.isEmpty
-        default: return true
-        }
+        guard case let .Loaded(content)? = (media as? TelegramMediaWebpage)?.content else { return false }
+        return content.showsInstantViewMark
     }
 
     public func fields(_ message: Message, _ media: Media?, author: String = "", webURL: (String) -> String? = { _ in nil }) -> [String: Value] {
