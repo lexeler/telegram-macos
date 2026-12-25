@@ -96,7 +96,6 @@ let hookInstallers: [() -> Void] = [
     installLocalAgentHooks,
     installPasscodeUIHooks,
     installNotificationListenerHooks,
-    { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
     installAppLinks,
     installInstantPageRenderHooks,
     installMediaRenderHooks,

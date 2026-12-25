@@ -16,12 +16,14 @@ import StatisticsUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
+import GalleryUI
 import HTMLBubbles
 import ImageCanvasUI
 import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import InputView
+import LocalAnimations
 import LockdownDialogs
 import LoomCore
 import LoomUI
@@ -169,6 +171,12 @@ public enum AppHooks {
         }
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
         AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
+        FeatureFilePanelsHooks.showSavedPathSuccess = { path in
+            guard let context = account() else { return }
+            _ = showSaveModal(for: context.window, context: context, animation: .success_saved, kind: "file", onReveal: {
+                Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }, delay: 3.0).start()
+        }
     }
 
     static func register<Input, Output>(_ action: AppAction<Input, Output>, or unavailable: @autoclosure @escaping () -> Output, _ handler: @escaping (any AppAccountContext, Input) -> Output) {

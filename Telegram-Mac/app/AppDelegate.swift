@@ -1350,14 +1350,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         NSApp.keyWindow?.close()
     }
 
-    func showSavedPathSuccess(_ path: String) {
-        if let context = currentApplicationContext?.context {
-            _ = showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: "file", onReveal: {
-                Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }, delay: 3.0).start()
-        }
-    }
-
     func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void) -> Bool {
         Platform.current.searchIndex.open(userActivity)
         return true
