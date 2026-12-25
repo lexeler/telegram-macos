@@ -45,7 +45,7 @@ do {
     #else
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
-    let program = try LoomHostProgram(arguments, size: TelegramStart.size)
+    let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
@@ -54,6 +54,12 @@ do {
     } else {
         start.start()
     }
+    #if os(Linux)
+    signal(SIGTERM, SIG_IGN)
+    let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    termination.setEventHandler { Platform.current.application.terminate() }
+    termination.resume()
+    #endif
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
     exit(finished && start.unopened == nil ? 0 : 1)

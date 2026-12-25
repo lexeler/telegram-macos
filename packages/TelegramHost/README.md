@@ -15,6 +15,8 @@ The media files are encrypted too. Their key is in the encrypted database of the
 
 The program uses Telegram's test servers unless it gets `--production`.
 
+The window opens where it was closed, in the same size, maximized or full screen. The place is in `window.json` of the folder of the accounts and is kept when the window is closed, and on Linux also when the program gets `SIGTERM`. A start with `--size` leaves it alone. On Wayland only the size and the state come back, the compositor places the window. The window can't be made smaller than 380 x 550, as on the Mac.
+
 Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. Two keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program and Ctrl+M minimises the window.
 
 One copy runs for each folder. A second start with a `tg:` link hands it to the running copy and ends with 0 (`StartLinks`). The link is the first argument after the program's own options, as the desktop file passes it, or stands behind `--`, as the command in the Windows registry does. Nothing behind `--` is read as an option. Without a link the second start stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
