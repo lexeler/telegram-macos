@@ -96,6 +96,16 @@ final class ManageLinksRuleTests: XCTestCase {
         XCTAssertEqual(harness.calls("ui.success").count, 1)
     }
 
+    func testAConfirmedRevokeWaitsWhileAnotherLinkIsBeingDeleted() throws {
+        let revoked = [link("Gone").replacingOccurrences(of: "\"revoked\": false", with: "\"revoked\": true")]
+        let harness = try screen(active: [link("Live")], revoked: revoked)
+        harness.handle("linkAction", [action("revoke", "Live")])
+        harness.handle("linkAction", [action("delete", "Gone")])
+        harness.handle("revokeConfirmed")
+        XCTAssertEqual(harness.calls("peers.revokeInviteLink").count, 0)
+        XCTAssertEqual(harness.calls("peers.deleteInviteLink").count, 1)
+    }
+
     func testAFailedRevokeIsReportedUnlessTheUserCancelled() throws {
         let harness = try screen(active: [link("Live")])
         for (error, notices) in [("cancelled", 0), ("boom", 1)] {
