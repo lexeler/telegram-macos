@@ -38,7 +38,6 @@ public struct WindowsLinkHandler {
             ("Software\\RegisteredApplications", "Telegram", capabilities),
         ]
         entries += description(progID)
-        // A scheme that another program has stays with it, also on the first start: the person picks us in the settings of Windows, where we are listed.
         if current == nil || current == registered {
             entries.append((classKey(scheme), "URL Protocol", ""))
             entries += description(scheme)
