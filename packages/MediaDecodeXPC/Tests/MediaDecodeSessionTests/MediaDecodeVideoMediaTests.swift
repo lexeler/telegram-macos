@@ -9,8 +9,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     private lazy var decoder = client()
     private lazy var media = MediaDecodeVideoMedia(client: decoder)
 
-    private let sticker = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Playback/tests/media/sticker.webm").path
+    private let sticker = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("media/sticker.webm").path
 
     private func file(_ data: Data, _ type: String) throws -> String {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
