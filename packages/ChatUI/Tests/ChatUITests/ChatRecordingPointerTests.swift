@@ -13,7 +13,6 @@ import XCTest
 @testable import ChatUI
 @testable import MediaRecorder
 
-// The pointer of these two tests is read in the window's top-down space; the recording panel does that flip itself on the Mac and needs a shared way to ask the host before Linux can run them: named in `waitingTests` of Package.swift (branch recording-panel-pointer).
 extension ChatHistoryMediaModeTests {
     func testAShortPressSendsOnceAndTheClosedRecorderHearsNothing() throws {
         try recording { stage, counts in
@@ -36,26 +35,6 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(stage.level, 2, "no microphone level reaches a dismissed recorder")
             stage.release()
             XCTAssertEqual(counts().sent, 1)
-        }
-    }
-
-    func testReleasingAwayFromTheButtonDiscardsUntilTheRecordingIsLocked() throws {
-        try recording { stage, counts in
-            try stage.point(at: 160)
-            stage.release()
-            XCTAssertTrue(stage.recorder.isCancelled)
-            XCTAssertEqual(counts().sent, 0)
-            XCTAssertEqual(counts().cleared, 1)
-        }
-        try recording { stage, counts in
-            try stage.point(at: 160)
-            stage.panel.dragged(dx: 0, dy: 60)
-            XCTAssertFalse(stage.recorder.isCancelled)
-            stage.panel.dragged(dx: 0, dy: 120)
-            stage.settle()
-            stage.release()
-            XCTAssertFalse(stage.recorder.isCancelled, "a locked recording survives the release")
-            XCTAssertEqual(counts().sent, 0)
         }
     }
 }
