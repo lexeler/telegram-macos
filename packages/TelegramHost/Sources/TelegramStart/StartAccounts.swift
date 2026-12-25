@@ -26,6 +26,7 @@ enum StartAccounts {
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)
         initializeAccountManagement()
+        StartProxy.install()
         MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,

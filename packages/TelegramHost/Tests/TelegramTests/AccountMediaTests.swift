@@ -9,6 +9,7 @@ import LoomUI
 import MediaRecorder
 import PlatformServices
 import Postbox
+import SettingsRules
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
@@ -167,6 +168,10 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
+
+    func testOpeningTheAccountsGivesTheProxyListTheEnginesCheck() {
+        XCTAssertNotNil(ProxyCheckWatch.engine)
+    }
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
