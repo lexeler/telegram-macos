@@ -1,6 +1,7 @@
 import AppWiring
 import InputDataUI
 import ChatHistoryModel
+import ChatListUI
 import ChatUI
 import FeatureNavigation
 import ImageDecodeXPC
@@ -89,7 +90,6 @@ let hookInstallers: [() -> Void] = [
     installTelegramThemeHooks,
     installInputDataUIHooks,
     LoomTooltip.install,
-    installFeatureNavigationHooks,
     installLoomScreens,
     installLoomUpdates,
     installAppActions,
@@ -97,7 +97,7 @@ let hookInstallers: [() -> Void] = [
     installPasscodeUIHooks,
     installNotificationListenerHooks,
     { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
-    installTelegramLinksHooks,
+    installAppLinks,
     installInstantPageRenderHooks,
     installMediaRenderHooks,
     installLottieRenderHooks,
@@ -110,19 +110,15 @@ let hookInstallers: [() -> Void] = [
     installMessageTextUtilsHooks,
     installInstantPageUIHooks,
     installBrowserUIHooks,
-    installCallsCoreUIHooks,
-    installPaymentsUIHooks,
+    installCallUIHooks,
     installStarsUIHooks,
     installMediaRecorderUIHooks,
     installGalleryUIHooks,
     installPollResultsUIHooks,
-    installWallpaperUIHooks,
     installSettingsUIHooks,
     installKeyboardShortcuts,
     installStoriesUIHooks,
-    installPhoneCallUIHooks,
     { ChatHistoryModelHooks.installChat() },
-    installSelectPeersUIHooks,
     installChatInterfaceUIHooks,
     installChatModelPreviewHooks,
     installWidgetEngineService,
@@ -132,7 +128,7 @@ let hookInstallers: [() -> Void] = [
     installEntertainmentUIHooks,
     installPeerMediaUIHooks,
     installGroupCallScreenUIHooks,
-    installChatListUIHooks,
+    installChatListActions,
     installShareUIHooks,
     installAudioPlayerUIHooks,
     installPeerInfoUIHooks,
@@ -146,9 +142,6 @@ let hookInstallers: [() -> Void] = [
 hookInstallers.forEach { $0() }
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")
-#endif
-
-#if DEBUG
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #endif
 
