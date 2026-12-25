@@ -14,6 +14,7 @@ let values: [Target.Dependency] = [
     .product(name: "InstantPageCore", package: "InstantPageRendering"),
     .product(name: "LockdownMode", package: "LockdownMode"),
     .product(name: "LoomCore", package: "Loom"),
+    .product(name: "MessageTypes", package: "ChatModeTypes"),
 ] + (portableOnly ? [
     .product(name: "Postbox", package: "TelegramEngine"),
     .product(name: "TelegramCore", package: "TelegramEngine"),

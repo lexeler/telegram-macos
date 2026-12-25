@@ -4,6 +4,7 @@ import Postbox
 import RichTextEditorCore
 import RichTextEditorViews
 import InputView
+import ChatModeTypes
 
 private let unsupportedActionKind = "replyMarkupButtonAction"
 private let headingStyles: [ParagraphStyleName] = [.heading1, .heading2, .heading3, .heading4, .heading5, .heading6]
@@ -175,30 +176,44 @@ private func runs(from richText: RichText, _ attrs: CharacterAttributes = .plain
     func atom(_ mutate: (inout CharacterAttributes) -> Void) -> [TextRun] {
         var a = attrs; mutate(&a); return [TextRun(text: "\u{FFFC}", attributes: a)]
     }
-    switch richText {
-    case .empty, .image: return []
-    case let .plain(s): return s.isEmpty ? [] : [TextRun(text: s, attributes: attrs)]
-    case let .bold(t): return styled(t) { $0.bold = true }
-    case let .italic(t): return styled(t) { $0.italic = true }
-    case let .underline(t): return styled(t) { $0.underline = true }
-    case let .strikethrough(t): return styled(t) { $0.strikethrough = true }
-    case let .fixed(t): return styled(t) { $0.inlineCode = true }
-    case let .url(t, url, _): return styled(t) { $0.link = url }
-    case let .concat(parts): return parts.flatMap { runs(from: $0, attrs) }
-    case let .formula(latex): return atom { $0.formula = latex }
-    case let .textCustomEmoji(fileId, alt):
-        return atom { $0.emoji = EmojiRef(id: "\(fileId)", instanceID: BlockID.generate().rawValue, altText: alt.isEmpty ? nil : alt) }
-    case let .textSpoiler(t): return styled(t) { $0.spoiler = true }
-    case let .textMentionName(t, peerId): return styled(t) { $0.link = "tg://user?id=\(peerId)" }
-    case let .textDate(t, date, format): return styled(t) { $0.link = ChatInputRichTextEditorLink.dateLink(date, format) }
-    case let .textButton(button): return atom { $0.button = buttonRef(from: button) }
-    case let .marked(t), let .email(t, _), let .phone(t, _), let .anchor(t, _), let .`subscript`(t), let .superscript(t),
-         let .textMention(t), let .textAutoEmail(t), let .textAutoPhone(t), let .textAutoUrl(t), let .textBankCard(t),
-         let .textTonAddress(t), let .textBotCommand(t), let .textCashtag(t), let .textHashtag(t):
-        return runs(from: t, attrs)
-    @unknown default:
-        let plain = richText.plainText
-        return plain.isEmpty ? [] : [TextRun(text: plain, attributes: attrs)]
+    switch RichTextMeaning.of(richText) {
+    case .empty: return []
+    case let .text(s): return s.isEmpty ? [] : [TextRun(text: s, attributes: attrs)]
+    case let .parts(parts): return parts.flatMap { runs(from: $0, attrs) }
+    case let .styled(style, inner): return styled(inner) { applyEditorStyle(style, to: &$0) }
+    case let .linked(link, inner): return styled(inner) { attributes in
+        if case let .date(date, format) = link {
+            attributes.link = ChatInputRichTextEditorLink.dateLink(date, format)
+        } else if link.isWritten, let target = link.target {
+            attributes.link = target
+        }
+    }
+    case let .anchored(_, inner, _), let .transparent(inner): return runs(from: inner, attrs)
+    case let .atom(kind):
+        switch kind {
+        case let .formula(latex): return atom { $0.formula = latex }
+        case let .customEmoji(fileId, alt): return atom { $0.emoji = EmojiRef(id: "\(fileId)", instanceID: BlockID.generate().rawValue, altText: alt.isEmpty ? nil : alt) }
+        case let .button(button): return atom { $0.button = buttonRef(from: button) }
+        case .image: return []
+        }
+    }
+}
+
+/// The editor shows a mark as a background and a subscript or superscript as a shifted baseline; `richText(from:)` reads the same two back.
+let editorMarkedHighlight = RGBAColor(red: 1.0, green: 0.86, blue: 0.2, alpha: 0.5)
+let editorSuperscriptOffset = 6.0, editorSubscriptOffset = -4.0
+
+private func applyEditorStyle(_ style: RichTextMeaning.Style, to attributes: inout CharacterAttributes) {
+    switch style {
+    case .bold: attributes.bold = true
+    case .italic: attributes.italic = true
+    case .underline: attributes.underline = true
+    case .strikethrough: attributes.strikethrough = true
+    case .fixed: attributes.inlineCode = true
+    case .spoiler: attributes.spoiler = true
+    case .marked: attributes.highlight = editorMarkedHighlight
+    case .superscript: attributes.baselineOffset = editorSuperscriptOffset
+    case .subscript: attributes.baselineOffset = editorSubscriptOffset
     }
 }
 
@@ -475,6 +490,7 @@ private func richText(from run: TextRun) -> RichText? {
     if attributes.italic { result = .italic(result) }
     if attributes.bold { result = .bold(result) }
     if attributes.highlight != nil { result = .marked(result) }
+    if let offset = attributes.baselineOffset, offset != 0 { result = offset > 0 ? .superscript(result) : .subscript(result) }
     if let link = attributes.link { result = ChatInputRichTextEditorLink.parse(link).richText(result) }
     if attributes.spoiler { result = .textSpoiler(text: result) }
     return result
