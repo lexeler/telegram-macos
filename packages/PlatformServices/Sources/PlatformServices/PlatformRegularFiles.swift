@@ -155,6 +155,16 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func withContents<R>(of file: URL, _ body: (Data?) throws -> R) throws -> R {
+        #if os(Windows)
+        let held = Self.openWhenReleased(nativePath(file.path))
+        defer { if let held { CloseHandle(held) } }
+        #endif
+        let data: Data?
+        do { data = try Data(contentsOf: file) } catch CocoaError.fileReadNoSuchFile { data = nil }
+        return try body(data)
+    }
+
     public func append(_ bytes: [UInt8], to path: String) -> Int? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
@@ -199,20 +209,20 @@ public struct PlatformRegularFiles {
         #endif
     }
 
-    public func withLockedDirectory<R>(_ path: String, _ body: () throws -> R) rethrows -> R? {
+    public func withLockedDirectory<R>(_ path: String, waits: Bool = true, _ body: () throws -> R) rethrows -> R? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
         guard !isLink(path), let handle = CreateFileW(nativePath(path + "/.lock"), GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
                                                      nil, DWORD(OPEN_ALWAYS), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var range = OVERLAPPED()
-        guard LockFileEx(handle, DWORD(LOCKFILE_EXCLUSIVE_LOCK), 0, 1, 0, &range) else { return nil }
+        guard LockFileEx(handle, DWORD(waits ? LOCKFILE_EXCLUSIVE_LOCK : LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY), 0, 1, 0, &range) else { return nil }
         defer { UnlockFileEx(handle, 0, 1, 0, &range) }
         #else
         let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
-        while flock(descriptor, LOCK_EX) != 0 {
+        while flock(descriptor, waits ? LOCK_EX : LOCK_EX | LOCK_NB) != 0 {
             if errno != EINTR { return nil }
         }
         defer { flock(descriptor, LOCK_UN) }
@@ -411,6 +421,16 @@ public struct PlatformRegularFiles {
             return nil
         }
         return file
+    }
+
+    private static func openWhenReleased(_ path: [WCHAR]) -> HANDLE? {
+        let attempts = 40, retryDelay = 0.05
+        for attempt in 1 ... attempts {
+            if let file = open(path, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, followLinks: true) { return file.handle }
+            guard GetLastError() == DWORD(ERROR_SHARING_VIOLATION), attempt < attempts else { break }
+            Thread.sleep(forTimeInterval: retryDelay)
+        }
+        return nil
     }
 
     private static func open(_ path: [WCHAR], _ sharing: Int32, followLinks: Bool = false) -> (handle: HANDLE, info: BY_HANDLE_FILE_INFORMATION?)? {

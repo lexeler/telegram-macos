@@ -20,14 +20,15 @@ public enum LinuxServices {
         public var timeZone: LinuxTimeZoneBus?
         public var screenCast: PortalScreenCastBus?
         public var followsTimeZone: Bool
+        public var films: PlatformFilms?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
                     hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
-                    timeZone: LinuxTimeZoneBus? = nil, screenCast: PortalScreenCastBus? = nil, followsTimeZone: Bool = true) {
+                    timeZone: LinuxTimeZoneBus? = nil, screenCast: PortalScreenCastBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil) {
             (self.geocoder, self.transport, self.glass, self.sharing, self.hyprland) = (geocoder, transport, glass, sharing, hyprland)
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
-            (self.timeZone, self.screenCast, self.followsTimeZone) = (timeZone, screenCast, followsTimeZone)
+            (self.timeZone, self.screenCast, self.followsTimeZone, self.films) = (timeZone, screenCast, followsTimeZone, films)
         }
     }
 
@@ -45,7 +46,7 @@ public enum LinuxServices {
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
-            screenSharing: screenSharing(options))
+            screenSharing: screenSharing(options), films: options.films)
     }
 
     private static func screenSharing(_ options: Options) -> PlatformScreenSharing? {
