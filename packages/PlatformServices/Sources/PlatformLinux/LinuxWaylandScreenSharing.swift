@@ -1,14 +1,10 @@
 import Foundation
 import PlatformServices
 
-/// The part of the desktop portal's ScreenCast interface that the app needs: which kinds of sources it can offer.
 public protocol PortalScreenCastBus: AnyObject {
-    /// The `AvailableSourceTypes` of `org.freedesktop.portal.ScreenCast` (1 monitors, 2 windows, 4 virtual), or nil without the portal.
     func availableSourceTypes(reply: @escaping (_ types: UInt32?) -> Void)
 }
 
-/// Under Wayland a program can't list screens. The call engine shares the one fixed source `desktop_capturer_pipewire`,
-/// and the desktop portal then asks the person which screen or window it is.
 public final class LinuxWaylandScreenSharing: PlatformScreenSharing {
     public static let sourceID = "desktop_capturer_pipewire"
 

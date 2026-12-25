@@ -83,7 +83,6 @@ public protocol PlatformScreens: AnyObject {
 }
 
 public extension PlatformScreens {
-    /// Where the platform lists sources to share, sharing is possible; the system asks the person when it starts, not the app before.
     var captureAvailable: Bool { Platform.current.screenSharing != nil }
     func requestCaptureAccess() -> Bool { captureAvailable }
     var showsCaptureIndicator: Bool { false }
