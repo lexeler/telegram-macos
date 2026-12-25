@@ -1,8 +1,5 @@
 import Foundation
 import InputView
-#if canImport(LoomAppKit)
-import LoomAppKit
-#endif
 import Colors
 import TelegramCore
 import TelegramTheme

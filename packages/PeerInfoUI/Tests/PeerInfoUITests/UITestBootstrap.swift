@@ -1,11 +1,9 @@
 #if canImport(AppKit)
-import AppKit
+@_exported import AppKit
+@_exported import LoomAppKit
 #endif
 import ColorPalette
 import InAppSettings
-#if canImport(LoomAppKit)
-import LoomAppKit
-#endif
 import Colors
 import LoomCore
 import LoomUI

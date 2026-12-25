@@ -1,9 +1,6 @@
 import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
-#if canImport(LoomAppKit)
-import LoomAppKit
-#endif
 import FoundationUtils
 import Colors
 import Postbox

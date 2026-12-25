@@ -5,9 +5,6 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-#if canImport(LoomAppKit)
-import LoomAppKit
-#endif
 import FoundationUtils
 import Colors
 @testable import PeerInfoUI

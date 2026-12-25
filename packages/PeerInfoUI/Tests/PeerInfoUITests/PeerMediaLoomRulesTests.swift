@@ -1,12 +1,6 @@
-#if canImport(AppKit)
-import AppKit
-#endif
 import InputDataUI
 import Localization
 import LoomCore
-#if canImport(LoomAppKit)
-import LoomAppKit
-#endif
 import FoundationUtils; import Colors
 import LoomUI
 import PeerInfoRules
