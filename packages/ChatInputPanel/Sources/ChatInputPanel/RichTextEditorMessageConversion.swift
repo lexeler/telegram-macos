@@ -218,7 +218,6 @@ private func runs(from richText: RichText, _ attrs: CharacterAttributes = .plain
     }
 }
 
-/// The editor shows a mark as a background and a subscript or superscript as a shifted baseline; `richText(from:)` reads the same two back.
 let editorMarkedHighlight = RGBAColor(red: 1.0, green: 0.86, blue: 0.2, alpha: 0.5)
 let editorSuperscriptOffset = 6.0, editorSubscriptOffset = -4.0
 

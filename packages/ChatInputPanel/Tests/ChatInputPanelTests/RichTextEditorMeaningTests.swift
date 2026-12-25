@@ -5,8 +5,6 @@ import RichTextEditorCore
 import RichTextEditorViews
 @testable import ChatInputPanel
 
-/// What the editor does with each case of `RichText`: it takes the meaning from the one rule that reply quotes and
-/// articles use too (MessageTypes, RichTextMeaning), and writes the same meaning back when the text is sent.
 final class RichTextEditorMeaningTests: XCTestCase {
     private func page(_ text: RichText) -> InstantPage {
         InstantPage(blocks: [.paragraph(text)], media: [:], isComplete: true, rtl: false, url: "", views: nil)
@@ -17,7 +15,6 @@ final class RichTextEditorMeaningTests: XCTestCase {
         return paragraph.runs
     }
 
-    /// The text as it goes out after the person has opened it and sent it again without any change.
     private func sentAgain(_ text: RichText) -> RichText? {
         let outgoing = richTextOutgoing(from: page(text))
         guard case let .paragraph(sent)? = richTextInstantPage(from: outgoing.blocks, media: outgoing.media)?.blocks.first else { return nil }
@@ -83,8 +80,6 @@ final class RichTextEditorMeaningTests: XCTestCase {
         XCTAssertEqual(runs[0].attributes.formula, "x^2")
         XCTAssertNotNil(runs[1].attributes.button)
     }
-
-    // MARK: sending the text again
 
     func testAnUntouchedTextGoesOutWithTheSameMeaning() {
         let text = RichText.concat([

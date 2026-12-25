@@ -44,7 +44,6 @@ public func messageReplyQuoteText(_ quote: EngineMessageReplyQuote) -> (text: St
     return (text as String, entities)
 }
 
-/// A reply quote has entities for these styles only; a mark, a subscript and a superscript stay plain text there.
 private func replyQuoteEntityType(_ style: RichTextMeaning.Style) -> MessageTextEntityType? {
     switch style {
     case .bold: return .Bold
@@ -57,7 +56,6 @@ private func replyQuoteEntityType(_ style: RichTextMeaning.Style) -> MessageText
     }
 }
 
-/// The entity that a message shows for the same link: written links keep their target, found ones are found again.
 private func replyQuoteEntityType(_ link: RichTextMeaning.Link) -> MessageTextEntityType? {
     switch link {
     case let .url(url, _): return .TextUrl(url: url)

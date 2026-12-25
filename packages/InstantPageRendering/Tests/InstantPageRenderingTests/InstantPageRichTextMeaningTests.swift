@@ -5,7 +5,6 @@ import TelegramCore
 import XCTest
 @testable import InstantPageRendering
 
-/// The article layout reads every case of `RichText` through the one rule (MessageTypes, RichTextMeaning).
 final class InstantPageRichTextMeaningTests: XCTestCase {
     private func targets(_ text: RichText) -> [String?] {
         instantPageText(text, styleStack: InstantPageTextStyleStack()).spans.map { $0.url?.url }

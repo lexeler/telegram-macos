@@ -4,8 +4,6 @@ import TelegramCore
 import XCTest
 @testable import MessageTypes
 
-/// One answer for each case of `RichText`: what it adds to its inner text. Reply quotes, the article layout,
-/// the article document and the editor take their meaning from here (see the tests of each).
 final class RichTextMeaningTests: XCTestCase {
     private let inner = RichText.plain("x")
     private let imageId = MediaId(namespace: 0, id: 5)
@@ -97,8 +95,6 @@ final class RichTextMeaningTests: XCTestCase {
         XCTAssertEqual(RichTextMeaning.Atom.customEmoji(fileId: 1, alt: "🙂").emojiPlaceholder, "🙂")
         XCTAssertNil(RichTextMeaning.Atom.formula(latex: "x").emojiPlaceholder)
     }
-
-    // MARK: reply quotes
 
     private func quote(_ text: RichText) -> (text: String, entities: [MessageTextEntity]) {
         messageReplyQuoteText(EngineMessageReplyQuote(text: "", offset: nil, entities: [], media: nil, richText: [text]))

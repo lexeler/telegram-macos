@@ -91,7 +91,6 @@ public final class InstantPageTextLine {
     }
 }
 
-
 public final class InstantPageTextItem {
     public var codeHighlight: InstantPageCodeHighlight<LoomShapedLine>?
     public let text: InstantPageText
@@ -146,7 +145,6 @@ public final class InstantPageTextItem {
         return ceil(width)
     }
 }
-
 
 public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem? = nil, boundingWidth: CGFloat? = nil, inlineButtonMaxWidth: CGFloat? = nil, isInsideTableCell: Bool = false) -> InstantPageText {
     func renderChild(_ text: RichText, url: InstantPageUrlItem?) -> InstantPageText {

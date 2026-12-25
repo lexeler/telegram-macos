@@ -2,10 +2,6 @@ import Foundation
 import Postbox
 import TelegramCore
 
-/// What one case of `RichText` means. The rule lives here once; reply quotes, the article layout, the
-/// article document and the editor each turn the answer into their own form and never read the case
-/// again. A case either wraps an inner text (a style, a link, an anchor), or is an atom that has no
-/// inner text of its own (a formula, a picture, an emoji, a button), or only holds parts.
 public enum RichTextMeaning: Equatable {
     public enum Style: Equatable {
         case bold, italic, underline, strikethrough, fixed, marked, `subscript`, superscript, spoiler
@@ -17,7 +13,6 @@ public enum RichTextMeaning: Equatable {
         case customEmoji(fileId: Int64, alt: String)
         case button(InstantPageButton)
 
-        /// What stands in a plain line where the atom is: the emoji has to occupy one character even without an alt text.
         public var emojiPlaceholder: String? {
             if case let .customEmoji(_, alt) = self { return alt.isEmpty ? " " : alt }
             return nil
@@ -25,14 +20,11 @@ public enum RichTextMeaning: Equatable {
     }
 
     public enum Link: Equatable {
-        /// Written by the author: a link, an e-mail address or a phone number with a target of its own.
         case url(String, webpageId: MediaId?)
         case email(String)
         case phone(String)
-        /// A person mentioned by id; only a real user id (above 0 and below 2^52) is a link.
         case user(Int64)
         case date(Int32, format: MessageTextEntityType.DateTimeFormat?)
-        /// Found in the text by the engine: the target is the shown text itself. The sender finds them again when the text goes out, so an editor keeps them as text.
         case detectedURL(String)
         case detectedEmail(String)
         case detectedPhone(String)
@@ -41,10 +33,8 @@ public enum RichTextMeaning: Equatable {
         case detectedBotCommand(String)
         case detectedCashtag(String)
         case tonAddress(String)
-        /// A card number: marked, but with no target.
         case bankCard
 
-        /// The target as a string of an article or an editor; nil when the case has no string form (a date has its own form, a card number has none).
         public var target: String? {
             switch self {
             case let .url(url, _): return url
@@ -60,14 +50,12 @@ public enum RichTextMeaning: Equatable {
             }
         }
 
-        /// The link that a written target stands for: `mailto:` and `tel:` are the e-mail and phone cases (what `target` writes for them), anything else is a plain link.
         public static func written(target: String) -> Link {
             if target.hasPrefix("mailto:"), target.count > "mailto:".count { return .email(String(target.dropFirst("mailto:".count))) }
             if target.hasPrefix("tel:"), target.count > "tel:".count { return .phone(String(target.dropFirst("tel:".count))) }
             return .url(target, webpageId: nil)
         }
 
-        /// The `RichText` that carries this link around `inner`; only the written cases exist as text with a target of their own.
         public func richText(_ inner: RichText) -> RichText? {
             switch self {
             case let .url(url, webpageId): return .url(text: inner, url: url, webpageId: webpageId)
@@ -79,7 +67,6 @@ public enum RichTextMeaning: Equatable {
             }
         }
 
-        /// Written by the author or by a person in the editor, not found by the engine.
         public var isWritten: Bool {
             switch self {
             case .url, .email, .phone, .user, .date: return true
@@ -93,10 +80,8 @@ public enum RichTextMeaning: Equatable {
     case parts([RichText])
     case styled(Style, RichText)
     case linked(Link, RichText)
-    /// `isEmpty`: the anchor has no text, but has to exist so that a link can jump to it.
     case anchored(name: String, RichText, isEmpty: Bool)
     case atom(Atom)
-    /// A case that adds nothing of its own (a date, an invalid mention name): only the inner text counts.
     case transparent(RichText)
 
     public static func of(_ text: RichText) -> RichTextMeaning {
