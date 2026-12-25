@@ -1,3 +1,4 @@
+import AppWiring
 import LoomUI
 import FeatureNavigation
 import ImageDecodeXPC
@@ -66,9 +67,7 @@ func installChatUIHooks() {
         panel?.update(with: chatInteraction)
         panel?.prepareForPresentation()
     }
-    hooks.pushPeerInfo = { source, context, peerId, threadInfo, stories, mediaMode, albumId, origin in
-        PeerInfoSession.push(navigation: source?.navigationController ?? context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, threadInfo: threadInfo, stories: stories, mediaMode: mediaMode, albumId: albumId, analyticsContext: origin)
-    }
+    hooks.pushPeerInfo = PeerInfoRoutes<AccountContext>.chat
     hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context.concrete, attachVisible: attachVisible).show(in: navigation) }
     hooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
         let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],

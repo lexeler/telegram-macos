@@ -1,3 +1,4 @@
+import AppWiring
 import PlatformServices
 import LoomCore
 import InstantPageRendering
@@ -249,11 +250,7 @@ func installChatHistoryUIHooks() {
         return parts
     },
     generateSyntaxThemeParams: generateSyntaxThemeParams(_:bubbled:isIncoming:),
-    pushReactionPeerInfo: { context, peerId, messageId, analyticsContext in
-        PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, source: .reaction(messageId), analyticsContext: analyticsContext)
-    }, pushEditPeerInfo: { context, peerId in
-        PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context as! AccountContext, peerId: peerId, initialState: .Edit)
-    }, showChannelParticipant: { context, peerId, participant, analyticsContext, source in
+    pushReactionPeerInfo: PeerInfoRoutes<AccountContext>.reaction, pushEditPeerInfo: PeerInfoRoutes<AccountContext>.edit, showChannelParticipant: { context, peerId, participant, analyticsContext, source in
         LoomScreens.present("channel.participant", context: context, state: ["peerId": .string(String(peerId.toInt64()))], native: ["participant": participant, "analyticsContext": analyticsContext as Any], source: source)
     },
     participantModerationMenuItems: channelParticipantModerationMenuItems(context:channel:member:participant:),

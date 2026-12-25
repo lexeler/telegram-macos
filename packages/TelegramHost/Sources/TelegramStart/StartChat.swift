@@ -1,3 +1,4 @@
+import AppWiring
 import ChatCore
 import ChatHistoryModel
 import ChatInputPanel
@@ -29,9 +30,11 @@ enum StartChat {
                                     copiedLinkURL: { ($0 as? StartChatLink)?.link }))
         var hooks = ChatUIHooks()
         hooks.bind { ($0 as? StartContext)?.loomAppData }
+        hooks.pushPeerInfo = PeerInfoRoutes<StartContext>.chat
         ChatUIHooks.install(hooks)
         presentation()
         ChatLoomScreens.register()
+        installPeerInfo(StartContext.self)
     }
 
     private static func presentation() {
@@ -54,7 +57,7 @@ enum StartChat {
             executeLink: { link, _ in (link as? StartChatLink)?.open() },
             copyContextText: { _ in "" },
             codeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in [] }, generateSyntaxThemeParams: { _, _, _ in [:] },
-            pushReactionPeerInfo: { _, _, _, _ in }, pushEditPeerInfo: { _, _ in }, showChannelParticipant: { _, _, _, _, _ in },
+            pushReactionPeerInfo: PeerInfoRoutes<StartContext>.reaction, pushEditPeerInfo: PeerInfoRoutes<StartContext>.edit, showChannelParticipant: { _, _, _, _, _ in },
             participantModerationMenuItems: { _, _, _, _ in [] }, showFragmentAdsInfo: { _, _, _, _ in }, showTranslateModal: { _, _, _, _, _, _, _, _, _ in },
             makeForwardMessagesObject: { _, _, _, _, _ in StartForward() },
             antiSpamBotConfiguration: { _ in StartAntiSpamBot() }, checkForUpdates: {},

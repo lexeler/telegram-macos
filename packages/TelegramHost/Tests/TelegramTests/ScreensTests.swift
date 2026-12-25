@@ -1,7 +1,9 @@
 import Foundation
+import PeerInfoUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 @testable import TelegramStart
 import TelegramUtils
@@ -219,5 +221,28 @@ final class ScreensTests: XCTestCase {
     func testAChatOpensBesideTheListWithItsMessagesAndItsField() throws {
         let page = try page("--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", shows: "Quarterly Report.pdf")
         XCTAssertTrue(page.isSuperset(of: ["The report", "Write a message...", "Saved Messages"]), "\(page)")
+    }
+
+    private func ids(of peer: String, after steps: [String] = [], waits: [Int] = [4, 10, 30]) throws -> Set<String> {
+        var ids: Set<String> = []
+        for seconds in waits where !ids.contains("profile-list") {
+            ids = Set(try run(["--day", "--sample", folder.path, "--open", "chat.screen", "--peer", peer, "--wait", String(seconds), "--tap", "glass.pill", "--wait", "3"] + steps).elements.compactMap { $0["id"] as? String })
+        }
+        return ids
+    }
+
+    func testTheTitleOfAChatOpensTheProfileOfAPersonAGroupAndAChannel() throws {
+        for peer in ["7770002", "4302737396", "8597704792"] { XCTAssertTrue(try ids(of: peer).contains("profile-list"), peer) }
+    }
+
+    func testTheProgramInstallsTheHooksOfTheProfile() {
+        StartChat.install()
+        let hooks = PeerInfoUIHooks.shared
+        XCTAssertTrue(hooks.members != nil && hooks.profileMedia != nil && hooks.makeMediaPhotosPage() != nil && AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
+    }
+
+    func testTheBackButtonGoesFromTheProfileToTheChat() throws {
+        XCTAssertTrue(try ids(of: "7770002").contains("profile-list"))
+        XCTAssertFalse(try ids(of: "7770002", after: ["--tap", "navigation.back", "--wait", "3"], waits: [10]).contains("profile-list"))
     }
 }
