@@ -38,7 +38,6 @@ enum StartChat {
         installTelegramContextHooks(.init(peerTitle: { $0.displayTitle }))
         MediaRenderHooks.install(MediaRenderHooks(alert: { LoomAppUI.info($1, for: $0) },
                                                   toast: { window, text, button, callback in LoomAppUI.toast(text, button: button, for: window, callback: callback.map { action in { _ in action() } }) }))
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }))
         ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { StartChatLink.web($1).open() }, executeConfirmedUrl: { StartChatLink.web($1, true).open() }))
     }
 

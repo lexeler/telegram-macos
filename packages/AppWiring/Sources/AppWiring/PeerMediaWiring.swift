@@ -26,6 +26,7 @@ public enum AppHooks {
         stars.premiumValueIsBusiness = { $0.isBusiness }
         StarsHooks.install(stars)
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
+        installArticleHooks()
     }
 }
 

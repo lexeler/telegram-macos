@@ -1,3 +1,4 @@
+import AppWiring
 import TelegramMedia
 import LockdownDialogs
 import InputDataUI
@@ -15,7 +16,5 @@ func installMessageTextUtilsHooks() {
 }
 
 func installInstantPageUIHooks() {
-    installInstantPageHooks(.init(highlightCode: { code, language, isDark, textColor, textFont, italicFont, mediumFont, themeKeys in
-        CodeSyntax.cachedSyntax(code: code, language: language, theme: SyntaxterTheme(dark: isDark, textColor: textColor, textFont: textFont, italicFont: italicFont, mediumFont: mediumFont, themeKeys: themeKeys))
-    }, audioPlayer: { appDelegate?.sharedApplicationContextValue?.sharedContext.getAudioPlayer() }))
+    installInstantPageHooks(instantPageHooks { appDelegate?.sharedApplicationContextValue?.sharedContext.getAudioPlayer() })
 }
