@@ -28,8 +28,8 @@ fn main() {
     for name in ["renderer", "computed_style", "css", "animations", "canvas", "compositor", "encode", "filters", "paint_policy", "png", "text_widths"] {
         core.file(twidget.join(format!("core/src/{name}.cpp")));
     }
-    core.file(sandbox.join("packages/desktop/sandbox/src/gesture_policy.cpp")).file("native/host.cpp").compile("twidget_core");
+    core.file(sandbox.join("packages/desktop/sandbox/src/gesture_policy.cpp")).file("native/host.cpp").file("native/program.cpp").compile("twidget_core");
 
-    for path in ["src/lib.rs", "native/host.h", "native/host.cpp"] { println!("cargo:rerun-if-changed={path}"); }
+    for path in ["src/lib.rs", "include/widget_render.h", "native/host.h", "native/host.cpp", "native/program.cpp"] { println!("cargo:rerun-if-changed={path}"); }
     for path in [profile, twidget.join("core/src"), litehtml] { println!("cargo:rerun-if-changed={}", path.display()); }
 }

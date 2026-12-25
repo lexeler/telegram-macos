@@ -65,7 +65,7 @@ public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
 
 public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
     fileprivate enum Kind: UInt16 {
-        case preparedMessage = 1, diag, reset, surface, frame, state, surfaces, menu
+        case preparedMessage = 1, diag, reset, surface, frame, state, surfaces, menu, picture
     }
 
     private weak var channel: IsolatedChannel?
@@ -87,6 +87,9 @@ public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
     public func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
         post(.frame) { $0.put(Int64(number)); $0.put(Int32(slot)); $0.put(width); $0.put(height); $0.put(top); $0.put(Int64(sizes)) }
     }
+
+    /// A frame that brings its own pixels, where the two processes share no surface.
+    public func picture(_ picture: WidgetFramePicture) { channel?.send(Kind.picture.rawValue, picture.encoded) }
 
     public func state(_ data: Data) { post(.state) { $0.put(data) } }
     public func surfaces(_ data: Data) { post(.surfaces) { $0.put(data) } }
@@ -159,6 +162,12 @@ public enum WidgetRenderChannel {
             client.menu(message.body) { choice in reply(body { $0.put(Int32(truncatingIfNeeded: choice)) }) }
             return true
         }
+        if kind == .picture {
+            guard let picture = WidgetFramePicture(message.body) else { return false }
+            client.surface(picture.slot, surface: picture.surface)
+            client.frame(picture.number, slot: picture.slot, width: picture.width, height: picture.height, top: picture.top, sizes: picture.sizes)
+            return true
+        }
         return perform(message.body) { reader in
             switch kind {
             case .preparedMessage:
@@ -183,7 +192,7 @@ public enum WidgetRenderChannel {
             case .surfaces:
                 let surfaces = try reader.payload()
                 return { client.surfaces(surfaces) }
-            case .menu: throw IsolatedFailureCode.malformedInput
+            case .menu, .picture: throw IsolatedFailureCode.malformedInput
             }
         }
     }

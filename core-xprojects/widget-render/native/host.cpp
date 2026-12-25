@@ -7,7 +7,7 @@
 #include <array>
 #include <stdexcept>
 
-namespace widget_render {
+namespace widget_renderer {
 
 namespace {
 
@@ -191,16 +191,22 @@ Host::Host(rust::Box<Platform> platform, double width, double scale, bool dark)
 Host::~Host() = default;
 
 rust::String Host::receive(rust::Slice<const uint8_t> json) {
-    if (!admits(json)) throw std::invalid_argument("a message out of bounds");
-    auto message = twidget::Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
-    if (!message) throw std::invalid_argument("an unreadable message");
     twidget::Json answers = twidget::Json::array();
-    for (auto& answer : renderer_->receive(*message)) answers.push(std::move(answer));
+    for (auto& answer : take(json)) answers.push(std::move(answer));
     return rust::String::lossy(answers.dump());
 }
 
-rust::Box<Painter> Host::paint(uint32_t top, uint32_t height) {
-    auto painter = new_painter(renderer_->px_width(), height, float(renderer_->dpr()), float(top));
+std::vector<twidget::Json> Host::take(rust::Slice<const uint8_t> json) {
+    if (!admits(json)) throw std::invalid_argument("a message out of bounds");
+    auto message = twidget::Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
+    if (!message) throw std::invalid_argument("an unreadable message");
+    return renderer_->receive(*message);
+}
+
+rust::Box<Painter> Host::paint(uint32_t top, uint32_t height) { return paint(renderer_->px_width(), height, float(top), float(renderer_->dpr())); }
+
+rust::Box<Painter> Host::paint(uint32_t width, uint32_t height, float top, float scale) {
+    auto painter = new_painter(width, height, scale, top);
     draw(*painter, backend_->platform(), renderer_->paint());
     return painter;
 }
@@ -209,4 +215,4 @@ std::unique_ptr<Host> new_host(rust::Box<Platform> platform, double width, doubl
     return std::make_unique<Host>(std::move(platform), width, scale, dark);
 }
 
-} // namespace widget_render
+} // namespace widget_renderer

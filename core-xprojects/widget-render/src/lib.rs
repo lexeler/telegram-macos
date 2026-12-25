@@ -13,7 +13,14 @@ use guard::admits;
 pub use paint::Painter;
 use paint::new_painter;
 
-#[cxx::bridge(namespace = "widget_render")]
+fn new_platform() -> Box<Platform> { Box::default() }
+
+fn prepare_fonts(directories: &[u8]) -> usize {
+    let directories = String::from_utf8_lossy(directories);
+    prepare(&directories.lines().filter(|line| !line.is_empty()).collect::<Vec<_>>(), "en-US")
+}
+
+#[cxx::bridge(namespace = "widget_renderer")]
 mod ffi {
     /// A font's measures in CSS px, and its typographic ascent and descent in the font's own units.
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -79,7 +86,10 @@ mod ffi {
         /// Whether a message is within the bounds the renderer is given.
         fn admits(json: &[u8]) -> bool;
 
+        /// Maps the fonts of the directories, one in each line.
+        fn prepare_fonts(directories: &[u8]) -> usize;
         type Platform;
+        fn new_platform() -> Box<Platform>;
         fn create_font(self: &mut Platform, families: &[u8], size: f32, weight: i32, italic: bool, features: &[u8], metrics: &mut Metrics) -> i32;
         fn delete_font(self: &mut Platform, font: i32);
         fn text_width(self: &mut Platform, font: i32, text: &[u8]) -> f32;

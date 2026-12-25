@@ -136,3 +136,18 @@ if portableOnly {
         package.targets.removeAll { $0.name == "WidgetRenderXPC" }
     }
 }
+
+#if os(Linux)
+let rendererFolder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/../../core-xprojects/widget-render/build"
+if portableOnly, package.targets.contains(where: { $0.name == "WidgetServiceProbe" }), FileManager.default.fileExists(atPath: rendererFolder + "/libwidget_render.a") {
+    let services: [Target.Dependency] = ["WidgetRenderContract", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "PlatformServices", package: "PlatformServices")]
+    package.products.append(.executable(name: "WidgetService", targets: ["WidgetService"]))
+    package.targets += [
+        .target(name: "WidgetRendererNative", linkerSettings: [.unsafeFlags(["-L" + rendererFolder]), .linkedLibrary("widget_render"), .linkedLibrary("stdc++")]),
+        .executableTarget(name: "WidgetService", dependencies: services + ["WidgetRenderCore", "WidgetRendererNative", .product(name: "LoomAssetCore", package: "Loom"),
+                                                                           .product(name: "LoomAssetWire", package: "Loom"), .product(name: "PlatformLinux", package: "PlatformServices")]),
+        .testTarget(name: "WidgetServiceTests", dependencies: services + ["WidgetRenderXPC", "WidgetService", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+                                                                          .product(name: "WidgetSandbox", package: "WidgetSandbox")]),
+    ]
+}
+#endif

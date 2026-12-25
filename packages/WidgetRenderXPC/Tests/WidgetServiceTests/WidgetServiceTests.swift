@@ -1,0 +1,146 @@
+import Foundation
+import IsolatedProcess
+import IsolatedServiceChecks
+import PlatformServices
+import WidgetRenderContract
+import XCTest
+@testable import WidgetRenderXPC
+
+private final class Surface: PlatformSurface {
+    var frame: CGRect { .zero }
+    var isShown: Bool { true }
+    var shownOpacity: Float { 1 }
+    var fillAlpha: CGFloat { 0 }
+    var hasContents: Bool { false }
+    var isMoving: Bool { false }
+    var parentSurface: PlatformSurface? { nil }
+    var childSurfaces: [PlatformSurface] { [] }
+}
+
+/// The place of a widget in a chat, which keeps the frames it is given.
+private final class Host: PlatformRemoteWidgetHost {
+    weak var owner: PlatformRemoteWidgetOwner?
+    var frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+    var isHidden = false
+    var alphaValue: CGFloat = 1
+    var frames: [PlatformFrameSurface] = []
+    let surfaces: PlatformSurface = Surface()
+
+    var windowVisible: Bool { true }
+    var viewport: (top: Double, height: Double)? { (top: 0, height: 200) }
+    var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
+    var exposedBounds: CGRect { bounds }
+    var isConcealed: Bool { false }
+    var isFlipped: Bool { true }
+    var hostWindow: PlatformWindow? { nil }
+    var parentHost: PlatformHost? { nil }
+    var subhosts: [PlatformHost] { [] }
+
+    func show(_ surface: PlatformFrameSurface, frame _: CGRect, scale _: CGFloat) { frames.append(surface) }
+    func clearContent() {}
+    func isWithin(_: PlatformHost) -> Bool { false }
+    func point(_ point: CGPoint, toHost _: PlatformHost?) -> CGPoint { point }
+    func point(_ point: CGPoint, fromHost _: PlatformHost?) -> CGPoint { point }
+    func rect(_ rect: CGRect, toHost _: PlatformHost?) -> CGRect { rect }
+    func rect(_ rect: CGRect, fromHost _: PlatformHost?) -> CGRect { rect }
+    func attachSlot(_: PlatformHost, below _: PlatformHost?) {}
+    func removeFromSuperview() {}
+    func deliver(_: PlatformInputEvent) {}
+    func observeLayout(_: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+}
+
+/// The app's own client against the real, locked-down program.
+final class WidgetServiceTests: XCTestCase {
+    private var programs: URL!
+    private var channels: IsolatedChannels!
+
+    override func setUpWithError() throws {
+        programs = try IsolatedHelperFolder.make([WidgetServiceHelper.name: "WidgetService"])
+        let platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs))
+        channels = WidgetServiceHelper.channels { platform.isolatedService(WidgetServiceHelper.helper) }
+    }
+
+    override func tearDown() {
+        channels = nil
+        IsolatedHelperFolder.remove(programs)
+    }
+
+    private func widget(_ host: Host) -> RemoteWidgetRenderer {
+        RemoteWidgetRenderer(channels: channels, host: host, theme: "light", width: 320, selectsTextByDefault: false)
+    }
+
+    private static func page(_ style: String) -> String {
+        """
+        {"type":"ops","ops":[{"op":"el","id":2,"tag":"html","adopt":"html","attrs":[]},{"op":"el","id":3,"tag":"head","adopt":"head","attrs":[]},
+        {"op":"el","id":4,"tag":"body","adopt":"body","attrs":[["style","margin:0"]]},{"op":"el","id":10,"tag":"div","attrs":[["style","width:320px;height:200px;\(style)"]]},
+        {"op":"ins","parent":4,"id":10,"before":null}]}
+        """
+    }
+
+    private func wait(_ what: String, _ isDone: () -> Bool) {
+        let limit = Date(timeIntervalSinceNow: 20)
+        while !isDone(), Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertTrue(isDone(), what)
+    }
+
+    /// The pixel in the middle of a frame: blue, green, red, alpha.
+    private func middle(_ frame: PlatformFrameSurface?) -> [UInt8] {
+        guard let frame, let bytes = frame.copyBytes(offset: 100 * frame.bytesPerRow + 160 * 4, count: 4) else { return [] }
+        return [UInt8](bytes)
+    }
+
+    func testAWidgetIsDrawnAndDrawnAgainWhenItChanges() {
+        let host = Host(), widget = widget(host)
+        defer { widget.destroy() }
+        widget.send(Self.page("background:#f00"))
+        wait("the first frame") { middle(host.frames.last) == [0, 0, 255, 255] }
+        let first = host.frames.last
+        widget.send(##"{"type":"ops","ops":[{"op":"style","id":10,"name":"background","value":"#00f"}]}"##)
+        wait("the changed frame") { middle(host.frames.last) == [255, 0, 0, 255] }
+        XCTAssertEqual(middle(first), [0, 0, 255, 255], "a frame the app has stays as it was")
+        XCTAssertNil(widget.deathReason)
+    }
+
+    func testTheRendererAnswersTheWidgetsQuestions() {
+        let widget = widget(Host())
+        defer { widget.destroy() }
+        var answers: [String] = []
+        widget.onMessage = { answers.append($0) }
+        widget.send(Self.page("background:#f00"))
+        widget.send(#"{"type":"query","qid":7,"query":{"q":"rect","id":10}}"#)
+        wait("the answer") { answers.contains { $0.contains("\"qid\":7") && $0.contains("320") } }
+    }
+
+    func testAMessageOutOfBoundsEndsThatWidgetAlone() {
+        let other = Host(), neighbour = widget(other)
+        defer { neighbour.destroy() }
+        neighbour.send(Self.page("background:#f00"))
+        wait("the neighbour's frame") { !other.frames.isEmpty }
+        let deep = "{\"type\":" + String(repeating: "[", count: 1000) + String(repeating: "]", count: 1000) + "}"
+        for message in [#"{"type":"anim","anims":[{"aid":1e300,"remove":true}]}"#, #"{"type":"ops","ops":[{"op":"rm","id":9000000000}]}"#, deep, "{", "[]"] {
+            let host = Host(), hostile = widget(host)
+            hostile.send(message)
+            wait("the widget ends after \(message.prefix(40))") { hostile.deathReason != nil }
+            XCTAssertTrue(host.frames.isEmpty)
+            hostile.destroy()
+        }
+        let count = other.frames.count
+        neighbour.send(##"{"type":"ops","ops":[{"op":"style","id":10,"name":"background","value":"#00f"}]}"##)
+        wait("the neighbour goes on") { other.frames.count > count && middle(other.frames.last) == [255, 0, 0, 255] }
+    }
+
+    func testAKilledHelperIsReplacedForTheNextWidget() throws {
+        let earlier = Set(HelperProcesses.running(WidgetServiceHelper.name)), host = Host(), first = widget(host)
+        first.send(Self.page("background:#f00"))
+        wait("the first frame") { !host.frames.isEmpty }
+        let helper = try XCTUnwrap(HelperProcesses.running(WidgetServiceHelper.name).first { !earlier.contains($0) })
+        XCTAssertTrue(HelperProcesses.end(helper))
+        wait("the widget learns that its helper is gone") { first.deathReason != nil }
+        first.destroy()
+        let next = Host(), second = widget(next)
+        defer { second.destroy() }
+        second.send(Self.page("background:#00f"))
+        wait("a new helper draws") { middle(next.frames.last) == [255, 0, 0, 255] }
+        XCTAssertFalse(HelperProcesses.running(WidgetServiceHelper.name).contains(helper))
+    }
+}

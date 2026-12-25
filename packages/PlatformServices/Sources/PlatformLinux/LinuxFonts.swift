@@ -8,10 +8,13 @@ public final class LinuxFonts: PlatformFonts {
     private let fonts: InstalledFonts
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment, home: String = NSHomeDirectory()) {
+        fonts = InstalledFonts(directories: Self.directories(environment: environment, home: home), emoji: Self.emojiFamilies, text: Self.textFamilies)
+    }
+
+    public static func directories(environment: [String: String] = ProcessInfo.processInfo.environment, home: String = NSHomeDirectory()) -> [String] {
         let user = environment["XDG_DATA_HOME"] ?? "", system = environment["XDG_DATA_DIRS"] ?? ""
         let shared = (system.isEmpty ? "/usr/local/share:/usr/share" : system).components(separatedBy: ":")
-        let directories = [(user.hasPrefix("/") ? user : home + "/.local/share") + "/fonts", home + "/.fonts"] + shared.filter { $0.hasPrefix("/") }.map { $0 + "/fonts" }
-        fonts = InstalledFonts(directories: directories, emoji: Self.emojiFamilies, text: Self.textFamilies)
+        return [(user.hasPrefix("/") ? user : home + "/.local/share") + "/fonts", home + "/.fonts"] + shared.filter { $0.hasPrefix("/") }.map { $0 + "/fonts" }
     }
 
     public func typeface(named name: String?, size: CGFloat) -> PlatformTypeface { fonts.typeface(named: name, size: size) }
