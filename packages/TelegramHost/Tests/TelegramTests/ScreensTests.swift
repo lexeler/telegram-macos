@@ -71,8 +71,8 @@ final class ScreensTests: XCTestCase {
     func testTheKeysOfTheMainWindowOpenTheSwitcherTheAccountsAndTheChats() throws {
         let switcher = "**TAB** or **↑ ↓** to navigate, **⮐** to select, **ESC** to dismiss"
         for keys in [["ctrl+k"], ["ctrl+shift+m"]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }
-        let chat = try afterKeys(["ctrl+1"], showing: "Broadcast a message…")
-        XCTAssertTrue(chat.contains("Broadcast a message…") && !chat.contains(switcher), "\(chat)")
+        let chat = try afterKeys(["ctrl+1"], showing: "Leave a Comment")
+        XCTAssertTrue(chat.contains("Leave a Comment") && !chat.contains(switcher), "\(chat)")
         XCTAssertTrue(try afterKeys(["ctrl+2"], showing: "Send Message").contains("Send Message"))
         XCTAssertFalse(try texts(run(["--day", "--sample", folder.path, "--wait", "12"]).elements).contains(switcher))
     }
