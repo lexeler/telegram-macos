@@ -36,6 +36,20 @@ package func mediaFileExtensions(for parent: String) -> [String] {
     mediaTypes.filter { $0.parent == parent }.flatMap(\.extensions)
 }
 
+public enum MediaFileKinds {
+    public static let photoExtensions = ["png", "jpg", "jpeg", "tiff", "heic"]
+    public static let filmExtensions = mediaFileExtensions(for: "public.movie")
+        + ["mpg", "mpeg", "mpe", "m1v", "m2v", "mts", "m2ts", "ogv", "flv", "wmv", "asf", "vob", "dv", "dif", "moov"]
+    public static let soundExtensions = ["mp3", "wav", "m4a", "ogg", "aac", "aiff", "aif", "flac", "caf", "opus"]
+    public static let filmExtensionsSentAsMedia = ["mp4", "mov", "m4v", "qt", "moov"]
+
+    private static let typesSentAsMedia: Set<String> = ["video/mp4", "video/mov", "video/quicktime", "video/m4v", "video/x-m4v"]
+    private static let typesShownAsFilm = typesSentAsMedia.union(["video/avi", "video/x-msvideo"])
+
+    public static func isSentAsFilm(mimeType: String) -> Bool { typesSentAsMedia.contains(mimeType) }
+    public static func isShownAsFilm(mimeType: String) -> Bool { typesShownAsFilm.contains(mimeType) }
+}
+
 private let mediaTypes: [(identifier: String, parent: String, extensions: [String])] = [
     ("public.image", "public.data", []),
     ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe"]),

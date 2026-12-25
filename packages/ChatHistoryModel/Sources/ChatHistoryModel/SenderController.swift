@@ -274,7 +274,7 @@ public enum Sender {
                     } else {
                         media = fileMedia(isMedia: true)
                     }
-                } else if mimeType.hasPrefix("video") || mimeType.hasPrefix("image/gif") {
+                } else if MediaFileKinds.isSentAsFilm(mimeType: mimeType) || mimeType.hasPrefix("image/gif") {
                     let attributes = fileAttributes(for: mimeType, path: path, isMedia: true, inCollage: isCollage)
                     let resource: TelegramMediaResource
                     let videoCover: TelegramMediaImage?
@@ -290,7 +290,7 @@ public enum Sender {
                     }
                     media = file(mimeType: "video/mp4", resource: resource, previews: previews(path), attributes: attributes, videoCover: videoCover)
                 } else {
-                    media = fileMedia(isMedia: true)
+                    media = fileMedia(isMedia: !mimeType.hasPrefix("video"))
                 }
             }
             subscriber.putNext((media, container.caption))

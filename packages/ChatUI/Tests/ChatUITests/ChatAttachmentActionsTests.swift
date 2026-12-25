@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation; import InputDataUI
 import FeatureNavigation
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
@@ -44,7 +45,7 @@ extension ChatHistoryMediaModeTests {
                 (nil, true, { interaction.attachFile(true) }),
                 (nil, true, { interaction.attachPhotoOrVideo(nil) }),
                 (FeatureFilePanelsHooks.photoExts, true, { interaction.attachPhotoOrVideo(.photo) }),
-                (FeatureFilePanelsHooks.videoExts, true, { interaction.attachPhotoOrVideo(.video) }),
+                (MediaFileKinds.filmExtensions, true, { interaction.attachPhotoOrVideo(.video) }),
             ]
             for (types, asMedia, open) in routes {
                 complete = nil

@@ -67,11 +67,7 @@ final class RichTextEditorCoordinator {
         }))
     }
 
-    private static let videoExtensions: Set<String> = [
-        "mp4", "mov", "m4v", "avi", "mkv", "webm", "qt", "moov",
-        "mpeg", "mpg", "mpe", "m1v", "m2v", "3gp", "3g2", "ts",
-        "mts", "m2ts", "asf", "dv", "dif", "ogv", "flv", "wmv", "vob"
-    ]
+    private static let videoExtensions = Set(MediaFileKinds.filmExtensions + ["ts"])
 
     private static func isVideoURL(_ url: URL) -> Bool {
         videoExtensions.contains(url.pathExtension.lowercased()) || MIMEType(url.path).hasPrefix("video/")

@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import ImageDecodeXPC
 import FoundationUtils; import Colors
@@ -51,7 +52,7 @@ public func takeSenderOptions(for urls:[URL]) -> [PreviewOptions] {
             }
         }
 
-        let media = isImage || mime.hasSuffix("gif") || mime.hasPrefix("video/mp4") || mime.hasPrefix("video/mov") || mime.hasSuffix("m4v")
+        let media = isImage || mime.hasSuffix("gif") || MediaFileKinds.isSentAsFilm(mimeType: mime)
         let option: PreviewOptions = media ? .media : .file
         if !options.contains(option) {
             options.append(option)
