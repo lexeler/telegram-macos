@@ -83,6 +83,11 @@ final class WidgetServiceTests: XCTestCase {
         XCTAssertTrue(isDone(), what)
     }
 
+    /// The address space of a helper program, in MB.
+    private func mapped(_ helper: HelperProcesses.ID) -> Int {
+        (try? HelperProcesses.status("\(helper)"))?["VmSize"].flatMap { $0.split(separator: " ").first }.flatMap { Int($0) }.map { $0 / 1024 } ?? Int.max / 2
+    }
+
     /// The pixel in the middle of a frame: blue, green, red, alpha.
     private func middle(_ frame: PlatformFrameSurface?) -> [UInt8] {
         guard let frame, let bytes = frame.copyBytes(offset: 100 * frame.bytesPerRow + 160 * 4, count: 4) else { return [] }
@@ -157,6 +162,8 @@ final class WidgetServiceTests: XCTestCase {
         small.send(Self.page("background:#f00"))
         wait("the small widget's frame") { !host.frames.isEmpty }
         let helper = HelperProcesses.running(WidgetServiceHelper.name).filter { !earlier.contains($0) }
+        guard let process = helper.first else { return XCTFail("no helper was started") }
+        let before = mapped(process)
         for round in 1...2 {
             var large: [(widget: RemoteWidgetRenderer, host: Host)] = []
             for _ in 0..<20 {
@@ -170,6 +177,8 @@ final class WidgetServiceTests: XCTestCase {
             wait("the ones that took too much end") { large.contains { $0.widget.deathReason != nil } }
             XCTAssertTrue(large.contains { $0.widget.deathReason == nil })
             for item in large { item.widget.destroy() }
+            // Each widget ends by a message on a channel of its own: the next round starts when the helper has given the room back.
+            wait("the helper gives the room back after round \(round)") { mapped(process) < before + 120 }
         }
         small.send(##"{"type":"ops","ops":[{"op":"style","id":10,"name":"background","value":"#00f"}]}"##)
         wait("the small widget goes on") { middle(host.frames.last) == [255, 0, 0, 255] }
