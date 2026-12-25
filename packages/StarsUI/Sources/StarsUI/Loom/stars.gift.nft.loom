@@ -28,6 +28,7 @@ import ui
 import "./stars.gift.link.loom"
 import navigate
 import "./stars.gift.message.loom"
+import "./stars.shared.loom"
 
 state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
 state giftTonRate = nil from account.config("ton_usd_rate")
@@ -104,7 +105,6 @@ func previewArt(assets, tick) {
         "patternColor": colors == nil ? "" : "#" + padStart(hex(colors.pattern), 6, "0") + "66"]
 }
 
-func starsCount(n) = l10n("Star.List.Item.Count_other", n)
 
 func upgradePrice(pricing) {
     let next = first(filter(pricing.next ?? [], price => price.date > pricing.now))

@@ -1,5 +1,6 @@
 import format
 import markdown from "telegram:markdown"
+import "./stars.shared.loom"
 
 let peerNameMarker = "{transaction-peer-name}"
 
@@ -17,11 +18,6 @@ func convertibleAmount(m) = canChangeGift(m) && managesGift(m) && !m.gift.conver
 func conversionOpen(m) = m.convertDeadline != nil && m.now < m.convertDeadline
 func conversionAmount(m) = conversionOpen(m) ? convertibleAmount(m) : nil
 
-func subscriptionTitle(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
-    : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
-    : period == 86400 ? l10n("Stars.Subscription.Period.Daily")
-    : l10n("Stars.Subscription.Period.Unknown")
-
 func transactionTitle(m, isGift) = m.uniqueTitle != nil ? m.uniqueTitle
     : isGift ? (m.purpose == "unavailableGift" ? l10n("Gift.Unavailable")
         : m.giveawayId != nil ? l10n("Stars.Transaction.ReceivedPrize")
@@ -30,7 +26,7 @@ func transactionTitle(m, isGift) = m.uniqueTitle != nil ? m.uniqueTitle
         : m.gift == nil ? l10n("Stars.Transaction.GiftSimple")
         : m.gift.title + (m.gift.number == nil ? "" : " #" + str(m.gift.number)))
     : m.reaction ? l10n("Stars.Transaction.PaidReaction")
-    : m.subscription != nil ? subscriptionTitle(m.subscription)
+    : m.subscription != nil ? subscriptionPeriodName(m.subscription)
     : m.commission != nil && !m.hasStarrefId ? l10n("Stars.Transaction.Commission", str(m.commission / 10) + "%")
     : m.peerKind == "appStore" ? l10n("Star.List.Transaction.AppStore")
     : m.peerKind == "fragment" ? l10n("Star.List.Transaction.Fragment")

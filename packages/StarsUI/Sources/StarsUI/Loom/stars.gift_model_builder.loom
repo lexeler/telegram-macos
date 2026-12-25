@@ -4,6 +4,7 @@ import gifts
 import motion
 import time
 import ui
+import "./stars.shared.loom"
 
 meta presentation = "modal"
 meta header = false
@@ -95,8 +96,7 @@ func headerFrames() {
 }
 func filteredModels() = modelGroups[modelFilter] ?? modelRows
 func activeItems() = section == 0 ? filteredModels() : (section == 1 ? backdropRows : symbolRows)
-func navEdgeSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
-let navEdgeColors = [color(.background, opacity: 0.75), color(.background, opacity: 0.75)] + map(range(33), i => color(.background, opacity: 0.75 * (1 - navEdgeSmootherstep(i / 32))))
+let navEdgeColors = [color(.background, opacity: 0.75), color(.background, opacity: 0.75)] + map(range(33), i => color(.background, opacity: 0.75 * (1 - smootherstep(i / 32))))
 let navEdgeStops = [0, 54 / 84] + map(range(33), i => 54 / 84 + 30 / 84 * (i / 32))
 func activePrefix() = section == 0 ? (modelFilter == "craftable" ? "mc." : "mp.") : (section == 1 ? "b." : "s.")
 let heroSize = 120

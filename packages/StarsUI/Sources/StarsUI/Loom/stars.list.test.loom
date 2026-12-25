@@ -116,3 +116,10 @@ test "a tiny TON balance is not shown as whole dollars" {
     expect(element("balance-info").text == "~0$")
     expect(contains(element("overview-available").text, "≈$0 ") && contains(element("overview-total").text, "≈$0 "))
 }
+
+test "a subscription period is named by its length" {
+    expect(subscriptionPeriodName(2592000) == l10n("Stars.Subscription.Period.Monthly"))
+    expect(subscriptionPeriodName(604800) == l10n("Stars.Subscription.Period.Weekly"))
+    expect(subscriptionPeriodName(86400) == l10n("Stars.Subscription.Period.Daily"))
+    expect(subscriptionPeriodName(3600) == l10n("Stars.Subscription.Period.Unknown"))
+}

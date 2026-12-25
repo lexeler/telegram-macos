@@ -16,6 +16,7 @@ import navigate
 import payments
 import time
 import ui
+import "./stars.shared.loom"
 
 state tonUsdRate = nil from account.config("ton_usd_rate")
 state affiliateEnabled = false from account.config("starref_connect_allowed")
@@ -384,11 +385,6 @@ func transactionDate(tx) {
         : date
 }
 
-func transactionPeriod(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
-    : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
-    : period == 86400 ? l10n("Stars.Subscription.Period.Daily")
-    : l10n("Stars.Subscription.Period.Unknown")
-
 func transactionDescription(tx, negative) = tx.resale ? l10n(negative ? "Star.Transaction.GiftPurchase" : "Star.Transaction.GiftSale")
     : tx.auction ? l10n("Stars.Transaction.GiftAuctionBid")
     : tx.paidMessages != nil ? l10n("Star.Transaction.MessageFee_other", tx.paidMessages)
@@ -400,7 +396,7 @@ func transactionDescription(tx, negative) = tx.resale ? l10n(negative ? "Star.Tr
     : tx.broadcastCount != nil ? replace(l10n("Star.Transaction.BroadcastMessages_other", tx.broadcastCount), str(tx.broadcastCount), format.number(tx.broadcastCount))
     : tx.gift ? l10n("Stars.Transaction.ReceivedGift")
     : tx.reaction ? l10n("Stars.Transaction.PaidReaction")
-    : tx.subscriptionPeriod != nil ? transactionPeriod(tx.subscriptionPeriod)
+    : tx.subscriptionPeriod != nil ? subscriptionPeriodName(tx.subscriptionPeriod)
     : tx.description ?? ((tx.amount == 0 ? fractionalCredit(tx) : tx.amount > 0) ? l10n(tx.refund ? "Star.List.Refund" : "Stars.Transaction.TopUp") : "")
 
 on transactionRowTap(tx) { navigate.starReceipt(tx.key, "tx." + tx.key) }

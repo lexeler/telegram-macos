@@ -21,6 +21,7 @@ import format
 import text
 import time
 import ui
+import "./stars.shared.loom"
 
 state request = nil
 state custom = false
@@ -76,8 +77,7 @@ func early() = data.start != nil && data.start > timestamp()
 func beforeStart() = data.giftStart != nil && data.giftStart > timestamp()
 func remaining() = max(0, (isBeforeStart ? data.giftStart : data.nextDrop) - timestamp())
 func heading() = isEarly ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.Auction.PlaceBid")
-func starsLabel(amount) = l10n("Star.List.Item.Count_other", amount)
-func currency(amount) = replace(starsLabel(amount), str(amount), format.number(amount))
+func currency(amount) = replace(starsCount(amount), str(amount), format.number(amount))
 func amountTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20" :
     amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
 func twoDigits(n) = n < 10 ? "0" + str(n) : str(n)
@@ -132,7 +132,6 @@ on change(name) {
 
 func bidButton() = ["title": custom ? "Star.Auction.PlaceBid" : l10n("Star.Auction.Place", currency(amount)), "loading": submitting]
 
-func isText(v) = v != nil && v == str(v)
 func sweeping(id) = opening == id && sweepTick > 0
 
 on updateButton() {
@@ -195,7 +194,7 @@ on primary() {
             error = l10n("UnknownError")
             ui.shake("customAmount")
         } else if bid < data.myMinimum {
-            let message = l10n("Star.Auction.Bid.AddStars", starsLabel(data.myMinimum - bid))
+            let message = l10n("Star.Auction.Bid.AddStars", starsCount(data.myMinimum - bid))
             if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
         } else if bid > available() {
             if custom { ui.done() }
