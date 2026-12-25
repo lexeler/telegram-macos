@@ -121,6 +121,7 @@
   "LoomAppsCore -> LoomTelegramAPI": "Checks a Loom app's telegram.* calls against the read and write permission model",
   "LoomAppsHost -> LoomCompilerXPC": "Declares the same plugin library profile the compile service checked the app against",
   "PeerInfoUI -> ChatCore": "Uses shared message entity spans for profile text, link actions and selection.",
+  "PeerDisplayName -> SharedCore": "Uses Telegram peer types and the localized names of hidden and deleted accounts.",
   "PeerModerationUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "PremiumUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "RepliesPeerIds -> SharedCore": "Uses Telegram peer IDs and namespaces.",

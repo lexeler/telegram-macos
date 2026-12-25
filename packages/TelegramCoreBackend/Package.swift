@@ -50,6 +50,7 @@ let package = Package(
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "TextDetection", package: "LoomTelegramAPI"),
                 .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
+                .product(name: "PeerDisplayName", package: "TelegramUtils"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
@@ -89,6 +90,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PeerDisplayName", package: "TelegramUtils"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
@@ -105,6 +107,7 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
         .product(name: "Colors", package: "Strings"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+        .product(name: "PeerDisplayName", package: "TelegramUtils"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
     ]
 #if os(Linux)

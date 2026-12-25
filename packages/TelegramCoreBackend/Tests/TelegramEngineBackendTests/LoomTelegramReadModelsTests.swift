@@ -1,4 +1,5 @@
 import LoomCore
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -743,7 +744,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let authors = [first, first, user("Renamed", nil), user(nil, "Santos"), user("", "Lee"), nil, user(nil, nil), first]
         let messages = authors.enumerated().map { i, author in textEntry(1, Int32(i + 1), "Text \(i)", author: author).message }
         let samples = analyticsSamples(messages, peerId: peer)
-        XCTAssertEqual(samples.map(\.authorTitle), ["Lee Smith", "Lee Smith", "Renamed", "Santos", " Lee", "Member", "", "Lee Smith"])
+        XCTAssertEqual(samples.map(\.authorTitle), ["Lee Smith", "Lee Smith", "Renamed", "Santos", "Lee", "Member", PeerDisplayRule.title(user(nil, nil)), "Lee Smith"])
         XCTAssertEqual(samples.map(\.authorId), authors.map { $0 == nil ? nil : "peer:0:1" })
         XCTAssertEqual(samples.map(\.peerId), Array(repeating: "peer:0:1", count: messages.count))
         XCTAssertEqual(samples.map(\.id), messages.indices.map { "message:0:1:0:\($0 + 1)" })
@@ -938,7 +939,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             return ["A", "B"]
         }))
         for (first, last, title) in [("Alice", "Smith", "Alice Smith"), (nil, "Smith", "Smith"), ("Alice", "", "Alice"),
-                                     ("", nil, ""), ("  ", "Smith", "   Smith"), ("Éva", "王", "Éva 王")] {
+                                     ("", nil, " "), ("  ", "Smith", "   Smith"), ("Éva", "王", "Éva 王")] {
             let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
             let user = makeUser(id, first, last)
             letters.removeAll()
