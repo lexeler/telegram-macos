@@ -47,7 +47,7 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
     let debug = false
     private(set) lazy var loomAppData: LoomAppDataAccountBackend = {
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }
-        var hooks = LoomAppDataAccountHooks(context: self, visibility: .single(visibility))
+        var hooks = pageHooks(visibility: .single(visibility))
         hooks.connect(self)
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()

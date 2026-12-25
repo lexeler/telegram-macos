@@ -11,6 +11,7 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaResources
@@ -434,6 +435,17 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(hooks.currentModal() === second)
         XCTAssertFalse(first === second)
         XCTAssertNil(values["sendRecorded"])
+    }
+
+    func testSharePressedOnAPageCopiesTheLinkAndSaysSo() throws {
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600))
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
+        let board = Platform.current.pasteboard, link = "https://t.me/+SampleInviteLink"
+        board.clearContents()
+        context.loomAppData.perform(try XCTUnwrap(LoomActionRequest(LoomAppDataAction.share, [.string(link)])), LoomCall(send: { _, _ in }))
+        XCTAssertEqual(board.string(forType: .string), link)
     }
 
     func testTheStartInstallsTheRecorder() throws {
