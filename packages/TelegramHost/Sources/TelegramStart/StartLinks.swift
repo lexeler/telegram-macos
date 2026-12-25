@@ -7,7 +7,7 @@ import PlatformWindows
 #endif
 
 enum StartLinks {
-    static func hold(_ folder: URL, links: [String], openLinks: @escaping ([String]) -> Void, warn: (String) -> Void) throws -> (lock: PlatformFileLock, listener: AnyObject?) {
+    static func hold(_ folder: URL, links: [String], openLinks: @escaping ([String]) -> Void, openFiles: @escaping ([String]) -> Void = { _ in }, warn: (String) -> Void) throws -> (lock: PlatformFileLock, listener: AnyObject?) {
         let path = folder.appendingPathComponent("lock").path
         #if os(Linux) || os(Windows)
         var lock = try PlatformFileLock.hold(path)
@@ -16,12 +16,28 @@ enum StartLinks {
             lock = try PlatformFileLock.hold(path)
         }
         guard let lock else { throw StartAccounts.AlreadyRunning() }
-        let listener = LinkHandover(folder: folder.path, received: openLinks)
-        if listener == nil { warn("Links can't reach this copy of Telegram, because it can't listen for them in \(folder.path)") }
+        let listener = LinkHandover(folder: folder.path, received: openLinks, receivedFiles: openFiles)
+        if listener == nil { warn("Links and files can't reach this copy of Telegram, because it can't listen for them in \(folder.path)") }
         return (lock, listener)
         #else
         guard let lock = try PlatformFileLock.hold(path) else { throw StartAccounts.AlreadyRunning() }
         return (lock, nil)
+        #endif
+    }
+
+    /// True when a running copy in `folder` took the files. False when no copy runs there: this start is the first one and keeps the files itself.
+    /// Files go in a message of their own, so a link can never be taken for a file. A list that is too long is refused with the reason, and so is a copy that does not answer.
+    static func handOver(files: [String], to folder: URL) throws -> Bool {
+        #if os(Linux) || os(Windows)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard try PlatformFileLock.hold(folder.appendingPathComponent("lock").path) == nil else { return false }
+        switch LinkHandover.sendFiles(files, to: folder.path) {
+        case .delivered: return true
+        case let .refused(refusal): throw TelegramStart.ShareRefused(description: TelegramStart.describe(refusal))
+        case .noAnswer: throw StartAccounts.AlreadyRunning()
+        }
+        #else
+        return false
         #endif
     }
 }

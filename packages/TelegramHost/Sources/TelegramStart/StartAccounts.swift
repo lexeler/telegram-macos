@@ -13,9 +13,9 @@ import TelegramMedia
 enum StartAccounts {
     struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
 
-    static func open(in folder: URL, usesTestServers: Bool, links: [String], openLinks: @escaping ([String]) -> Void, warn: @escaping (String) -> Void) throws -> StartShared {
+    static func open(in folder: URL, usesTestServers: Bool, links: [String], openLinks: @escaping ([String]) -> Void, openFiles: @escaping ([String]) -> Void = { _ in }, warn: @escaping (String) -> Void) throws -> StartShared {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let (lock, listener) = try StartLinks.hold(folder, links: links, openLinks: openLinks, warn: warn)
+        let (lock, listener) = try StartLinks.hold(folder, links: links, openLinks: openLinks, openFiles: openFiles, warn: warn)
         let temporary = folder.appendingPathComponent("temp/app")
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: temporary.path)

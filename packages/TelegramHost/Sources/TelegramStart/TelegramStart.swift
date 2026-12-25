@@ -32,6 +32,7 @@ public final class TelegramStart {
     public let window: PortableWindow
     public private(set) var unopened: String?
     private let openLinks: ([String]) -> Void = { _ in }
+    private let share: StartShare
     private let folder: URL
     private let warn: (String) -> Void
     private let language: AppLanguage
@@ -65,7 +66,9 @@ public final class TelegramStart {
         self.warn = warn
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
         language = AppLanguage(in: folder)
-        shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, warn: warn)
+        let share = StartShare(warn: warn)
+        self.share = share
+        shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, openFiles: { share.receive($0) }, warn: warn)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         LottieRemoteHooks.install(log: warn)
         LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
@@ -99,6 +102,12 @@ public final class TelegramStart {
         followAppearance(isDark)
         if !links.isEmpty { openLinks(links) }
     }
+
+    /// The files of `--share` of this very start, when no other copy was running to take them. The same way in as the files that a second start hands over.
+    public func share(_ paths: [String]) { if !paths.isEmpty { share.receive(paths) } }
+
+    /// Takes the files that other programs hand to this copy (`--share`), also those that came before this call. They are never sent by this: the one that connects asks the person first.
+    public func onShare(_ handler: @escaping ([URL]) -> Void) { share.connect(handler) }
 
     private func followAppearance(_ fixed: Bool?) {
         let application = Platform.current.application, changes = ValuePromise(true)

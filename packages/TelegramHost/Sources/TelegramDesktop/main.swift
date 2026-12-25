@@ -14,6 +14,7 @@ WindowsOutput.prepare()
 #endif
 
 var arguments = Array(CommandLine.arguments.dropFirst())
+let shareArguments = TelegramStart.takeShare(from: &arguments)
 let markedLinks = TelegramStart.takeMarkedLinks(from: &arguments)
 
 func take(_ name: String) -> String? {
@@ -39,6 +40,17 @@ let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
 
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
+let sharedFiles: [String]
+do {
+    let files = try shareArguments.map { try TelegramStart.sharedFiles($0) }
+    files?.problems.forEach { report("Not shared: \($0)") }
+    sharedFiles = files?.paths ?? []
+    if !sharedFiles.isEmpty, try TelegramStart.handOver(files: sharedFiles, to: folder) { exit(0) }
+} catch {
+    report("\(error)")
+    exit(1)
+}
+
 do {
     #if os(Linux)
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
@@ -54,6 +66,7 @@ do {
     } else {
         start.start()
     }
+    start.share(sharedFiles)
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
     exit(finished && start.unopened == nil ? 0 : 1)
