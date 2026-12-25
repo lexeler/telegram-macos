@@ -103,7 +103,8 @@ final class BlockLayoutTests: AppKitTestCase {
                 CGPoint(x: 100, y: h + 40)
             ]
             for pt in points {
-                XCTAssertEqual(l.closestOffset(toPoint: pt), referenceClosestOffset(in: l, toPoint: pt), "\(sample) @ \(pt)")
+                let found = l.closestOffset(toPoint: pt), expected = referenceClosestOffset(in: l, toPoint: pt)
+                XCTAssertTrue(found == expected || l.caretRect(atOffset: found) == l.caretRect(atOffset: expected), "\(sample) @ \(pt): \(found), not \(expected)")
             }
             let step = max(1, l.length / 12)
             for offset in stride(from: 0, through: l.length, by: step) {

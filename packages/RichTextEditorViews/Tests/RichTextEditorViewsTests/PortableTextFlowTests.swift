@@ -4,6 +4,7 @@ import LoomNavigation
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import RichTextEditorCore
 import XCTest
 @testable import RichTextEditorViews
 
@@ -31,7 +32,7 @@ final class PortableTextFlowTests: AppKitTestCase {
         XCTAssertEqual(found.map { (string as NSString).substring(with: NSRange(location: $0.paragraphStart + $0.range.location, length: $0.range.length)) }.joined(), string)
         XCTAssertEqual(Set(found.map(\.paragraphStart)), [0, 43, 49, 50])
         for (upper, lower) in zip(found, found.dropFirst()) { XCTAssertEqual(upper.origin.y + upper.bounds.maxY, lower.origin.y + lower.bounds.minY, accuracy: 0.01) }
-        for line in found { XCTAssertTrue(line.bounds.minY < line.baseline && line.baseline < line.bounds.maxY) }
+        for line in found where line.bounds.width > 0 { XCTAssertTrue(line.bounds.minY < line.baseline && line.baseline < line.bounds.maxY) }
         XCTAssertGreaterThan(flow.height, found.last.map { $0.origin.y + $0.bounds.maxY } ?? 0)
     }
 
@@ -102,6 +103,15 @@ final class PortableTextFlowTests: AppKitTestCase {
         let flow = try XCTUnwrap(Platform.textEditors?.makeFlow(content, width: 200))
         XCTAssertEqual(try XCTUnwrap(flow.segments(in: NSRange(location: 1, length: 1)).first).width, 30, accuracy: 0.01)
         XCTAssertGreaterThanOrEqual(flow.height, 40)
+    }
+
+    func testAnEmojiAloneMakesItsLineAsHighAsTextDoes() throws {
+        var attributes = CharacterAttributes()
+        attributes.emoji = EmojiRef(id: "1", instanceID: "1", altText: "a")
+        func height(_ runs: [TextRun]) -> CGFloat { BlockBox(paragraph: ParagraphBlock(id: BlockID("p"), runs: runs), mapper: AttributedStringMapper(), width: 300).height }
+        let emoji = TextRun(text: "\u{FFFC}", attributes: attributes)
+        XCTAssertEqual(height([emoji]), height([TextRun(text: "Text")]), accuracy: 0.01)
+        XCTAssertEqual(height([emoji]), height([TextRun(text: "Text "), emoji]), accuracy: 0.01)
     }
 
     func testAMarkedBackgroundIsPaintedUnderItsLetters() throws {

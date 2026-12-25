@@ -252,7 +252,13 @@ final class PortableTextStyles: PlatformTextStyles {
 
     func spacer(width: CGFloat, ascent: CGFloat, descent: CGFloat) -> AnyObject? { nil }
     func attachment(_ content: PlatformTextAttachment) -> AnyObject {
-        LoomTextInlineAttachment(payload: content, picture: content.attachmentImage as? LoomPixelImage, bounds: content.attachmentBounds)
+        let picture = content.attachmentImage as? LoomPixelImage
+        return LoomTextInlineAttachment(payload: content, picture: picture) { attributes in
+            let bounds = content.attachmentBounds(for: attributes)
+            guard picture == nil else { return bounds }
+            let below = (-bounds.minY).rounded()
+            return CGRect(x: bounds.minX, y: -below, width: bounds.width, height: bounds.maxY.rounded() + below)
+        }
     }
     func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? LoomTextInlineAttachment)?.payload as? PlatformTextAttachment }
 }
