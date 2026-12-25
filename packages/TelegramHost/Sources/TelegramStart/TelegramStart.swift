@@ -43,8 +43,9 @@ public final class TelegramStart {
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
-    private var context: StartContext?
+    private(set) var context: StartContext?
     private var main: MainWindow?
+    let chatWindows = StartChatWindows()
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
@@ -91,6 +92,10 @@ public final class TelegramStart {
         StartChat.install()
         TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
         KeyboardShortcutsCatalog.install()
+        ChatWindows.open = { [unowned self] in
+            if let parent = $0 as? StartContext { chatWindows.open($1, from: parent, environment: environment) }
+        }
+        ChatWindows.context = { [unowned self] in chatWindows.context(of: $1, account: $0.account.id) }
         StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
@@ -133,6 +138,7 @@ public final class TelegramStart {
     private func show(_ account: Account?, first screen: String?, state: [String: Value]) {
         main?.close()
         main = nil
+        chatWindows.closeAll()
         if let context {
             context.cleanup()
             LoomPopovers.closeAll(in: window)

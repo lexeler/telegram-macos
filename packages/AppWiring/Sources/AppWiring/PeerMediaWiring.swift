@@ -29,6 +29,7 @@ public enum AppHooks {
         var stars = StarsHooks()
         stars.premiumValueIsBusiness = { $0.isBusiness }
         StarsHooks.install(stars)
+        ChatWindows.install()
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
     }
 }

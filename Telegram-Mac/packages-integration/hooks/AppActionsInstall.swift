@@ -260,11 +260,8 @@ private func installFeatureNavigationAppActions() {
 
 private func installChatListAppActions() {
     AppActions.register(.chatListFilterContextMenuItems) { filterContextMenuItems($1.0, unreadCount: $1.1, includeAllMuted: $1.2, context: $0, environment: $0.concrete) }
-    AppActions.register(.chatListOpenPeerInNewWindow) { context, peerId in
-        let context = context.concrete
-        confirmLockdownChat(context: context, peerId: peerId) { appDelegate?.supportAccountContextValue?.openChat(peerId: peerId, parent: context) }
-    }
-    AppActions.register(.featureExternalContext) { appDelegate?.supportAccountContextValue?.getExternalContext(peerId: $1, accountId: $0.account.id) }
+    ChatWindows.open = { context, peerId in appDelegate?.supportAccountContextValue?.openChat(peerId: peerId, parent: context.concrete) }
+    ChatWindows.context = { context, peerId in appDelegate?.supportAccountContextValue?.getExternalContext(peerId: peerId, accountId: context.account.id) }
     AppActions.register(.chatListCrashReportCard) { context, _ in makeChatListCrashReportCard(context) }
 }
 
