@@ -160,7 +160,7 @@ public extension PlatformServicing {
     var mediaEditing: PlatformMediaEditing? { nil }
     func makeMediaPlayer() -> PlatformMediaPlayer? { nil }
     func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { nil }
-    var modelPreview: PlatformModelPreview? { nil }
+    var modelPreview: PlatformModelPreview? { Platform.modelPreview }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
@@ -235,6 +235,12 @@ public protocol PlatformObservation: AnyObject {
 }
 
 public final class PlatformBlockObservation: PlatformObservation {
+    package static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
+        let work = DispatchWorkItem(block: action)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
+        return PlatformBlockObservation { work.cancel() }
+    }
+
     private let lock = NSLock()
     private var onCancel: (() -> Void)?
 

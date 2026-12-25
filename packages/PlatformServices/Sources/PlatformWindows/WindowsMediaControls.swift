@@ -87,7 +87,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         var at: Double
         var advance: Double
 
-        func expected(at time: Double) -> Double { position + max(0, time - at) * advance }
+        func expected(at time: Double) -> Double { state.timeline.atEnd ? position : position + max(0, time - at) * advance }
     }
 
     private enum Step {
@@ -127,11 +127,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         if shown != nil { host.clear() }
     }
 
-    public static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
-        return PlatformBlockObservation { work.cancel() }
-    }
+    public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
     public func publish(_ item: PlatformNowPlaying?) {
         lock.withLock {

@@ -1,4 +1,5 @@
 import ApiCredentials
+import AppWiring
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 import LoomPlugins
@@ -31,7 +32,7 @@ import TelegramTheme
 import WebAppUI
 
 func isEmptyChatPane(_ controller: LoomScreenHost) -> Bool {
-    return (controller as? LoomScreenController)?.screenId == "widget.emptychat" || PluginMount.emptyPane(controller) != nil
+    return isEmptyChatScreen(controller) || PluginMount.emptyPane(controller) != nil
 }
 
 final class UnauthorizedApplicationContext {
@@ -174,7 +175,6 @@ final class AuthorizedApplicationContext: NSObject {
         }
         window.maxSize = NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
         LoomWindowScale.shared.setMinimum(NSMakeSize(380, 550), for: window)
-        context.account.importableContacts.set(.single([:]))
         let layout = MainSplitLoomLayout.current
         splitLayout = layout
         rightController = LoomNavigationHost(emptyController, context.window) { ChatController.binding($0)?.isPrimaryChat == true }
