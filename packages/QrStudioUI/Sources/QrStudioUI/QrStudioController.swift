@@ -704,7 +704,7 @@ public enum QrCard {
         private func publish(animated: Bool) {
 
             let size = self.modalSize
-            let transition: ContainedViewLayoutTransition = (animated && self.isRevealed) ? .animated(duration: 0.45, curve: .easeInEaseOut) : .immediate
+            let animates = animated && self.isRevealed
             let backdrop = self.look.backdrop
             let ink = self.look.ink
             var resolvedLink = self.link
@@ -721,11 +721,11 @@ public enum QrCard {
             let fillColors: [QrStudioColor]? = if case let .theme(themeItem) = backdrop, !themeItem.colors.isEmpty { themeItem.colors } else { nil }
             let cardSize = QrStudioCardMetrics.cardSize(showsUsername: username != nil)
             let bounceToken = backdrop.signature + resolvedLink
-            if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, transition.isAnimated {
+            if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, animates {
                 self.cardBounce += 1
             }
             self.lastBounceToken = bounceToken
-            self.codeView.apply(link: resolvedLink, ink: ink, fillColors: fillColors, cardSize: cardSize, transition: transition)
+            self.codeView.apply(link: resolvedLink, ink: ink, fillColors: fillColors, cardSize: cardSize, animates: animates)
             let usernameLabel = username.map { QrStudioUsernameLabel.make(username: $0, cardSize: cardSize) }
             self.cardState = QrStudioCardState(size: cardSize, ink: ink, fillColors: fillColors, username: usernameLabel)
             let usernameText = self.registerUsername(label: usernameLabel, ink: ink)
@@ -758,7 +758,7 @@ public enum QrCard {
                 "glassBase": .list([.double(Double(glassBase.r)), .double(Double(glassBase.g)), .double(Double(glassBase.b))]),
                 "panelIsDark": .bool(self.panelIsDark),
                 "cardBounce": .int(self.cardBounce),
-                "cardAnimates": .bool(transition.isAnimated),
+                "cardAnimates": .bool(animates),
                 "scale": .double(Double(self.pillEffects.scale)),
                 "usernameSpans": usernameText.spans,
                 "usernameX": .double(Double(usernameText.origin.x)),

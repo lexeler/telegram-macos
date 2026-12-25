@@ -162,7 +162,6 @@ final class QrStudioCodeView {
     }
 
     private func updateFill(colors: [QrStudioColor]?, cardSize: CGSize, animated: Bool) {
-        let fadeTransition: ContainedViewLayoutTransition = .animated(duration: 0.5, curve: .easeInEaseOut)
         if let colors, !colors.isEmpty {
             let wasRemoving = self.isRemovingFill
             self.isRemovingFill = false
@@ -173,24 +172,24 @@ final class QrStudioCodeView {
                 self.layoutFills(cardSize: cardSize)
                 if animated {
                     fill.layer.opacity = 0.0
-                    fadeTransition.updateAlpha(layer: fill.layer, alpha: 1.0, completion: { [weak self, weak fill] _ in
+                    self.fade(fill, to: 1.0) { [weak self, weak fill] in
                         guard let self, let fill, let index = self.fills.firstIndex(where: { $0 === fill }) else { return }
                         for previous in self.fills[..<index] { previous.layer.removeFromSuperlayer() }
                         self.fills.removeFirst(index)
-                    })
+                    }
                 } else {
                     for previous in self.fills.dropLast() { previous.layer.removeFromSuperlayer() }
                     self.fills = [fill]
                 }
             } else if wasRemoving, let fill = self.fills.last {
-                (animated ? fadeTransition : .immediate).updateAlpha(layer: fill.layer, alpha: 1.0)
+                if animated { self.fade(fill, to: 1.0) } else { fill.layer.opacity = 1.0 }
             }
         } else if !self.fills.isEmpty, !self.isRemovingFill {
             if animated {
                 self.isRemovingFill = true
                 let lastIndex = self.fills.count - 1
                 for (index, fill) in self.fills.enumerated() {
-                    fadeTransition.updateAlpha(layer: fill.layer, alpha: 0.0, completion: index == lastIndex ? { [weak self] _ in
+                    self.fade(fill, to: 0.0, completion: index == lastIndex ? { [weak self] in
                         if let self, self.isRemovingFill { self.removeFills() }
                     } : nil)
                 }
@@ -201,6 +200,13 @@ final class QrStudioCodeView {
         self.layoutFills(cardSize: cardSize)
     }
 
+    private func fade(_ fill: QrStudioCodeFill, to opacity: Float, completion: (() -> Void)? = nil) {
+        let shown = fill.layer.presentation()?.opacity ?? fill.layer.opacity
+        fill.layer.opacity = opacity
+        let motion = Value.record(qrStudioMotion("fill", .double(Double(shown)), .double(Double(opacity))))
+        LoomHostedKeyframes.run(motion, on: fill.layer, key: "opacity", completion: completion)
+    }
+
     private func removeFills() {
         for fill in self.fills { fill.layer.removeFromSuperlayer() }
         self.fills = []
@@ -208,8 +214,8 @@ final class QrStudioCodeView {
         self.fillHost.isHidden = true
     }
 
-    func apply(link: String, ink: QrStudioColor, fillColors: [QrStudioColor]?, cardSize: CGSize, transition: ContainedViewLayoutTransition) {
-        let animated = self.appliedLink != nil && transition.isAnimated
+    func apply(link: String, ink: QrStudioColor, fillColors: [QrStudioColor]?, cardSize: CGSize, animates: Bool) {
+        let animated = self.appliedLink != nil && animates
         let size = Self.size
         let previousCode = self.code
         if self.appliedLink != link {
