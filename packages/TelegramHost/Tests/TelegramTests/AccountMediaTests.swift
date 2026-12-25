@@ -1,15 +1,19 @@
 import ApiCredentials
 import AppWiring
+import ChatListUI
+import FeatureNavigation
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import IsolatedProcess
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import MediaRecorder
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
@@ -435,6 +439,36 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(hooks.currentModal() === second)
         XCTAssertFalse(first === second)
         XCTAssertNil(values["sendRecorded"])
+    }
+
+    func testTheMenuOpensAChatInAWindowOfItsOwnAndTheWindowClosesAgain() throws {
+        let environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(Self.self) }, retheme: { _ in }) { LoomUIContext(theme: .light, localize: { $0 }) }
+        let parent = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 900, height: 640)), environment: environment)
+        let windows = StartChatWindows()
+        let (open, find) = (ChatWindows.open, ChatWindows.context)
+        defer {
+            (ChatWindows.open, ChatWindows.context) = (open, find)
+            windows.closeAll()
+            parent.cleanup()
+        }
+        AppHooks.install()
+        ChatWindows.open = { windows.open($1, from: $0 as! StartContext, environment: environment) }
+        ChatWindows.context = { windows.context(of: $1, account: $0.account.id) }
+        let second = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+
+        XCTAssertNil(AppActions.perform(.featureExternalContext, parent, Self.friend) ?? nil)
+        AppActions.perform(.chatListOpenPeerInNewWindow, parent, Self.friend)
+        XCTAssertEqual(windows.count, 1)
+        let own = try XCTUnwrap(AppActions.perform(.featureExternalContext, parent, Self.friend) ?? nil) as? StartContext
+        XCTAssertTrue(own?.isExternal == true && own?.account === parent.account && own?.hostWindow !== parent.hostWindow)
+        AppActions.perform(.chatListOpenPeerInNewWindow, parent, Self.friend)
+        XCTAssertEqual(windows.count, 1)
+        AppActions.perform(.chatListOpenPeerInNewWindow, parent, second)
+        XCTAssertEqual(windows.count, 2)
+
+        windows.closeAll()
+        XCTAssertEqual(windows.count, 0)
+        XCTAssertNil(AppActions.perform(.featureExternalContext, parent, Self.friend) ?? nil)
     }
 
     func testTheStartInstallsTheRecorder() throws {
