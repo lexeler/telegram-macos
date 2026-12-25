@@ -110,6 +110,9 @@ public final class TelegramStart {
     /// The files of `--share` of this very start, when no other copy was running to take them. The same way in as the files that a second start hands over.
     public func share(_ paths: [String]) { if !paths.isEmpty { share.receive(paths) } }
 
+    /// Runs `action` only when something takes the files (`onShare`); the menus "Send to" and "Send files with Telegram" are written by it, so they are offered only when they do something.
+    public func whenSharing(_ action: () -> Void) { share.whenConnected(action) }
+
     /// Takes the files that other programs hand to this copy (`--share`), also those that came before this call. They are never sent by this: the one that connects asks the person first.
     public func onShare(_ handler: @escaping ([URL]) -> Void) { share.connect(handler) }
 

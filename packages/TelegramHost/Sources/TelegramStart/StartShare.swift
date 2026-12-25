@@ -97,6 +97,12 @@ final class StartShare {
         early.forEach(handler)
     }
 
+    var isConnected: Bool { handler != nil }
+
+    /// Runs `action` only when something is connected to take the files. The menus of the system that offer Telegram for files are written under this guard: a person who used one
+    /// of them with nothing behind it would see the window come forward and nothing else.
+    func whenConnected(_ action: () -> Void) { if handler != nil { action() } }
+
     var isWaiting: Bool { !waiting.isEmpty }
     var waitingLists: Int { waiting.count }
 }

@@ -207,6 +207,18 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(activated, 3, "a list without a file doesn't bring the window forward")
     }
 
+    func testTheMenusOfTheSystemAreOfferedOnlyWhenSomethingTakesTheFiles() {
+        let share = StartShare(warn: { _ in }, activate: {})
+        var written = 0
+        share.whenConnected { written += 1 }
+        XCTAssertEqual(written, 0, "nothing takes the files: a menu entry would do nothing")
+        XCTAssertFalse(share.isConnected)
+        share.connect { _ in }
+        XCTAssertTrue(share.isConnected)
+        share.whenConnected { written += 1 }
+        XCTAssertEqual(written, 1)
+    }
+
     func testListsThatNobodyTakesAreKeptOnlyUpToTheLimit() throws {
         let a = try make("a.txt")
         var warnings: [String] = []
