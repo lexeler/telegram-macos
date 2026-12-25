@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import PlatformServices
 import XCTest
 @testable import StoriesUI
