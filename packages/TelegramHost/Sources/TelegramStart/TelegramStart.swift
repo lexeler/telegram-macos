@@ -26,6 +26,7 @@ import WindowChrome
 
 public final class TelegramStart {
     public struct LinksHandedOver: Error {}
+    public struct NewerProfile: Error {}
 
     public static let size = CGSize(width: 900, height: 640)
 
@@ -128,6 +129,9 @@ public final class TelegramStart {
         }))
         subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, first: screen, state: state) }))
         accounts.start()
+        Queue.concurrentBackgroundQueue().async { [folder, warn] in
+            if !recordProfileDataFormat(rootPath: folder.path) { warn("The format of the data in \(folder.path) can't be recorded") }
+        }
     }
 
     private func show(_ account: Account?, first screen: String?, state: [String: Value]) {
