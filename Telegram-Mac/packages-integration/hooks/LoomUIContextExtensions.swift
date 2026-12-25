@@ -351,6 +351,7 @@ extension AccountContext {
             block: { [weak self] peerId, block, _ in self?.loomAppDataBlock(peerId, block: block) }
         )
         hooks.connect(self)
+        hooks.connectSettings(context: self)
         hooks.callEntry = CallsUI.CallHistory.entry
         hooks.redial = { [weak self] peer, message, conference in
             guard let self else { return .fail("failed") }
@@ -373,38 +374,13 @@ extension AccountContext {
             holder.set((createSupergroup(with: self, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
         hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }; hooks.passcodeForm = PasscodeLoomScreens.form
-        hooks.toneTooLarge = { [weak self] size, _ in if let self { SettingsNotices.show("info", ["toneSize", .int(size)], context: self) } }
-        hooks.notificationAuthorization = (AppActions.perform(.notificationAuthorizationStatus, self) ?? .single(.authorized)) |> map { String(describing: $0) }
         hooks.channelAdminHost = { [weak self] in self.map(ChannelAdminLoomScreens.host) }; hooks.foldersHost = { [weak self] in self.map(SidebarLoomScreens.host) }; hooks.wallpapersHost = { [weak self] in self.map(FeatureLoomScreens.wallpapersHost) }; hooks.giveawayHost = { [weak self] in self.map(BoostLoomScreens.giveawayHost) }; hooks.audioPlaylistHost = { [weak self] in self.map(FeatureLoomScreens.audioPlaylistHost) }
         hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
-        hooks.passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
-        hooks.privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
-        hooks.privacy = (AccountPrivacySession.observe, AccountPrivacySession.open, AccountPrivacySession.refresh, AccountPrivacySession.timeout)
-        hooks.profile = .init(ProfileMedia.observe, ProfileMedia.perform, ProfileMedia.birthday)
-        hooks.themeCatalog = AppearanceAssets.observe
-        hooks.themeCommand = AppearanceAssets.perform
-        hooks.previewTheme = AppearanceThemeDraft.observe
-        hooks.applyTheme = AppearanceThemeDraft.apply
-        hooks.nightThemes = { [weak self] data in self.map { LoomThemeThumbnails.catalog(data, context: $0) } ?? .complete() }
-        hooks.nightTheme = LoomThemeThumbnails.preferredTheme
         hooks.solarTimes = nightSolarTimes
-        hooks.nightModeChanged = nightModeChanged
         hooks.locateNight = locateNightSchedule
-        hooks.settingsCatalog = { [weak self] recent in self.map { SettingsAgentSearch.catalog(context: $0, recent: recent) } ?? .complete() }
-        hooks.openSetting = { [weak self] id, index, call in
-            guard let self else { return call.reply() }
-            SettingsAgentSearch.openResult(context: self, id: id, index: index, call: call)
-        }
-        hooks.clearRecentSettings = { [weak self] in self?.engine.clearRecentSettingsSearchItems() }
         hooks.hiddenPhrase = { [account] call, phrase, repeated, change, reply in
             guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { return reply("unavailable") }
             updateHiddenSpacePhrase(account: account, phrase: phrase, repeated: repeated, change: change, reply: reply)
-        }
-        hooks.themeDraft = { [manager = sharedContext.accountManager] call, title in
-            if let title { return AppearanceThemeDraft.upload(call, title: title) }
-            let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
-            let preview = SettingsHooks.shared.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
-            return (nil, palette.toString, preview, { cloud in updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) } })
         }
         hooks.savedDialogs = {
             let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
@@ -468,7 +444,6 @@ extension AccountContext {
                 }))
             }; return d
         }
-        hooks.choosePalette = AppearanceThemeDraft.choosePalette; hooks.messagePrivacy = MessageFeeExceptions.commit
         hooks.loginWidget = binding("loginWidget") { [weak self] (target: LoginWidgetBinding) in
             let data = target.data
             return (data.subject, data.bot._asPeer(), data.userIdHint, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, { accounts, event, selected, call in
