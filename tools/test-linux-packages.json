@@ -38,6 +38,7 @@
     "LocalAnimations",
     "Localization",
     "LoomAppKit",
+    "LoomStore",
     "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
