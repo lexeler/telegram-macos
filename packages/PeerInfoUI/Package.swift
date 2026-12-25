@@ -81,6 +81,6 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]),
             path: "Tests/PeerInfoUITests",
-            exclude: portableOnly ? ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerInfoLoomPageTests.swift", "PeerInfoMediaPaneOverflowTests.swift", "PeerMediaLoomRulesTests.swift"] : []),
+            exclude: portableOnly ? ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerInfoLoomPageTests.swift", "PeerInfoMediaPaneOverflowTests.swift", "PeerMediaLoomRulesWindowTests.swift"] : []),
     ] : [])
 )
