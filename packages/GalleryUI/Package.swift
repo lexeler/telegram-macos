@@ -123,12 +123,12 @@ package = Package(name: "GalleryUI", targets: recognition + [
 if engine.isEmpty {
     galleryRules.dependencies = []
     galleryRules.exclude = [
-        "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift",
+        "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift", "PictureInPictureDrag.swift",
         "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",
     ]
     galleryRulesTests.dependencies = ["GalleryRules"]
     galleryRulesTests.exclude = [
-        "FramePreviewSourceTests.swift", "GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift",
+        "FramePreviewSourceTests.swift", "GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift", "PictureInPictureDragTests.swift",
         "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
     ]
 } else {

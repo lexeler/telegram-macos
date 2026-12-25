@@ -179,9 +179,9 @@ final class GalleryVideoPlayback {
             }
         case "movePipWindow":
             guard args.count >= 3, let dx = args[0].asDouble, let dy = args[1].asDouble else { return }
-            guard let window = loomView?.window else { return }
+            guard let loomView, let window = loomView.window as? PlatformAuxiliaryWindow else { return }
             let origin = pipWindowDragOrigin ?? window.frame.origin
-            window.setFrameOrigin(NSPoint(x: origin.x + CGFloat(dx), y: origin.y - CGFloat(dy)))
+            window.setFrame(CGRect(origin: loomView.windowOrigin(origin, draggedBy: CGPoint(x: dx, y: dy)), size: window.frame.size))
             pipWindowDragOrigin = args[2].isTruthy ? nil : origin
         case "reportPage":
             guard args.count == 2, let generation = args[0].asInt, adMenuClock.isCurrentAd(generation) else { return }
