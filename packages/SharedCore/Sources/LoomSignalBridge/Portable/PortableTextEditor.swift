@@ -96,7 +96,8 @@ final class PortableTextFlow: TextFlowLayout {
         laid.visitLines { line in
             visit(PlatformTextFlowLine(paragraphStart: line.paragraph, range: NSRange(location: line.range.location - line.paragraph, length: line.range.length),
                                        origin: .zero, bounds: line.frame, baseline: line.baseline) { [laid] point in
-                laid.index(at: CGPoint(x: line.frame.minX + point.x, y: line.frame.minY + point.y)) - line.paragraph
+                let inside = min(max(0, point.x), max(0, line.frame.width - 0.01))
+                return laid.index(at: CGPoint(x: line.frame.minX + inside, y: line.frame.minY + point.y)) - line.paragraph
             })
         }
     }

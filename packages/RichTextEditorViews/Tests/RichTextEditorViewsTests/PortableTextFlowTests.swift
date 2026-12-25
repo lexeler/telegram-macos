@@ -133,6 +133,12 @@ final class PortableTextFlowTests: AppKitTestCase {
         XCTAssertEqual(places.max(), places.last)
     }
 
+    func testAPointBesideALineFindsTheLetterAtThatEdge() throws {
+        let string = "abc \u{5E9}\u{5DC}\u{5D5}\u{5DD}", flow = flow(string, width: 300), line = try XCTUnwrap(lines(flow).first)
+        XCTAssertEqual(line.index(CGPoint(x: line.bounds.width + 90, y: 5)), 4)
+        XCTAssertEqual(line.index(CGPoint(x: -90, y: 5)), 0)
+    }
+
     func testAHiddenRangeKeepsItsRoom() throws {
         let flow = flow("open hidden open"), range = NSRange(location: 5, length: 6), before = flow.segments(in: range), height = flow.height
         flow.hide([range])
