@@ -23,7 +23,7 @@ package struct StoryCreationDrafts {
         package var captionAttributes: [ChatTextInputAttribute]?
         package var sourceLocation: StoryCreationSourceLocation?
 
-        package init() {}
+        package init(zoom: CGFloat = 1, trimEnd: Double? = nil) { (self.zoom, self.trimEnd) = (zoom, trimEnd) }
 
         package var captionState: Updated_ChatTextInputState {
             get { Updated_ChatTextInputState(string: caption ?? "", attributes: captionAttributes ?? []) }
