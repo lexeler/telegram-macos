@@ -56,14 +56,6 @@ final class SharedApplicationContext {
     }
 }
 
-extension LocalizationEntryFingerprint {
-    init(_ entry: PreferencesEntry) {
-        var hasher = Hasher()
-        hasher.combine(entry.data)
-        self.init(count: entry.data.count, hash: hasher.finalize())
-    }
-}
-
 class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     @IBOutlet weak var window: Window! {
@@ -91,7 +83,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    let presentAccountStatus = Promise(false)
     var containerUrl:String!
 
     private let sharedContextPromise = Promise<SharedApplicationContext>()
@@ -189,7 +180,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         ApiEnvironment.migrate()
         self.containerUrl = containerUrl.path
         setupLogger(containerPath: containerUrl.path)
-        applyColdStartStrings(rootPath: containerUrl.path)
+        language = AppLanguage(in: containerUrl) { UNUserNotifications.current?.registerCategories() }
         if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {
             Logger.shared.log("ProfileFormat", "data format \(recorded) is newer than \(ProfileDataFormat.current); not opening it")
             refuseNewerProfile()
@@ -207,7 +198,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
         makeLottieRenderer = { data, color, fitzModifier in
-            return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
+            return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
         }
         menuIconFrames.prepare(color: theme.colors.text, scale: Int(System.backingScale))
         DispatchQueue.global(qos: .utility).async {
@@ -367,7 +358,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         configureDatabasePasscodeTransactions()
         configureDatabaseDeviceKey()
-        MediaBox.encryptsNewMediaByDefault = true
+        prepareAccountMedia()
         #if DEBUG
         if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_MEDIA_ENCRYPTION_OFF"] == "1" {
             MediaBox.encryptsNewMediaByDefault = false
@@ -376,9 +367,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             MediaBox.migrationDelay = delay
         }
         #endif
-        Queue.concurrentBackgroundQueue().async {
-            MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
-        }
         let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
             #if DEBUG
             LaunchTimeline.mark("coldStart.begin")
@@ -457,7 +445,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
             _ = data.startStandalone(next: { themeSettings, localization in
                 if openedAccountManager != nil {
-                    self.applyLaunchLocalization(localization.map(PreparedUILocalization.init), rootPath: rootPath)
+                    self.language.apply(localization.map(PreparedUILocalization.init))
                 }
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
                 self.window.makeKeyAndOrderFront(self)
@@ -581,7 +569,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
         } |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil)) |> take(1) |> deliverOnMainQueue
         _ = localization.startStandalone(next: { localization in
-            self.applyLaunchLocalization(localization.map(PreparedUILocalization.init), rootPath: rootPath)
+            self.language.apply(localization.map(PreparedUILocalization.init))
             self.coldStartLock?.close()
             let progressView = DatabaseUpgradeOverlay(size: self.window.bounds.size)
             progressView?.setProgress(0)
@@ -632,28 +620,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         finisher.start(retryingOn: AIAssistantEncryptedStorage.previousKeyMigrationDidFinish)
     }
 
-    private var coldStartStringsApplied = false
+    private(set) var language: AppLanguage!
     private weak var coldStartLock: ModalPresentable?
-    private let coldStartStringsQueue = Queue(name: "AppDelegate.coldStartStrings", qos: .utility)
-
-    private func applyColdStartStrings(rootPath: String) {
-        coldStartStringsApplied = ColdStartStrings.applyStored(in: URL(fileURLWithPath: rootPath))
-    }
-
-    func applyLaunchLocalization(_ prepared: PreparedUILocalization?, rootPath: String) {
-        if let prepared {
-            prepared.apply()
-            UNUserNotifications.current?.registerCategories()
-        } else if coldStartStringsApplied {
-            applyUILocalization(ColdStartStrings.englishLocalizationSettings)
-        }
-        coldStartStringsApplied = false
-        let directory = URL(fileURLWithPath: rootPath)
-        let settings = prepared?.settings
-        coldStartStringsQueue.async {
-            ColdStartStrings.store(settings.flatMap(ColdStartStrings.init(settings:)), in: directory)
-        }
-    }
 
     private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         currentApplicationContext = nil
@@ -738,17 +706,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 }
             }.start()
         }
-        self.applyLaunchLocalization(preparedLocalization, rootPath: rootPath)
+        self.language.apply(preparedLocalization)
         let themeSettings = TelegramSkins.shared.resolve(launchTheme.settings)
         telegramUpdateTheme(updateTheme(with: themeSettings.settings, resolvedSystemPalette: themeSettings.skinned ? themeSettings.settings.palette : nil), window: window, animated: false)
         #if DEBUG
         LaunchTimeline.mark("launchApp.themeApplied")
         #endif
-        services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, rootPath: rootPath, window: window)
+        services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
         let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings)
-        let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, inForeground: self.presentAccountStatus.get())
+        let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, isLocked: { sharedNotificationManager.isLocked })
         let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, sharedWakeupManager: sharedWakeupManager)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
@@ -856,11 +824,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { [weak services] in services?.appearanceChanged() }
         window.contentView?.wantsLayer = true
         sharedContext.updateStatusBarLock(notifications.isLocked)
-        notifications.didUpdateLocked = { [weak self, weak sharedContext] value in
-            self?.updatePeerPresence()
+        notifications.didUpdateLocked = { [weak sharedContext, weak presence = application.sharedWakeupManager.presence] value in
+            presence?.update()
             sharedContext?.updateStatusBarLock(value.isLocked)
         }
-        services.observePresence(application) { [weak self] in self?.updatePeerPresence() }
     }
 
     private enum PrimarySession { case active(AuthorizedApplicationContext), restricted(AccountContext) }
@@ -1056,15 +1023,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             application.sharedContext.openAccounts.signIns |> map { request in
                 request.flatMap { UnauthorizedApplicationContext(window: window, sharedContext: application.sharedContext, request: $0) }
             }
-        }
-    }
-
-    private func updatePeerPresence() {
-        if let sharedApplicationContextValue = sharedApplicationContextValue {
-            let isOnline = Platform.current.application.isActive && Platform.current.application.isRunning && !Platform.current.application.isHidden
-                && !sharedApplicationContextValue.sharedWakeupManager.isSleeping
-                && !sharedApplicationContextValue.notificationManager.isLocked && Platform.current.input.idleTime < 30
-            presentAccountStatus.set(.single(isOnline) |> then(.single(isOnline) |> delay(50, queue: Queue.concurrentBackgroundQueue())) |> restart)
         }
     }
 
@@ -1267,7 +1225,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        updatePeerPresence()
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
         Analytics.shared.send(AnalyticsEvents.appForeground())
@@ -1292,7 +1249,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidHide(_ notification: Notification) {
-        updatePeerPresence()
         updateRenderingVisibility()
     }
 
@@ -1375,7 +1331,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
-        updatePeerPresence()
         if let start = analyticsForegroundStart {
             analyticsForegroundStart = nil
             Analytics.shared.send(AnalyticsEvents.appBackground(durationMs: Int(((Analytics.shared.now - start) * 1000).rounded())))
@@ -1545,18 +1500,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     func applyExternalLoginCode(_ code: String) {
         authContextValue?.signIn.applyExternalLoginCode(code)
     }
-}
-
-extension ColdStartStrings {
-    static func applyStored(in directory: URL) -> Bool {
-        guard let snapshot = ColdStartStrings.load(from: directory) else {
-            return false
-        }
-        applyUILocalization(snapshot.localizationSettings)
-        return true
-    }
-
-    static let englishLocalizationSettings = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: Localization(version: 0, entries: []), customPluralizationCode: nil), secondaryComponent: nil)
 }
 
 private func authDissolveCover(_ window: Window) -> ThemeDissolveCover? {

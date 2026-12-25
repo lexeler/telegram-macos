@@ -51,7 +51,7 @@ if target == "Crashing":
 
 class ScriptTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(prefix="пакеты-")
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
         for name in ["First", "Second", "Broken", "Crashing"]:
@@ -68,7 +68,7 @@ class ScriptTests(unittest.TestCase):
             self.swift.chmod(0o755)
             self.prefix = str(self.swift)
         self.record("First", "Second")
-        for patch in [mock.patch.object(tool, "ROOT", self.root), mock.patch.dict(tool.os.environ)]:
+        for patch in [mock.patch.object(tool, "ROOT", self.root), mock.patch.object(tool.os, "environ", tool.os.environ.copy())]:
             patch.start()
             self.addCleanup(patch.stop)
         tool.os.environ.pop("GITHUB_STEP_SUMMARY", None)
@@ -89,7 +89,7 @@ class ScriptTests(unittest.TestCase):
     def test_builds_every_listed_package_through_the_prefix(self):
         code, output = self.run_tool()
         self.assertEqual(code, 0)
-        calls = (self.root / "calls").read_text().splitlines()
+        calls = (self.root / "calls").read_text(encoding="utf-8").splitlines()
         self.assertEqual([call.split(" --scratch-path")[0] for call in calls], [f"build --package-path {self.root / 'packages' / name}" for name in ["First", "Second"]])
         self.assertIn("2 of 2 packages build whole.", output)
         self.assertIn("- Camera: needs a camera", output)
@@ -101,6 +101,19 @@ class ScriptTests(unittest.TestCase):
         output = self.run_tool()[1]
         self.assertRegex(output, r"\| First .*\n\| Second .*")
         self.assertNotIn("Not built without", output)
+
+    def test_a_part_that_is_left_out_is_named(self):
+        listed = {"packages": ["First", "Second"], "engine": [], "blocked": {}, "partial": {"Second": {"needs": "libraries/*/film.h", "skips": "its helper needs the film library"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+        code, output = self.run_tool()
+        self.assertEqual(code, 0)
+        self.assertIn("SKIPPED in Second: its helper needs the film library\n", output)
+        self.assertRegex(output, r"\| Second \| \d+ \| built in part, the rest SKIPPED \|(.|\n)*1 of 2 packages build whole.")
+        (self.root / "libraries/x64").mkdir(parents=True)
+        (self.root / "libraries/x64/film.h").touch()
+        output = self.run_tool()[1]
+        self.assertNotIn("SKIPPED", output)
+        self.assertIn("2 of 2 packages build whole.", output)
 
     def test_a_failure_doesnt_hide_the_packages_after_it(self):
         self.record("Broken", "First")
@@ -115,7 +128,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("crashed with exit code 139; building Crashing once more", output)
         self.assertIn("Failed: Broken.", output)
-        self.assertEqual(len((self.root / "calls").read_text().splitlines()), 3)
+        self.assertEqual(len((self.root / "calls").read_text(encoding="utf-8").splitlines()), 3)
 
     def test_a_named_package_can_be_tried_before_it_is_listed(self):
         self.assertEqual(self.run_tool("Broken")[0], 1)
@@ -144,7 +157,7 @@ class ScriptTests(unittest.TestCase):
 
 class ListTests(unittest.TestCase):
     def test_listed_packages_exist_and_ci_runs_for_each(self):
-        listed = json.loads((tool.ROOT / tool.LIST).read_text())
+        listed = json.loads((tool.ROOT / tool.LIST).read_text(encoding="utf-8"))
         names = listed["packages"]
         self.assertGreaterEqual(len(names), 15)
         self.assertEqual(names, sorted(set(names), key=str.lower))

@@ -83,6 +83,8 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     private var stop: PlatformObservation?
     private var tickers: [Ticker] = []
     private var endHandlers: [(id: UUID, handler: () -> Void)] = []
+    private var playbackHandlers: [(id: UUID, handler: (PlatformPlaybackStatus) -> Void)] = []
+    private var reportedPlayback = PlatformPlaybackStatus.paused
     public private(set) var isPlaying = false
 
     public var videoGravity = PlatformSampleGravity.resizeAspectFill { didSet { surface.setAspectFill(videoGravity == .resizeAspectFill) } }
@@ -93,7 +95,8 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         self.init(surface: surface, queue: .main, open: open, schedule: Self.schedule)
     }
 
-    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures, open: @escaping PlatformDecodedPlaybackOpener) {
+    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures = Platform.current.pictures,
+                            open: @escaping PlatformDecodedPlaybackOpener = PortableMoviePlayback.init) {
         self.init(surface: surface, queue: .main, decoder: decoder, pictures: pictures, open: open, schedule: Self.schedule)
     }
 
@@ -166,6 +169,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         if let item, let end = item.end, !item.isSeeking, currentTime >= end - Self.slack { return }
         isPlaying = true
         run()
+        reportPlayback()
         tick()
     }
 
@@ -174,6 +178,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         isPlaying = false
         item?.movie?.pause()
         stop?.cancel()
+        reportPlayback()
         tick()
     }
 
@@ -194,6 +199,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         item.rest = nil
         stop?.cancel()
         if let completion = earlier?.completion { queue.async { completion(false) } }
+        reportPlayback()
         startSeek(item)
     }
 
@@ -226,12 +232,19 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         return PlatformBlockObservation { [weak self] in self?.endHandlers.removeAll { $0.id == id } }
     }
 
+    public func observePlayback(_ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation {
+        let id = UUID()
+        playbackHandlers.append((id, handler))
+        return PlatformBlockObservation { [weak self] in self?.playbackHandlers.removeAll { $0.id == id } }
+    }
+
     private var isRunning: Bool { isPlaying && item?.duration != nil && item?.isSeeking == false }
 
     private func unload() {
         stop?.cancel()
         guard let item else { return }
         self.item = nil
+        reportPlayback()
         item.movie?.close()
         item.screen.close()
         for completion in [item.running, item.waiting].compactMap({ $0?.completion }) { queue.async { completion(false) } }
@@ -275,8 +288,20 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         guard isRunning, let item else { return }
         item.rest = nil
         item.movie?.play()
+        reportPlayback()
         watchTheEnd()
         tickers.forEach(wait)
+    }
+
+    private func reportPlayback() {
+        let status: PlatformPlaybackStatus = !isPlaying ? .paused : isRunning ? .playing : .waitingToPlayAtSpecifiedRate
+        guard status != reportedPlayback else { return }
+        reportedPlayback = status
+        guard !playbackHandlers.isEmpty else { return }
+        queue.async { [weak self, playbackHandlers] in
+            guard let self else { return }
+            for (id, handler) in playbackHandlers where self.playbackHandlers.contains(where: { $0.id == id }) { handler(status) }
+        }
     }
 
     private func watchTheEnd() {
@@ -322,6 +347,10 @@ public final class PortableLoopingVideoPlayer: PlatformLoopingVideoPlayer {
 
     public convenience init(url: URL, range: PlatformMediaRange?, surface: PlatformVideoSurface, open: @escaping PlatformMoviePlaybackOpener) {
         self.init(url: url, range: range, player: PortableMediaPlayer(surface: surface, open: open))
+    }
+
+    public convenience init(url: URL, range: PlatformMediaRange?, surface: PlatformVideoSurface, decoder: PlatformMediaDecoding) {
+        self.init(url: url, range: range, player: PortableMediaPlayer(surface: surface, decoder: decoder))
     }
 
     init(url: URL, range: PlatformMediaRange?, player: PortableMediaPlayer) {

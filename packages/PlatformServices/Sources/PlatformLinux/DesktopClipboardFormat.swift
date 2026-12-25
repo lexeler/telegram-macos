@@ -81,6 +81,8 @@ enum DesktopClipboardFormat {
         Entry(type: PlatformPasteboardType("org.webmproject.webp"), written: ["image/webp"]),
         Entry(type: PlatformPasteboardType("com.compuserve.gif"), written: ["image/gif"]),
         Entry(type: PlatformPasteboardType("com.microsoft.bmp"), written: ["image/bmp"], alsoRead: ["image/x-bmp"]),
+        Entry(type: PlatformPasteboardType("com.microsoft.ico"), written: ["image/x-icon", "image/vnd.microsoft.icon"]),
+        Entry(type: PlatformPasteboardType("com.adobe.photoshop-image"), written: ["image/vnd.adobe.photoshop"]),
     ]
     private static let charsets: [(String, String.Encoding)] = [
         ("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1),
@@ -115,8 +117,8 @@ enum DesktopClipboardFormat {
         DesktopClipboardLinks.formats.compactMap { wanted in formats.first { normalized($0) == wanted } }
     }
 
-    static func contents(_ data: Data, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
-        let data = type == .concealed ? Data("secret".utf8) : data
+    static func contents(_ data: Data?, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
+        guard let data = type == .concealed ? Data("secret".utf8) : data else { return [] }
         let formats = entries.first { $0.type == type }?.written ?? privateFormat(type)
         return formats.map { DesktopClipboardContent(format: $0, data: data) }
     }
