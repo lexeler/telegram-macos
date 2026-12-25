@@ -1,10 +1,5 @@
 import Foundation
 
-/// "Send files with Telegram" for the file managers of Linux: an entry of the application menu that starts the program with `--share` and the files, written once.
-///
-/// It has no `MimeType=` on purpose. An entry of the person's own folder with a type becomes the program that opens that type, also where another program had it (checked with
-/// `xdg-mime` and `gio mime`: a `image/png` entry in `~/.local/share/applications` won over an installed viewer, and `NoDisplay=true` did not prevent it). Without a type nothing is
-/// opened by it, and the file managers list it where they list all programs ("Open With", "Other Application").
 public struct DesktopShareEntry {
     public static let name = "org.telegram.ShareFiles.desktop"
 
@@ -18,7 +13,6 @@ public struct DesktopShareEntry {
         (self.executable, self.icon, self.marker) = (executable, icon, marker)
     }
 
-    /// True when the entry was written now. Nothing is written in a sandbox, for a path that the format cannot hold, or when the mark of an earlier start is there (a person who removed the entry keeps it removed).
     @discardableResult
     public func writeOnce() -> Bool {
         guard environment["SNAP"]?.isEmpty != false, !files.fileExists(atPath: flatpakInfo), !files.fileExists(atPath: marker), Self.isPath(executable), !executable.contains("=") else { return false }

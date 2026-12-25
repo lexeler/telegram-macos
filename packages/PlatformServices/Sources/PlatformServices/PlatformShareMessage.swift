@@ -1,8 +1,5 @@
 import Foundation
 
-/// The files that another program hands to the running copy of Telegram: `Telegram --share <files>`.
-/// They travel beside the links of `PlatformLinkMessage`, but as a message of their own that starts with `head`, so a list of links and a list of files
-/// cannot be taken for each other: a link is never read as a path, and a path is never opened as a link.
 public enum PlatformShareMessage {
     public static let head = "telegram-files-1"
     public static let byteLimit = PlatformLinkMessage.byteLimit
@@ -15,7 +12,6 @@ public enum PlatformShareMessage {
         case notAPath(String)
     }
 
-    /// One argument of the command line after `--share`, made into a path that is the same for every process.
     public enum Argument: Equatable {
         case file(String)
         case refused(argument: String, reason: String)
@@ -29,7 +25,6 @@ public enum PlatformShareMessage {
         return bytes.count <= byteLimit ? .success(bytes) : .failure(.tooLong(bytes: bytes.count, limit: byteLimit))
     }
 
-    /// The paths of a message of files, or nil for anything else (links, other versions, damaged messages).
     public static func decode(_ bytes: [UInt8], windows: Bool = isWindows) -> [String]? {
         guard bytes.count <= byteLimit, bytes.starts(with: Array(head.utf8)), let text = String(bytes: bytes, encoding: .utf8) else { return nil }
         let parts = text.unicodeScalars.split(separator: "\0", omittingEmptySubsequences: false).map { String($0) }
@@ -40,7 +35,6 @@ public enum PlatformShareMessage {
     public static func isAbsolutePath(_ path: String, windows: Bool = isWindows) -> Bool {
         guard !path.isEmpty, !path.unicodeScalars.contains("\0") else { return false }
         if windows {
-            // a drive and a folder; no network path (\\server\share), no device path (\\.\ and \\?\)
             let scalars = Array(path.unicodeScalars)
             return scalars.count >= 3 && scalars[0].properties.isAlphabetic && scalars[0].isASCII && scalars[1] == ":" && (scalars[2] == "\\" || scalars[2] == "/")
                 && !path.unicodeScalars.contains { $0.properties.generalCategory == .control }
@@ -48,8 +42,6 @@ public enum PlatformShareMessage {
         return path.hasPrefix("/")
     }
 
-    /// What a person typed after `--share`, made into paths that mean the same in every process (the running copy has another working folder).
-    /// A word that is a link, or a name of the network, is not a file: it is refused, and nothing opens it. To name a file that starts like a link, write `./tg:a`.
     public static func resolve(_ arguments: [String], in folder: String, windows: Bool = isWindows) -> [Argument] {
         arguments.map { argument in
             guard !argument.isEmpty, !argument.unicodeScalars.contains("\0") else { return .refused(argument: argument, reason: "is not a file name") }
@@ -84,6 +76,5 @@ public enum PlatformShareMessage {
 public enum PlatformShareDelivery: Equatable {
     case delivered
     case refused(PlatformShareMessage.Refusal)
-    /// no running copy took the files within the time
     case noAnswer
 }

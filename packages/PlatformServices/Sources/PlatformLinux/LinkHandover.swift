@@ -11,7 +11,6 @@ private let packetSocket = Int32(SOCK_SEQPACKET.rawValue | SOCK_CLOEXEC.rawValue
 public final class LinkHandover {
     private let arrivals: DispatchSourceRead
 
-    /// `receivedFiles` takes the files that a second start of the program hands over (`PlatformShareMessage`); without it such a message is not answered.
     public init?(folder: String, received: @escaping ([String]) -> Void, receivedFiles: (([String]) -> Void)? = nil) {
         guard let place = HandoverSocket(folder: folder), place.listens() else { return nil }
         let queue = DispatchQueue(label: "LinkHandover")
@@ -46,7 +45,6 @@ public final class LinkHandover {
         deliver([UInt8](("\0" + links.joined(separator: "\0")).utf8), to: folder, within: seconds)
     }
 
-    /// Hands files to the copy that runs in `folder`. A list that is too long or has a path that is not absolute is refused before anything is sent.
     public static func sendFiles(_ paths: [String], to folder: String, within seconds: TimeInterval = 2) -> PlatformShareDelivery {
         switch PlatformShareMessage.encode(paths) {
         case let .failure(refusal): return .refused(refusal)

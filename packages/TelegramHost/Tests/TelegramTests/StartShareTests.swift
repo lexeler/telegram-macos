@@ -38,7 +38,6 @@ final class StartShareTests: XCTestCase {
         return url.path
     }
 
-    /// The first copy: it holds the folder and takes what the second one hands over, through the same StartShare as the program.
     private func firstCopy() throws -> (lock: PlatformFileLock, listener: AnyObject?) {
         let share = StartShare(warn: { _ in }, activate: {})
         share.connect { [unowned self] in shared.append($0.map(\.path)) }
@@ -59,7 +58,6 @@ final class StartShareTests: XCTestCase {
         return (process.terminationStatus, log)
     }
 
-    /// A second start of the program; `count` is how many lists the running copy must get from it.
     private func start(_ arguments: [String], in directory: URL? = nil, takes count: Int = 1) throws -> (status: Int32, log: String) {
         let arrives = expectation(description: "the files arrive"), ends = expectation(description: "the second copy ends")
         arrives.isInverted = count == 0

@@ -5,8 +5,6 @@ import PlatformLinux
 import PlatformWindows
 #endif
 
-/// Other programs can send files to Telegram: "Telegram" in the Send to menu of the Windows Explorer, "Send files with Telegram" in the menus of the Linux file managers.
-/// Each is written once; `folder` is the folder of this copy, where the mark that it was written is kept.
 func registerShare(in folder: URL) {
     guard let program = Bundle.main.executablePath else { return }
     #if os(Windows)

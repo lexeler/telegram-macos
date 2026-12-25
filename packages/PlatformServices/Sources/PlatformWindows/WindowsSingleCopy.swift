@@ -63,7 +63,6 @@ public final class WindowsLinkReceiver {
     private let slots = DispatchSemaphore(value: WindowsLinkReceiver.clients), lock = NSLock()
     private var stopped = false
 
-    /// `receiveFiles` takes the files that a second start hands over (`PlatformShareMessage`); without it such a message is not answered.
     public init?(folder: String, receive: @escaping (_ links: [String]) -> Void, receiveFiles: ((_ files: [String]) -> Void)? = nil) {
         guard let name = WindowsInstance.pipeName(folder), let user = WindowsInstance.user else { return nil }
         (self.name, self.user, self.receive, self.receiveFiles) = (name, user, receive, receiveFiles)
@@ -154,7 +153,6 @@ public enum WindowsLinkSender {
         return deliver(message, folder: folder, within: seconds)
     }
 
-    /// Hands files to the copy that runs in `folder`. A list that is too long or has a path that is not absolute is refused before anything is sent.
     public static func sendFiles(_ paths: [String], folder: String, within seconds: Double = 3) -> PlatformShareDelivery {
         switch PlatformShareMessage.encode(paths) {
         case let .failure(refusal): return .refused(refusal)

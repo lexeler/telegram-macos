@@ -1,23 +1,18 @@
 import Foundation
 import PlatformServices
 
-/// Files that another program hands to Telegram (`Telegram --share <files>`): at the first start, or through the second start of a running copy.
-/// This is only the way in. What happens with the files (the choice of a chat, the window that asks before anything is sent) belongs to the one that connects with `connect`.
 final class StartShare {
     struct Files: Equatable {
         var urls: [URL] = []
         var problems: [String] = []
     }
 
-    /// At most this many paths of one message are looked at, and this many lists wait for a window that is not ready.
     static let pathLimit = 500, waitingLimit = 8
 
     private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue
     private var handler: (([URL]) -> Void)?
     private var waiting: [[URL]] = []
 
-    /// `inspect` answers nil for a path that can be read, else what is wrong with it. It runs off the main queue: a path on a network drive that does not answer cannot freeze the window,
-    /// it is given up after `seconds`.
     init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) },
          inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated)) {
         (self.warn, self.activate, self.inspect, self.seconds, self.queue) = (warn, activate, inspect, seconds, queue)
@@ -30,7 +25,6 @@ final class StartShare {
         return nil
     }
 
-    /// The files of a list of absolute paths that this process can read. A folder is kept: a drop into a chat takes it too.
     static func readable(_ paths: [String], files: FileManager = .default) -> Files {
         var result = Files()
         for path in paths {
@@ -47,7 +41,6 @@ final class StartShare {
         var all: [String??] { lock.lock(); defer { lock.unlock() }; return stored }
     }
 
-    /// Called on the main queue. The paths are looked at off it; what was found when the last one answered, or after the time, arrives on the main queue.
     func receive(_ paths: [String]) {
         if paths.count > Self.pathLimit { warn("Not shared: only the first \(Self.pathLimit) of \(paths.count) files are taken") }
         let paths = Array(paths.prefix(Self.pathLimit)), answers = Answers(count: paths.count), group = DispatchGroup(), inspect = self.inspect
@@ -99,8 +92,6 @@ final class StartShare {
 
     var isConnected: Bool { handler != nil }
 
-    /// Runs `action` only when something is connected to take the files. The menus of the system that offer Telegram for files are written under this guard: a person who used one
-    /// of them with nothing behind it would see the window come forward and nothing else.
     func whenConnected(_ action: () -> Void) { if handler != nil { action() } }
 
     var isWaiting: Bool { !waiting.isEmpty }
@@ -112,7 +103,6 @@ extension TelegramStart {
         public let description: String
     }
 
-    /// `--share` and everything after it are files, whatever they look like (a name may start with `-`). Taken only before a `--` mark, which makes the rest of a command line data.
     public static func takeShare(from arguments: inout [String]) -> [String]? {
         guard let option = arguments.firstIndex(of: "--share"), arguments.firstIndex(of: "--").map({ $0 > option }) ?? true else { return nil }
         defer { arguments.removeSubrange(option...) }
@@ -121,10 +111,8 @@ extension TelegramStart {
         return files
     }
 
-    /// For the start of the program (see `StartLinks.handOver`): true when the files are in the running copy and this start has nothing left to do.
     public static func handOver(files: [String], to folder: URL) throws -> Bool { try StartLinks.handOver(files: files, to: folder) }
 
-    /// What a start with `--share` carries: absolute paths of what exists, and one line for every word that is not shared. Nothing is sent by this.
     public static func sharedFiles(_ arguments: [String], in folder: String = FileManager.default.currentDirectoryPath) throws -> (paths: [String], problems: [String]) {
         var paths: [String] = [], problems: [String] = []
         for argument in PlatformShareMessage.resolve(arguments, in: folder) {

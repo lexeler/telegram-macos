@@ -1,6 +1,5 @@
 import Foundation
 
-/// A shortcut file (`.lnk`), written by hand after [MS-SHLLINK]: the program, its arguments, its folder and its icon, with the path also as UTF-16 (the ANSI copy of a path with other letters is a guess).
 public enum WindowsShellLink {
     public static func data(target: String, arguments: String, workingDirectory: String, description: String, icon: String) -> Data {
         var data = Data()
@@ -33,15 +32,12 @@ public enum WindowsShellLink {
     }
 }
 
-/// "Telegram" in the Send to menu of the Explorer: a shortcut that starts the program with `--share`, which the Explorer follows with the files. It is written once. A person who removes it
-/// does not get it back, because `marker` stays; a shortcut of that name that somebody else made is left alone.
 public struct WindowsSendTo {
     public static let shortcut = "Telegram.lnk"
 
     private let folder: String?, program: String, marker: String
     private let files = FileManager.default
 
-    /// `folder` is the one the Explorer lists (`%APPDATA%\Microsoft\Windows\SendTo`), nil when the system has none.
     public init(folder: String?, program: String, marker: String) {
         (self.folder, self.program, self.marker) = (folder, program, marker)
     }
@@ -51,7 +47,6 @@ public struct WindowsSendTo {
         return data + "\\Microsoft\\Windows\\SendTo"
     }
 
-    /// True when the shortcut was written now.
     @discardableResult
     public func installOnce() -> Bool {
         guard !files.fileExists(atPath: marker), let folder, files.fileExists(atPath: folder), program.contains("\\") || program.contains("/") else { return false }

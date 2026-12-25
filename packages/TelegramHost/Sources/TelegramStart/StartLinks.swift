@@ -25,8 +25,6 @@ enum StartLinks {
         #endif
     }
 
-    /// True when a running copy in `folder` took the files. False when no copy runs there: this start is the first one and keeps the files itself.
-    /// Files go in a message of their own, so a link can never be taken for a file. A list that is too long is refused with the reason, and so is a copy that does not answer.
     static func handOver(files: [String], to folder: URL) throws -> Bool {
         #if os(Linux) || os(Windows)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
