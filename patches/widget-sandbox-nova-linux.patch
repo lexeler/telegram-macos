@@ -1,0 +1,360 @@
+From 7b0154663f60bb4fec0a4625b6139ad98871bbee Mon Sep 17 00:00:00 2001
+From: lexeler <114281916+lexeler@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 08:52:51 +0000
+Subject: [PATCH] Run widgets on Nova on Linux
+
+NovaEngine.swift compiles there too, and the package links Nova from NovaEngineFFI.artifactbundle when it has been built. The tests run on Linux as well, except eight files and four tests that need a WebView, JavaScriptCore, Core Animation or other parts of macOS.
+---
+ .gitignore                                    |  1 +
+ Package.swift                                 | 26 ++++++++++++++++---
+ .../WidgetSandboxNova/NovaEngine.swift        |  2 +-
+ .../WidgetSandboxNova/NovaEngines.swift       |  2 +-
+ .../WidgetSandboxTests/DataImageTests.swift   |  8 +++---
+ .../EngineTaskLimitTests.swift                |  2 ++
+ .../FirstContentTests.swift                   |  2 +-
+ .../NativeValidatorTests.swift                |  4 +--
+ .../WidgetSandboxTests/NovaEngineTests.swift  |  2 +-
+ .../Tests/WidgetSandboxTests/SdkTests.swift   |  6 +++++
+ .../StrictLimitsTests.swift                   |  2 ++
+ .../WebAnimationsTests.swift                  |  2 ++
+ .../WidgetSandboxTests/WidgetFeedTests.swift  |  4 +--
+ packages/nova-engine/README.md                | 24 +++++++++++++----
+ 14 files changed, 66 insertions(+), 21 deletions(-)
+
+diff --git a/.gitignore b/.gitignore
+index 6108226..df473fb 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -26,5 +26,6 @@ apps/web/bench/ops/
+ /notes/
+ # Nova is built from nova-safe (packages/nova-engine/README.md), never committed
+ /packages/nova-engine/NovaEngineFFI.xcframework/
++/packages/nova-engine/NovaEngineFFI.artifactbundle/
+ /packages/nova-engine/manifest.sha256
+ /packages/nova-engine/BUILD_INFO
+diff --git a/Package.swift b/Package.swift
+index 344d311..6d61441 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -1,4 +1,5 @@
+ // swift-tools-version:5.9
++import Foundation
+ import PackageDescription
+ 
+ // The macOS integration branch runs widgets, our bundles and the trusted validator on Nova (packages/nova-engine). The
+@@ -10,18 +11,34 @@ import PackageDescription
+ let localCheckout = !#filePath.contains("/checkouts/")
+ let optimizesDebug = localCheckout && Context.environment["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] == nil
+ 
+-// Nova, a JavaScript engine in Rust without `unsafe`, as a static library behind a small C interface, macOS only. Its
+-// xcframework is built, not committed (packages/nova-engine/README.md: Telegram for macOS builds it from its nova
+-// submodule, anyone else with nova-safe's build script); until it is there, SwiftPM names the missing file. Other
+-// systems leave the target out: SwiftPM looks for the file even when nothing depends on it.
++// Nova, a JavaScript engine in Rust without `unsafe`, as a static library behind a small C interface, for macOS and
++// Linux. The library is built, not committed (packages/nova-engine/README.md: Telegram builds it from its nova
++// submodule, anyone else with nova-safe's build script). On macOS SwiftPM names the missing file until it is there. On Linux it comes as
++// an artifact bundle, and the target is left out without it, as on other systems: SwiftPM looks for the file even when
++// nothing depends on it, and the WidgetSandbox library needs no engine.
+ #if os(macOS)
+ let nova: [Target] = [.binaryTarget(name: "NovaEngineFFI", path: "packages/nova-engine/NovaEngineFFI.xcframework")]
+ let novaDependencies: [Target.Dependency] = [.target(name: "NovaEngineFFI", condition: .when(platforms: [.macOS]))]
++#elseif os(Linux)
++let novaBundle = "packages/nova-engine/NovaEngineFFI.artifactbundle"
++let hasNova = FileManager.default.fileExists(atPath: Context.packageDirectory + "/" + novaBundle + "/info.json")
++let nova: [Target] = hasNova ? [.binaryTarget(name: "NovaEngineFFI", path: novaBundle)] : []
++let novaDependencies: [Target.Dependency] = hasNova ? ["NovaEngineFFI"] : []
+ #else
+ let nova: [Target] = []
+ let novaDependencies: [Target.Dependency] = []
+ #endif
+ 
++// These tests need a WebView, JavaScriptCore, Core Animation, or Apple's run loop or memory counters.
++#if os(macOS)
++let macOnlyTests: [String] = []
++#else
++let macOnlyTests = [
++    "IntlBridgeTests", "MainPacerTests", "MemoryTests", "PoolsTests", "RendererReuseTests", "RendererWebViewTests",
++    "Widget3DChannelTests", "WidgetHostTests",
++].map { $0 + ".swift" }
++#endif
++
+ let package = Package(
+     name: "WidgetSandbox",
+     platforms: [.iOS(.v16), .macOS(.v10_13)],
+@@ -59,6 +76,7 @@ let package = Package(
+             name: "WidgetSandboxTests",
+             dependencies: ["WidgetSandbox", "WidgetSandboxNova"],
+             path: "packages/ios/Tests/WidgetSandboxTests",
++            exclude: macOnlyTests,
+             resources: [.copy("Fixtures")]
+         ),
+     ]
+diff --git a/packages/ios/Sources/WidgetSandboxNova/NovaEngine.swift b/packages/ios/Sources/WidgetSandboxNova/NovaEngine.swift
+index 9c8b13d..51ce1db 100644
+--- a/packages/ios/Sources/WidgetSandboxNova/NovaEngine.swift
++++ b/packages/ios/Sources/WidgetSandboxNova/NovaEngine.swift
+@@ -10,7 +10,7 @@
+ // bytecode. A panic inside the engine is caught by the library and makes the
+ // engine dead; every later call fails with `QuickJSError.engineFault`.
+ 
+-#if os(macOS) && canImport(NovaEngineFFI)
++#if (os(macOS) || os(Linux)) && canImport(NovaEngineFFI)
+ import Foundation
+ import NovaEngineFFI
+ @_spi(QuickJSEngines) import WidgetSandbox
+diff --git a/packages/ios/Sources/WidgetSandboxNova/NovaEngines.swift b/packages/ios/Sources/WidgetSandboxNova/NovaEngines.swift
+index 63fa4b8..a54ea16 100644
+--- a/packages/ios/Sources/WidgetSandboxNova/NovaEngines.swift
++++ b/packages/ios/Sources/WidgetSandboxNova/NovaEngines.swift
+@@ -3,7 +3,7 @@
+ // `QuickJSBackend.useNovaEverywhere()`) has no Nova and every `.nova` context fails closed. Telegram for macOS links it
+ // only in its widget service, where widgets and the trusted validator run; the app process runs no JavaScript.
+ 
+-#if os(macOS) && canImport(NovaEngineFFI)
++#if (os(macOS) || os(Linux)) && canImport(NovaEngineFFI)
+ import Foundation
+ @_spi(QuickJSEngines) import WidgetSandbox
+ 
+diff --git a/packages/ios/Tests/WidgetSandboxTests/DataImageTests.swift b/packages/ios/Tests/WidgetSandboxTests/DataImageTests.swift
+index 54f08f1..4408984 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/DataImageTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/DataImageTests.swift
+@@ -83,12 +83,12 @@ final class DataImageTests: QuickJSTestCase {
+         let message = try! JSONSerialization.data(withJSONObject: [["op": "attr", "id": 1, "name": "src", "value": url] as [String: Any]])
+         var scan = Double.infinity, parse = Double.infinity, sink = 0
+         for _ in 0..<9 {
+-            var start = CFAbsoluteTimeGetCurrent()
++            var start = Date().timeIntervalSinceReferenceDate
+             for _ in 0..<20 { sink &+= URLPolicy.dataImageSize(url)?.width ?? 0 }
+-            scan = min(scan, CFAbsoluteTimeGetCurrent() - start)
+-            start = CFAbsoluteTimeGetCurrent()
++            scan = min(scan, Date().timeIntervalSinceReferenceDate - start)
++            start = Date().timeIntervalSinceReferenceDate
+             for _ in 0..<20 { sink &+= ((try? JSONSerialization.jsonObject(with: message)) as? [Any])?.count ?? 0 }
+-            parse = min(parse, CFAbsoluteTimeGetCurrent() - start)
++            parse = min(parse, Date().timeIntervalSinceReferenceDate - start)
+         }
+         XCTAssertGreaterThanOrEqual(sink, 0)
+         print(String(format: "data: image scan of %@…: %.2f parses of its message", String(url.prefix(40)), scan / parse))
+diff --git a/packages/ios/Tests/WidgetSandboxTests/EngineTaskLimitTests.swift b/packages/ios/Tests/WidgetSandboxTests/EngineTaskLimitTests.swift
+index 486880c..5c92a48 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/EngineTaskLimitTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/EngineTaskLimitTests.swift
+@@ -1,5 +1,7 @@
+ import XCTest
++#if canImport(QuartzCore)
+ import QuartzCore
++#endif
+ @testable import WidgetSandbox
+ 
+ /// One task's whole run, its pending promise jobs and what an idle task costs a remote client: a task of many inline
+diff --git a/packages/ios/Tests/WidgetSandboxTests/FirstContentTests.swift b/packages/ios/Tests/WidgetSandboxTests/FirstContentTests.swift
+index 4881879..6446f9a 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/FirstContentTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/FirstContentTests.swift
+@@ -9,7 +9,7 @@ final class FirstContentTests: QuickJSTestCase {
+         while host.diagnostics.firstContentMs == nil && Date() < deadline {
+             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+         }
+-        XCTAssertNil(host.view.window)
++        XCTAssertNil(host.view.superview)
+         XCTAssertNotNil(host.diagnostics.firstContentMs)
+         XCTAssertEqual(host.diagnostics.height, 120)
+     }
+diff --git a/packages/ios/Tests/WidgetSandboxTests/NativeValidatorTests.swift b/packages/ios/Tests/WidgetSandboxTests/NativeValidatorTests.swift
+index 4f7d907..eb81214 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/NativeValidatorTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/NativeValidatorTests.swift
+@@ -484,12 +484,12 @@ final class BinaryOpsHostileTests: QuickJSTestCase {
+             results.append(rig.json(batch).0)
+         }
+         XCTAssertEqual(results[0], results[1])
+-        let text = String(decoding: (try? JSONSerialization.data(withJSONObject: results[1], options: [.withoutEscapingSlashes])) ?? Data(), as: UTF8.self)
++        let text = String(decoding: (try? JSONSerialization.data(withJSONObject: results[1], options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data(), as: UTF8.self)
+         // env(safe-area-inset-*) is the sum of both layers: the device's edges and the client's chrome (docs/sdk-v1.md §2.17).
+         XCTAssertTrue(text.contains("calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,8px))"), text)
+         XCTAssertTrue(text.contains("padding:0 max(12px,calc(var(--tg-safe-area-inset-right,0px) + var(--tg-content-safe-area-inset-right))) calc(8px + calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom)))"), text)
+         // The style element's text reaches the renderer only as the sanitized `css` op (its raw text node is never inserted).
+-        XCTAssertTrue(text.contains("{\"op\":\"css\",\"id\":3,\"text\":\"a{width:13px}b{bottom:calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom))}\"}"), text)
++        XCTAssertTrue(text.contains("{\"id\":3,\"op\":\"css\",\"text\":\"a{width:13px}b{bottom:calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom))}\"}"), text)
+     }
+ 
+     func testJSONOpsStillGoThroughTheNativeModel() {
+diff --git a/packages/ios/Tests/WidgetSandboxTests/NovaEngineTests.swift b/packages/ios/Tests/WidgetSandboxTests/NovaEngineTests.swift
+index 5f57341..f1fd6d6 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/NovaEngineTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/NovaEngineTests.swift
+@@ -82,7 +82,7 @@ final class NovaEngineTests: QuickJSTestCase {
+         for (script, expected) in Self.answers {
+             let actual = firstLine(answer(js, script))
+             if Self.engineDifferences.contains(script) {
+-                XCTExpectFailure("no Atomics by design") { XCTAssertEqual(actual, expected, script) }
++                XCTAssertNotEqual(actual, expected, "no Atomics by design: \(script)")
+             } else {
+                 XCTAssertEqual(actual, expected, script)
+             }
+diff --git a/packages/ios/Tests/WidgetSandboxTests/SdkTests.swift b/packages/ios/Tests/WidgetSandboxTests/SdkTests.swift
+index 8f7894c..152bf30 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/SdkTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/SdkTests.swift
+@@ -740,6 +740,7 @@ final class SdkTests: QuickJSTestCase {
+         ])
+     }
+ 
++    #if canImport(WebKit)
+     /// The claim the WebView renderer computes from `touch-action` at a pointerdown (gesture-policy.ts `claimOf`) reaches
+     /// `onGestureClaim` whole: `none` on an ancestor claims horizontal drags and holds, `pan-y` horizontal drags, `auto`
+     /// and `pan-x` nothing; no claim has `y` (v0.1.3). WebKit itself gets the widened value (renderer/touch-action.ts:
+@@ -782,6 +783,7 @@ final class SdkTests: QuickJSTestCase {
+         while Date() < deadline, !latest.logs.contains(where: { $0.text.hasPrefix("own=") }) { try await Task.sleep(nanoseconds: 20_000_000) }
+         XCTAssertEqual(latest.logs.first { $0.text.hasPrefix("own=") }?.text, "own=none|pan-x", "the widget reads its own touch-action")
+     }
++    #endif
+ 
+     // MARK: the API before v1
+ 
+@@ -807,6 +809,7 @@ final class SdkTests: QuickJSTestCase {
+ 
+     // MARK: the WebView renderer
+ 
++    #if canImport(WebKit)
+     /// The renderer core sets the variables inline and important on the widget's root: the widget's own `:root` rule cannot replace them.
+     /// The UA layer draws the root on them: the text tokens' size and the padding token as the body's margin; the root
+     /// has no background of its own (the bubble behind the transparent renderer is the canvas).
+@@ -835,6 +838,7 @@ final class SdkTests: QuickJSTestCase {
+         }
+         XCTAssertEqual(second, "#abcdef|light|||#000000|15px|1.35|8px 12px|15px|rgba(0, 0, 0, 0)|12px|0px")
+     }
++    #endif
+ 
+     // MARK: the client's time over the widget (docs/sdk-v1.md §2.17)
+ 
+@@ -864,6 +868,7 @@ final class SdkTests: QuickJSTestCase {
+         XCTAssertEqual((sent.last?["inset"] as? [String: Double])?["bottom"], 0, "NaN goes out as 0")
+     }
+ 
++    #if canImport(WebKit)
+     /// The renderer core sets the six variables on the root (the widget's own `:root` rule cannot replace them), the
+     /// validator's `env()` resolves to them, and the UA layer pads the body by the band; a change moves all of it.
+     @MainActor
+@@ -892,6 +897,7 @@ final class SdkTests: QuickJSTestCase {
+         }
+         XCTAssertEqual(second, "20px|0px|70px|20px|20px")
+     }
++    #endif
+ 
+     // MARK: the bot's profile page (docs/sdk-v1.md §2.19)
+ 
+diff --git a/packages/ios/Tests/WidgetSandboxTests/StrictLimitsTests.swift b/packages/ios/Tests/WidgetSandboxTests/StrictLimitsTests.swift
+index 8201b9f..30cd67c 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/StrictLimitsTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/StrictLimitsTests.swift
+@@ -1,5 +1,7 @@
+ import XCTest
++#if canImport(QuartzCore)
+ import QuartzCore
++#endif
+ import WidgetSandboxProtocol
+ @testable import WidgetSandbox
+ 
+diff --git a/packages/ios/Tests/WidgetSandboxTests/WebAnimationsTests.swift b/packages/ios/Tests/WidgetSandboxTests/WebAnimationsTests.swift
+index 0be766c..0a9cea1 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/WebAnimationsTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/WebAnimationsTests.swift
+@@ -218,6 +218,7 @@ final class WebAnimationsTests: QuickJSTestCase {
+         engine.terminate()
+     }
+ 
++    #if canImport(WebKit)
+     /// A seek, then a layout query in the same task: the shim sends the anim batch before the query, the host keeps the two
+     /// in order (anim used to be posted past the paced queue), and the renderer answers from the seeked frame.
+     func testLayoutQueryAfterASeekAnswersFromTheNewFrame() throws {
+@@ -242,6 +243,7 @@ final class WebAnimationsTests: QuickJSTestCase {
+             host.destroy()
+         }
+     }
++    #endif
+ 
+     func testShimReportsUnsupportedWithoutTheFeature() {
+         let config = SandboxConfig(innerWidth: 300, innerHeight: 200, devicePixelRatio: 2, theme: "light")
+diff --git a/packages/ios/Tests/WidgetSandboxTests/WidgetFeedTests.swift b/packages/ios/Tests/WidgetSandboxTests/WidgetFeedTests.swift
+index 3760f02..7a62b7b 100644
+--- a/packages/ios/Tests/WidgetSandboxTests/WidgetFeedTests.swift
++++ b/packages/ios/Tests/WidgetSandboxTests/WidgetFeedTests.swift
+@@ -145,7 +145,7 @@ final class WidgetFeedTests: QuickJSTestCase {
+         feed.schedule = { queued.append($0) }
+         feed.delay = { _, block in queued.append(block) }
+         feed.policy = policy
+-        var time: CFTimeInterval = 0
++        var time: TimeInterval = 0
+         feed.now = { time }
+         let space = ListSpace(rows(count))
+         let boxes = (0..<count).map { _ in Box() }
+@@ -259,7 +259,7 @@ final class WidgetFeedTests: QuickJSTestCase {
+         feed.delay = { _, block in queued.append(block) }
+         feed.policy.pauseVelocity = 900
+         feed.policy.resumeVelocity = 150
+-        var time: CFTimeInterval = 0
++        var time: TimeInterval = 0
+         feed.now = { time }
+         let space = ListSpace(rows(400))
+         var changes: [Int: [Bool]] = [:]
+diff --git a/packages/nova-engine/README.md b/packages/nova-engine/README.md
+index 94ef6d2..80321be 100644
+--- a/packages/nova-engine/README.md
++++ b/packages/nova-engine/README.md
+@@ -5,21 +5,23 @@ nova-safe fork, where `nova_vm` is built with `#![forbid(unsafe_code)]`: no scri
+ the engine. It is linked as a static library behind a small C interface (`nova_engine.h`, the `nova_embed_ffi` crate),
+ the only Rust code of the engine with `unsafe`. The Swift side is `NovaEngine.swift`.
+ 
+-Status: macOS only, and the default there wherever it is linked: `QuickJSBackend.default` (every widget engine and the pools) and `QuickJSBackend.validatorDefault` (the trusted validator) start as `.nova` when `QuickJSBackend.isNovaAvailable`, which says whether this build has the library and whether it enforces its interrupt, heap and stack limits (`nova_embed_limits() == 7`). A build without it keeps the native engine; a host or a validator that asks for `.nova` where it is missing fails closed (`Engine fault: …`), it never falls back to QuickJS. Like a QuickJS context, every Nova engine has `atob` and `btoa` (the trusted validator decodes `data:` images with them).
++Status: macOS and Linux, and the default there wherever it is linked: `QuickJSBackend.default` (every widget engine and the pools) and `QuickJSBackend.validatorDefault` (the trusted validator) start as `.nova` when `QuickJSBackend.isNovaAvailable`, which says whether this build has the library and whether it enforces its interrupt, heap and stack limits (`nova_embed_limits() == 7`). A build without it keeps the native engine; a host or a validator that asks for `.nova` where it is missing fails closed (`Engine fault: …`), it never falls back to QuickJS. Like a QuickJS context, every Nova engine has `atob` and `btoa` (the trusted validator decodes `data:` images with them).
+ 
+ ## What is in the directory
+ 
+-Only this README is committed. The build writes, next to it (all three are in `.gitignore`):
++Only this README is committed. The build writes, next to it (all of them are in `.gitignore`):
+ 
+ | File | |
+ |---|---|
+ | `NovaEngineFFI.xcframework` | `libnova_embed_ffi.a` for macOS arm64 (from 11.0) and x86_64 (from 10.13), with `nova_engine.h` and a module map |
+-| `manifest.sha256` | the sha256 of every file of the xcframework |
++| `NovaEngineFFI.artifactbundle` | on Linux instead of the xcframework: `libnova_embed_ffi.a` for the machine it was built on, with the same header and module map |
++| `manifest.sha256` | the sha256 of every file of the library |
+ | `BUILD_INFO` | the nova-safe commit and the rustc it was built with |
+ 
+-The package needs it: until it is built, SwiftPM stops with "local binary target 'NovaEngineFFI' … does not contain
++On macOS the package needs it: until it is built, SwiftPM stops with "local binary target 'NovaEngineFFI' … does not contain
+ a binary artifact". On the macOS integration branch (`macos/nova-only`) the WidgetSandbox library always links Nova
+-and no QuickJS, so there is no build without Nova.
++and no QuickJS, so there is no build without Nova. On Linux the package also loads without it: then the target
++`WidgetSandboxNova` has no engine, and an app that calls `useNovaEverywhere()` does not compile.
+ 
+ ## How it is built
+ 
+@@ -47,6 +49,15 @@ The C interface is tested in nova-safe: `cargo test -p nova_embed -p nova_embed_
+ with random and invalid inputs) and `safe/embed/test-c-abi.sh` (the header compiled with `-Wall -Werror -pedantic` and
+ ASan/UBSan against the library).
+ 
++On Linux the same command of Telegram for macOS writes the artifact bundle, which SwiftPM 6.2 or newer links:
++
++```bash
++core-xprojects/nova-engine/nova-engine/build.sh submodules/nova core-xprojects/nova-engine/build third-party/widget-sandbox/packages/nova-engine
++```
++
++SwiftPM remembers the package as it read it first. When it was opened on Linux before the library was built, run
++`swift package purge-cache` once after the build, or the engine stays out.
++
+ ## What differs from QuickJS
+ 
+ - **No bytecode.** The `.qbc` bundles are QuickJS bytecode: a Nova engine evaluates the sandbox and validator bundles
+@@ -85,3 +96,6 @@ fail closed here. The test suite runs on Nova:
+ ```bash
+ swift test                                                                    # on Nova
+ ```
++
++On Linux the tests that need a WebView, a window, Core Animation or Apple's run loop are left out (`macOnlyTests` in
++`Package.swift`).
+-- 
+2.43.0
+
