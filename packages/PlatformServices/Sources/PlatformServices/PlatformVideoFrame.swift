@@ -24,20 +24,18 @@ public struct PlatformVideoFrame: Equatable {
     public var original: AnyObject? { content.original }
 
     private final class Content: Equatable {
-        let original: AnyObject?
         private let lock = NSLock()
-        private let split: () -> [UInt8]
-        private var made: [UInt8]?
+        private var kept: (original: AnyObject, split: () -> [UInt8])?
+        private var made: [UInt8] = []
 
-        init(_ planes: [UInt8]) { (original, made, split) = (nil, planes, { [] }) }
-        init(_ original: AnyObject, _ split: @escaping () -> [UInt8]) { (self.original, self.split) = (original, split) }
+        init(_ planes: [UInt8]) { made = planes }
+        init(_ original: AnyObject, _ split: @escaping () -> [UInt8]) { kept = (original, split) }
 
+        var original: AnyObject? { lock.withLock { kept?.original } }
         var planes: [UInt8] {
             lock.withLock {
-                if let made { return made }
-                let planes = split()
-                made = planes
-                return planes
+                if let split = kept?.split { (made, kept) = (split(), nil) }
+                return made
             }
         }
 
@@ -107,12 +105,14 @@ public struct PlatformVideoFrame: Equatable {
 
 public protocol PlatformVideoSurface: AnyObject {
     func show(_ frame: PlatformVideoFrame)
+    func prepared(_ frame: PlatformVideoFrame) -> () -> Void
     func clear()
     func setAspectFill(_ fill: Bool)
     var isShown: Bool { get }
 }
 
 public extension PlatformVideoSurface {
+    func prepared(_ frame: PlatformVideoFrame) -> () -> Void { { self.show(frame) } }
     func setAspectFill(_ fill: Bool) {}
     var isShown: Bool { true }
 }

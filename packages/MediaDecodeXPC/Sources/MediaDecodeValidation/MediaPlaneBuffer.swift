@@ -35,6 +35,40 @@ public final class MediaPlaneBuffer {
         (self.format, self.width, self.height, self.bytes) = (format, width, height, bytes)
     }
 
+    public func turned(quarters: Int) -> MediaPlaneBuffer? {
+        guard quarters != 0 else { return self }
+        guard (1 ... 3).contains(quarters), format != .bgra, width.isMultiple(of: 2), height.isMultiple(of: 2) else { return nil }
+        let plan = Self.layout(format, width, height), isSideways = quarters != 2
+        var result = [UInt8](repeating: 0, count: bytes.count)
+        func turn(_ start: Int, _ width: Int, _ height: Int, _ size: Int) {
+            let first = quarters == 1 ? (height - 1) * width : quarters == 2 ? width * height - 1 : width - 1
+            let steps = quarters == 1 ? (-width, 1) : quarters == 2 ? (-1, -width) : (width, -1)
+            for part in 0 ..< size {
+                Self.copy(bytes, from: start + first * size + part, steps: (steps.0 * size, steps.1 * size), to: &result, at: start + part, size: size, edges: isSideways ? (height, width) : (width, height))
+            }
+        }
+        turn(0, width, height, 1)
+        turn(plan.chroma, width / 2, height / 2, 2)
+        if format == .videoRangeAlpha { turn(plan.alpha, width, height, 1) }
+        let turned = MediaPlaneBuffer(format: format, width: isSideways ? height : width, height: isSideways ? width : height, bytes: result)
+        turned?.color = color
+        return turned
+    }
+
+    private static func copy(_ source: [UInt8], from first: Int, steps: (Int, Int), to target: inout [UInt8], at start: Int, size: Int, edges: (Int, Int)) {
+        for left in stride(from: 0, to: edges.0, by: 32) {
+            let count = min(32, edges.0 - left)
+            for row in 0 ..< edges.1 {
+                var index = first + row * steps.1 + left * steps.0, place = start + (row * edges.0 + left) * size
+                for _ in 0 ..< count {
+                    target[place] = source[index]
+                    index &+= steps.0
+                    place &+= size
+                }
+            }
+        }
+    }
+
     var conversion: (red: Double, blue: Double, weights: (Double, Double), gain: (luma: Double, chroma: Double, base: Double)) {
         let red = color.matrix == 2 ? 1.5748 : color.matrix == 3 ? 1.4746 : 1.402
         let blue = color.matrix == 2 ? 1.8556 : color.matrix == 3 ? 1.8814 : 1.772

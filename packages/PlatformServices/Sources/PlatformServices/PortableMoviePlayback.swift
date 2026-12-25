@@ -183,11 +183,15 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
             }
             catchUp(length)
         }
-        if isRunning, isSeen { present() }
-        feed()
-        if isSeen { fill() }
-        guard isRunning, !hasFailed else { return timer.schedule(deadline: .distantFuture) }
         if isSeen { present() }
+        feed()
+        if isSeen {
+            repeat {
+                fill()
+                present()
+            } while !isRunning && ready.isEmpty && pictures != nil && !picturesEnded && !hasFailed && isOpen
+        }
+        guard isRunning, !hasFailed else { return timer.schedule(deadline: .distantFuture) }
         if let soundEnd, sound.seconds >= soundEnd - Self.slack { removeTrack() }
         if sound.seconds >= length - Self.slack { return finish(length) }
         let now = sound.seconds, rate = sound.clock.rate

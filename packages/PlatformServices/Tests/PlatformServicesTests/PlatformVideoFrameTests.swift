@@ -123,6 +123,7 @@ final class PlatformVideoFrameTests: XCTestCase {
         XCTAssertEqual([turned.look.turn, frame.look.turn], [.half, .none])
         XCTAssertEqual(splits, 0)
         XCTAssertEqual(turned.planes, bytes)
+        XCTAssertNil(frame.original)
         XCTAssertEqual(frame, PlatformVideoFrame(width: 2, height: 2, planes: bytes))
         XCTAssertEqual(splits, 1)
         XCTAssertEqual(PlatformVideoFrame(width: 2, height: 2, original: original) { [1] }?.planes, [0, 0, 0, 0, 0, 0])

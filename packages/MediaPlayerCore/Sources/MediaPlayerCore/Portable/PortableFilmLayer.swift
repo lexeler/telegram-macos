@@ -20,9 +20,19 @@ public final class PortableFilmLayer: SimpleLayer, PlatformVideoSurface {
         PortableMediaPlayers.install(PortableMediaPlayers(decoder: decoder, makeSurface: { PortableFilmLayer() }))
     }
 
-    public func show(_ frame: PlatformVideoFrame) {
-        let pixels = (frame.original as? MediaPlaneBuffer)?.bgra(processors: ProcessInfo.processInfo.activeProcessorCount) ?? frame.bgra
-        present(PortableSampleVideoLayer.image(pixels, width: frame.width, height: frame.height, turns: Int(frame.look.turn.rawValue)))
+    public func show(_ frame: PlatformVideoFrame) { prepared(frame)() }
+
+    public func prepared(_ frame: PlatformVideoFrame) -> () -> Void {
+        let picture = Self.picture(frame)
+        return { self.present(picture) }
+    }
+
+    private static func picture(_ frame: PlatformVideoFrame) -> LoomPixelImage? {
+        let turns = Int(frame.look.turn.rawValue), processors = ProcessInfo.processInfo.activeProcessorCount, original = frame.original as? MediaPlaneBuffer
+        if let upright = original?.turned(quarters: turns) {
+            return LoomPixelImage(width: upright.width, height: upright.height, bytesPerRow: upright.width * 4, pixels: upright.bgra(processors: processors))
+        }
+        return PortableSampleVideoLayer.image(original?.bgra(processors: processors) ?? frame.bgra, width: frame.width, height: frame.height, turns: turns)
     }
 
     public func clear() { present(nil) }

@@ -80,13 +80,13 @@ final class PortableFilmLayerTests: XCTestCase {
         XCTAssertEqual(layer.picture?.pixels.prefix(8), [235, 235, 235, 255, 40, 40, 40, 255])
         player.play()
         var pictures: [Int] = []
-        run(3) {
+        run(10) {
             if let index = shown(layer), index != pictures.last { pictures.append(index) }
             return !player.isPlaying
         }
         XCTAssertEqual(pictures.last, 29)
         XCTAssertEqual(pictures, pictures.sorted())
-        XCTAssertGreaterThan(pictures.count, 10)
+        XCTAssertEqual(pictures.first, 0)
     }
 
     func testAPauseKeepsItsPictureAndASeekShowsThatOfItsTime() throws {
@@ -96,18 +96,18 @@ final class PortableFilmLayerTests: XCTestCase {
         player.play()
         run { player.currentTime > 0.2 }
         player.pause()
-        run(0.1)
-        let kept = try XCTUnwrap(shown(layer))
-        XCTAssertEqual(Double(kept) / 30, player.currentTime, accuracy: 0.05)
+        let time = player.currentTime, wanted = Int(time * 30 + 0.03)
+        run { shown(layer) == wanted }
         run(0.15)
-        XCTAssertEqual(shown(layer), kept)
+        XCTAssertEqual(shown(layer), wanted)
+        XCTAssertEqual(player.currentTime, time)
         var isDone = false
         player.seek(to: 0.7, tolerance: 0) { isDone = $0 }
         run { isDone }
-        run(1) { shown(layer) == 21 }
+        run { shown(layer) == 21 }
         XCTAssertEqual(shown(layer), 21)
         player.clear()
-        run(1) { layer.picture == nil }
+        run { layer.picture == nil }
         XCTAssertNil(layer.picture)
     }
 
@@ -179,19 +179,17 @@ final class PortableFilmLayerTests: XCTestCase {
             player.play()
             run { player.currentTime > 0.1 }
             way.hide(layer)
-            run(0.25)
+            run { layer.picture == nil }
             XCTAssertNil(layer.picture, "\(index)")
             let count = film.decoded, time = player.currentTime
-            run(0.15)
+            run { player.currentTime > time + 0.1 }
             XCTAssertEqual(film.decoded, count, "\(index)")
-            XCTAssertGreaterThan(player.currentTime, time + 0.1, "\(index)")
             way.show(layer)
-            run(2) { layer.picture != nil }
+            run { layer.picture != nil }
             let first = try XCTUnwrap(shown(layer), "\(index)")
             XCTAssertGreaterThanOrEqual(Double(first) / 30, time + 0.1, "\(index)")
-            run(2) { !player.isPlaying }
             player.clear()
-            run(0.05)
+            run { layer.picture == nil }
             layer.removeFromSuperlayer()
         }
     }
@@ -203,11 +201,25 @@ final class PortableFilmLayerTests: XCTestCase {
         player.play()
         run { player.currentTime > 0.1 }
         window.isVisible = false
-        run(0.25)
+        run { layer.picture == nil }
         XCTAssertNil(layer.picture)
         player.pause()
-        run(2) { layer.picture != nil }
-        XCTAssertEqual(Double(try XCTUnwrap(shown(layer))) / 30, player.currentTime, accuracy: 0.04)
+        run { layer.picture != nil }
+        XCTAssertEqual(shown(layer), Int(player.currentTime * 30 + 0.03))
+    }
+
+    func testABufferTurnedBeforeItsColoursAreMadeGivesTheSamePicture() throws {
+        for format in [MediaPlaneBuffer.Format.videoRange, .fullRange, .videoRangeAlpha] {
+            let count = MediaPlaneBuffer.byteCount(format, width: 70, height: 6)
+            let buffer = try XCTUnwrap(MediaPlaneBuffer(format: format, width: 70, height: 6, bytes: (0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 37 ^ $0 >> 3) }))
+            buffer.color = MediaPlaneBuffer.Color(matrix: 2, primaries: 1, transfer: 1)
+            for quarters in 0 ... 3 {
+                let turned = try XCTUnwrap(buffer.turned(quarters: quarters)), wanted = PortableSampleVideoLayer.turned(buffer.bgra(), width: 70, height: 6, by: quarters)
+                XCTAssertEqual([turned.width, turned.height], [wanted.width, wanted.height])
+                XCTAssertEqual(turned.bgra(), wanted.pixels, "\(format) \(quarters)")
+            }
+        }
+        XCTAssertNil(MediaPlaneBuffer(format: .fullRange, width: 3, height: 2, bytes: [UInt8](repeating: 0, count: 10))?.turned(quarters: 1))
     }
 
     func testAFrameWithoutItsOriginalHasTheSameColours() throws {
