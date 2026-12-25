@@ -35,6 +35,7 @@ let deps: [(String, String)] = [
 ]
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]
+let portableTests: [Target.Dependency] = portableOnly ? [.product(name: "LoomGeometry", package: "Loom")] : []
 
 package = Package(
     name: "AvatarEditorUI",
@@ -62,7 +63,7 @@ package = Package(
         .testTarget(name: "AvatarEditorUITests", dependencies: [
             "AvatarEditorUI",
             .product(name: "PlatformServices", package: "PlatformServices"),
-        ] + macTests, exclude: portableOnly ? macOnlyTests : []),
+        ] + macTests + portableTests, exclude: portableOnly ? macOnlyTests : []),
     ]
 )
 }

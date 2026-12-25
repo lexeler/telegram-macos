@@ -29,6 +29,7 @@
   ],
   "engine": [
     "AuthUI",
+    "AvatarEditorUI",
     "ChatExportUI",
     "ChatHistoryModel",
     "ChatModeTypes",
