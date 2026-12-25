@@ -329,9 +329,7 @@ private func installStarsAppActions() {
 }
 
 private func installEntertainmentAppActions() {
-    AppActions.register(.entertainmentMakeChatInteraction) { ChatInteraction(chatLocation: .peer($1), context: $0) }
     AppActions.register(.entertainmentCurrentChatInteraction) { context, _ in ChatController.binding(context.bindings.rootNavigation().controller)?.chatInteraction }
-    AppActions.register(.entertainmentMakeStickerImage) { presentStickerImageEditor(context: $0, window: $1.0 as? HandlerWindow ?? $0.window, analyticsContext: $1.1, journey: $1.2, doneMenu: $1.3, completion: $1.4) }
     AppActions.register(.entertainmentDiceEmojies) { context, source in
         switch source {
         case .statusSmall: return context.diceCache.emojies_status_small
