@@ -320,7 +320,7 @@ on yearPicked(year) {
         let targetGrid = dates.grid(request.year, request.month, now, appLocale.language)
         let target = dates.yearSelection(request, selectedDayNumber, targetGrid?.days, grid.today, nil)
         if target != nil {
-            transitionDirection = "pushFromRight"
+            transitionDirection = target.monthStart < month ? "pushFromLeft" : "pushFromRight"
             displayYear = target.year
             displayMonth = target.month
             month = target.monthStart
