@@ -306,7 +306,7 @@ final class ScreensTests: XCTestCase {
             let root = folder.appendingPathComponent("root"), process = Process()
             try? FileManager.default.removeItem(at: root)
             process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-            process.arguments = ["--root", root.path, "--day", "--open", "settings.general", "--wait", "300"]
+            process.arguments = ["--root", root.path, "--day", "--open", "settings.general", "--wait", "300", "--shot", folder.appendingPathComponent("shot.png").path]
             process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
             process.standardError = FileHandle.nullDevice
             let ended = DispatchSemaphore(value: 0)
