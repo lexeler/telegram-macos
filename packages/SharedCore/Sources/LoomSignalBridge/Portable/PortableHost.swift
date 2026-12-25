@@ -191,9 +191,9 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     private var input: LoomViewInput? { focusTarget as? LoomViewInput }
     private var editor: LoomDocumentTextInput? { focusedTextInput?.documentTextInput }
     public var isComposingText: Bool { editor.map { $0.markedRange.location != NSNotFound } == true }
-    public var hasTextResponder: Bool { input != nil }
-    public var hasEditableTextResponder: Bool { input != nil }
-    public var isEditingText: Bool { input != nil }
+    public var hasTextResponder: Bool { hasEditableTextResponder }
+    public var hasEditableTextResponder: Bool { input != nil || (editor as? LoomTypesetEditor)?.isEditable == true }
+    public var isEditingText: Bool { hasEditableTextResponder }
     public var textFieldOwner: AnyObject? { input }
     public var exposure: Signal<Bool, NoError> { shown.get() }
     public var keyWindowUpdater: Signal<Bool, NoError> { key.get() }
