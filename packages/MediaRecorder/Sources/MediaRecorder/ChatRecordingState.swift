@@ -380,7 +380,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         }
     }
     public override func closeRecorderModal() {
-        VideoRecorderPresentationHooks.shared.closeModal()
+        VideoRecorderModal.close()
     }
 }
 

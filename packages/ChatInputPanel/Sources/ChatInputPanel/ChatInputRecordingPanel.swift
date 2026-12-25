@@ -344,7 +344,7 @@ final class ChatInputRecordingPanel {
         case "partRound":
             switch args.first?.asString {
             case "shape":
-                if isVideoRecorder, args.count == 2 { _ = VideoRecorderPresentationHooks.shared.currentModal()?.screen.handle("selectVideoShape", [args[1]], directInput: true) }
+                if isVideoRecorder, args.count == 2 { _ = VideoRecorderModal.current?.screen.handle("selectVideoShape", [args[1]], directInput: true) }
             case "pause": togglePause()
             case "once": toggleViewOnce()
             case "transcribe":
@@ -438,7 +438,7 @@ final class ChatInputRecordingPanel {
     }
 
     private func isOverPreview(_ event: PlatformInputEvent) -> Bool {
-        guard let view = VideoRecorderPresentationHooks.shared.currentModal()?.screen.loomView, let point = view.handlerWindow?.point(of: event) else { return false }
+        guard let view = VideoRecorderModal.current?.screen.loomView, let point = view.handlerWindow?.point(of: event) else { return false }
         return view.bounds.contains(view.convert(point, from: nil))
     }
 

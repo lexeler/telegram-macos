@@ -97,6 +97,7 @@ public protocol StoryRecordingSession: AnyObject {
     func setHold(_ value: Bool)
     func stop()
     func dispose()
+    func closeRecorderModal()
 }
 
 public enum StoryAttachMediaType {
@@ -264,7 +265,6 @@ public struct StoriesHooks {
     public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
     public var animatedEmojies: (any AccountContextProtocol, [String]) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }
     public var startStoryRecording: (any AccountContextProtocol, AnalyticsContext, AnalyticsRecordingJourney, Bool, Bool, @escaping ([MediaSenderContainer]) -> Void, (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?, @escaping () -> Void) -> (any StoryRecordingSession)? = { _, _, _, _, _, _, _, _ in nil }
-    public var closeStoryVideoRecorder: () -> Void = {}
     public var makeStoryChatSession: (any AccountContextProtocol, AnalyticsContext) -> any StoryChatSession = { context, _ in PlaceholderStoryChatSession(context: context) }
     public var makeStoryCaptionSuggestions: (any AccountContextProtocol, @escaping () -> CGFloat, @escaping (Peer) -> Void) -> (any StoryCaptionSuggestionsHost)? = { _, _, _ in nil }
     public var makeStorySendAsView: (any StoryChatSession) -> StorySendAs? = { _ in nil }

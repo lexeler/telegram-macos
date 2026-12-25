@@ -95,7 +95,7 @@ extension ChatController {
                         let state = ChatRecordingVideoState(context: chatInteraction.interactionContext, liveUpload: chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat, autohold: hold)
                         state.inheritAnalyticsContext(analyticsContext)
                         state.analyticsRecordingJourney = journey
-                        guard let recorder = VideoRecorderPresentationHooks.shared.present(context, state, { [weak chatInteraction] medias in
+                        guard let recorder = VideoRecorderModal.present(context, state, { [weak chatInteraction] medias in
                             chatInteraction?.sendMediaObserved(medias, journey: nil, analyticsContext: analyticsContext)
                         }, { [weak chatInteraction] medias, request in
                             guard let chatInteraction else {

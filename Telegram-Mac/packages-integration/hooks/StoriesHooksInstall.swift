@@ -369,13 +369,12 @@ func installStoriesUIHooks() {
         state.inheritAnalyticsContext(analyticsContext)
         state.analyticsRecordingJourney = journey
         if let video = state as? ChatRecordingVideoState {
-            guard VideoRecorderPresentationHooks.shared.present(context, video, sendMedia, sendRecordingMedia, resetState) != nil else { return nil }
+            guard VideoRecorderModal.present(context, video, sendMedia, sendRecordingMedia, resetState) != nil else { return nil }
         } else {
             state.start()
         }
         return state
     }
-    hooks.closeStoryVideoRecorder = { VideoRecorderPresentationHooks.shared.closeModal() }
     hooks.makeStoryChatSession = { context, origin in StoryChatSessionAdapter(context: context, origin: origin) }
     hooks.makeStoryCaptionSuggestions = { context, getHeight, onSelectPeer in
         StoryCaptionSuggestionsHostImpl(context: context, getHeight: getHeight, onSelectPeer: onSelectPeer)

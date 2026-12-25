@@ -412,16 +412,18 @@ final class AccountMediaTests: XCTestCase {
         let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
         let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
         var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
-        let hooks = videoRecorderPresentationHooks { _, native, onResult in
+        let usual = VideoRecorderModal.open
+        defer { VideoRecorderModal.open = usual }
+        VideoRecorderModal.open = { _, native, onResult in
             (values, finish) = (native, onResult)
             opened.append(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as! LoomScreenModal)
             return opened.last
         }
-        XCTAssertNil(hooks.currentModal())
+        XCTAssertNil(VideoRecorderModal.current)
 
-        let first = hooks.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        let first = VideoRecorderModal.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
         XCTAssertNotNil(first)
-        XCTAssertTrue(hooks.currentModal() === first)
+        XCTAssertTrue(VideoRecorderModal.current === first)
         XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
         XCTAssertNotNil(values["send"])
         XCTAssertNotNil(values["sendRecorded"])
@@ -431,18 +433,9 @@ final class AccountMediaTests: XCTestCase {
         finish?("cancelled")
         XCTAssertEqual(resets, 1)
 
-        let second = hooks.present(context, state, { _ in }, nil, {})
-        XCTAssertTrue(hooks.currentModal() === second)
+        let second = VideoRecorderModal.present(context, state, { _ in }, nil, {})
+        XCTAssertTrue(VideoRecorderModal.current === second)
         XCTAssertFalse(first === second)
         XCTAssertNil(values["sendRecorded"])
-    }
-
-    func testTheStartInstallsTheRecorder() throws {
-        let usual = VideoRecorderPresentationHooks.shared
-        defer { VideoRecorderPresentationHooks.shared = usual }
-        VideoRecorderPresentationHooks.shared = VideoRecorderPresentationHooks(present: { _, _, _, _, _ in nil }, closeModal: { XCTFail("the default is still there") }, currentModal: { nil })
-
-        AppHooks.install()
-        VideoRecorderPresentationHooks.shared.closeModal()
     }
 }

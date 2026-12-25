@@ -114,7 +114,6 @@ let hookInstallers: [() -> Void] = [
     installPaymentsUIHooks,
     installStarsUIHooks,
     installMediaRecorderUIHooks,
-    { VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks() },
     installGalleryUIHooks,
     installPollResultsUIHooks,
     installWallpaperUIHooks,
