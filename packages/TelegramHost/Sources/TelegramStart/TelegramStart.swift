@@ -79,7 +79,7 @@ public final class TelegramStart {
         let observation = application.observeAppearance { changes.set(true) }
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
-        subscriptions.add((themeSettingsView(accountManager: shared.accountManager) |> deliverOnMainQueue).start(next: { telegramUpdateTheme(updateTheme(with: $0), animated: false) }))
+        subscriptions.add(StartTheme.follow(themeSettingsView(accountManager: shared.accountManager)))
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [navigation, window] in window.root.backgroundColor = $0.presentation.colors.background.cgColor; navigation.applyAppearance($0.presentation) }))
     }
 
