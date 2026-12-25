@@ -199,7 +199,6 @@ public enum OfflineAccountSeed {
                                  attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 400), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "animation.mp4")], alternativeRepresentations: [])
     }
 
-    /// An installed sticker set (one of them a Premium sticker), an installed emoji set, recent and favourite stickers and saved GIFs: what the panel of stickers, emoji and GIFs shows offline.
     private static func populateStickers(transaction: Transaction) {
         let stickers = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: stickerPackId), emoji = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: emojiPackId)
         let stickerPack = StickerPackReference.id(id: stickerPackId, accessHash: 1), emojiPack = StickerPackReference.id(id: emojiPackId, accessHash: 1)
