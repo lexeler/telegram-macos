@@ -4,8 +4,10 @@ import PackageDescription
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let wholeOnLinux = false
 #else
 let portableOnly = true
+let wholeOnLinux = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 #endif
 let chatTranslation: Target = .target(
     name: "ChatTranslation",
@@ -56,8 +58,8 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformMac", path: "../PlatformMac"),
-    ],
+        .package(name: "InputView", path: "../InputView"),
+    ] + (portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
     targets: [
         chatTranslation,
         chatTranslationTests,
@@ -79,8 +81,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
                 .product(name: "ChatInputText", package: "InputView"),
-                .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-            ],
+            ] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]),
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -95,7 +96,7 @@ let package = Package(
             path: "Tests/ChatHistoryModelTests"),
     ]
 )
-if portableOnly {
+if portableOnly && !wholeOnLinux {
     package.products = [.library(name: "ChatHistoryRules", targets: ["ChatHistoryRules"]), .library(name: "ChatTranslation", targets: ["ChatTranslation"])]
     package.dependencies = portablePackages
     package.targets = [chatTranslation, chatTranslationTests, chatHistoryRules, chatHistoryRulesTests]

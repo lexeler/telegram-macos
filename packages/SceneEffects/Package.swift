@@ -14,8 +14,10 @@ let excluded = ["DustLayer/RadialDust", "InteractiveDiamond", "Loom", "SceneEffe
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let wholeOnLinux = false
 #else
 let portableOnly = true
+let wholeOnLinux = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 #endif
 
 let package: Package
@@ -69,6 +71,30 @@ package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Tests/SceneEffectsTests"),
+    ]
+)
+} else if wholeOnLinux {
+package = Package(
+    name: "SceneEffects",
+    products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
+    dependencies: ["PlatformServices", "SharedCore", "LottiePlayer", "TelegramContext", "TelegramTheme", "InputDataUI", "Loom", "LoomTelegram"].map { .package(name: $0, path: "../" + $0) },
+    targets: simulations + [
+        .target(
+            name: "SceneEffects",
+            dependencies: models + [
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LottiePlayer", package: "LottiePlayer"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+            ],
+            path: "Sources",
+            exclude: excluded,
+            swiftSettings: [.define("BUNDLE_OF_THE_PROGRAM")]),
     ]
 )
 } else {

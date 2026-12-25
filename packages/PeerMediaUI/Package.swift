@@ -6,7 +6,7 @@ import Foundation
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
-let portableOnly = true
+let portableOnly = false
 #endif
 
 let package: Package
