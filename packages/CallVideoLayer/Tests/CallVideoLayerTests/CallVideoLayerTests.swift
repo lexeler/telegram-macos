@@ -162,6 +162,23 @@ final class CallVideoLayerTests: XCTestCase {
         XCTAssertFalse(plain.isIdentity)
     }
 
+    func testTwoViewsOfOneVideoAndItsOwnerAllHearOfAChangeOfTheMetrics() {
+        let frames = ValuePipe<CallPicture>()
+        let pictures = CallVideoPictures(frames: frames.signal())
+        var heard = 0
+        pictures.videoMetricsDidUpdate = { _ in heard += 1 }
+        let views = (0 ..< 2).map { _ -> (LoomLayerHostSlot, SimpleLayer) in
+            let (_, slot) = PictureCallVideo.make(pictures)
+            slot.resize(to: CGSize(width: 40, height: 80), curve: nil)
+            slot.setShown(true)
+            return (slot, slot.layer.sublayers!.compactMap { $0 as? SimpleLayer }.first { $0.contentsGravity == .resizeAspect }!)
+        }
+        frames.putNext(frame(64, 36, turns: 1, luma: { _, _ in 70 }))
+        pump(until: { views.allSatisfy { $0.1.bounds.width == 80 } })
+        XCTAssertEqual(views.map { $0.1.bounds.size }, [CGSize(width: 80, height: 40), CGSize(width: 80, height: 40)])
+        XCTAssertEqual(heard, 1)
+    }
+
     func testAPictureThatNobodySeesTakesNoMoreFramesAfterTheFirstOne() {
         let live = pictureVideo(CGSize(width: 64, height: 64))
         live.frames.putNext(frame(64, 36, luma: { _, _ in 50 }))

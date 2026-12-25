@@ -10,6 +10,7 @@ public final class PictureCallVideo {
     private let pictures: CallVideoPictures
     private weak var slot: LoomLayerHostSlot?
     private var stopWatching: (() -> Void)?
+    private var stopObserving: (() -> Void)?
     private var playback = CallVideoPlayback()
     private var fills = false
     private var watchesBackdrop = false
@@ -29,10 +30,13 @@ public final class PictureCallVideo {
         slot.layer.addSublayer(backdrop)
         slot.layer.addSublayer(content)
         setGravity(fills: false)
-        pictures.videoMetricsDidUpdate = { [weak self] _ in self?.metricsChanged() }
+        stopObserving = pictures.observeMetrics { [weak self] in self?.metricsChanged() }
     }
 
-    deinit { stopWatching?() }
+    deinit {
+        stopWatching?()
+        stopObserving?()
+    }
 
     public var isPaused: Bool {
         get { pictures.isPaused }
