@@ -67,12 +67,6 @@ do {
     } else {
         start.start()
     }
-    #if os(Linux)
-    signal(SIGTERM, SIG_IGN)
-    let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-    termination.setEventHandler { Platform.current.application.terminate() }
-    termination.resume()
-    #endif
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
     exit(finished && start.unopened == nil ? 0 : 1)
