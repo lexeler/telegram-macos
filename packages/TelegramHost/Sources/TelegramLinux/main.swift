@@ -1,6 +1,7 @@
 import Foundation
 import LinuxServices
 import LoomDesktop
+import PlatformServices
 import TelegramStart
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -29,7 +30,7 @@ func report(_ message: String) { FileHandle.standardError.write(Data((message + 
 
 do {
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
-    let program = try LoomHostProgram(arguments, size: TelegramStart.size)
+    let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen ?? "settings.general", sample: sample)
@@ -38,6 +39,10 @@ do {
     } else {
         start.start()
     }
+    signal(SIGTERM, SIG_IGN)
+    let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    termination.setEventHandler { Platform.current.application.terminate() }
+    termination.resume()
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
     exit(finished && start.unopened == nil ? 0 : 1)

@@ -50,7 +50,7 @@ let package = Package(
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
         ] + linux),
-        .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LoomDesktopHost", package: "LoomDesktop")],
+        .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux])),
                                            .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
         .testTarget(name: "TelegramTests", dependencies: [

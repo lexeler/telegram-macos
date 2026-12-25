@@ -15,6 +15,8 @@ The media files are encrypted too. Their key is in the encrypted database of the
 
 The program uses Telegram's test servers unless it gets `--production`.
 
+The window opens where it was closed, in the same size, maximized or full screen. The place is in `window.json` of the folder of the accounts and is kept when the window is closed or the program gets `SIGTERM`. A start with `--size` leaves it alone. On Wayland only the size and the state come back, the compositor places the window. The window can't be made smaller than 380 x 550, as on the Mac.
+
 One copy runs for each folder. A second start with a `tg:` link as the first argument after its own options hands the link to the running copy and ends (`StartLinks`), without a link it stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
