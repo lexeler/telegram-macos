@@ -50,7 +50,7 @@ do {
     do {
         start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     } catch let error where !(error is TelegramStart.LinksHandedOver) {
-        let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size)
+        let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size, isDark: isDark)
         report(failure.text)
         _ = try program.run(message.window, title: "Telegram")
         guard message.triesAgain, let executable = Bundle.main.executableURL else { exit(1) }

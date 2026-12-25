@@ -3,7 +3,9 @@ import Foundation
 import InputDataUI
 import Localization
 import LoomUI
+import PlatformServices
 import TelegramTheme
+import ThemeSettings
 
 public struct StartFailure {
     public let title, info: String, canTryAgain: Bool
@@ -22,8 +24,10 @@ public final class StartFailureWindow {
     public let window: PortableWindow
     public private(set) var triesAgain = false
 
-    public init(_ failure: StartFailure, size: CGSize) {
+    public init(_ failure: StartFailure, size: CGSize, isDark: Bool? = nil) {
         StartTheme.install { .standart }
+        let night = isDark ?? (Platform.current.application.effectiveAppearance == .dark)
+        telegramUpdateTheme(updateTheme(with: ThemePaletteSettings.defaultTheme.applyingNight(night, AutoNightThemePreferences.defaultSettings.theme)), animated: false)
         let libraries = StartLibraries.registry { _, _ in nil }, environment = LoomUIEnvironment {
             var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
             context.libraries = libraries
