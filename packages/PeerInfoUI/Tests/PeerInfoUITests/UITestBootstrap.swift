@@ -28,6 +28,13 @@ enum UITestBootstrap {
             _ = image.setName(name)
             retained.append(image)
         }
+        #else
+        let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout
+        for name in ["text.measure", "text.size"] {
+            LoomStandardLibrary.environmentQueries[name] = { args, environment in
+                (environment as? LoomSpanTextLayout ?? texts).flatMap { LoomTextMeasure.hostMeasurement(name, args, layout: $0) } ?? .null
+            }
+        }
         #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { stubImage(String(describing: $0)) }, icons: { generateIcons(from: $0, bubbled: $1) },
