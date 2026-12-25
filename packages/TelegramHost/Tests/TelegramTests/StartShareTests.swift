@@ -196,7 +196,8 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(activated, 2)
         XCTAssertEqual(warnings, ["Not shared: /no/such/file does not exist"])
         share.connect { got.append($0.map(\.path)) }
-        XCTAssertEqual(got, [[a], [b]])
+        XCTAssertEqual(Set(got), [[a], [b]], "two lists may be looked at in either order")
+        XCTAssertEqual(got.count, 2)
         XCTAssertFalse(share.isWaiting)
         share.receive(["/no/such/file"])
         share.receive([a])
