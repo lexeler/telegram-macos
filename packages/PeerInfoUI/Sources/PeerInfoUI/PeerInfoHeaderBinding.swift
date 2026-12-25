@@ -340,17 +340,20 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             else if args.first?.asString == "peerHeader:pill:balance" { item.openWalletBalance(morphSource: { [weak item] in item?.scrollHost?.screen?.loomView?.interactionView(id: "peerHeader:pill:balance") }) }
         case "headerAvatarDropProbe":
             let pb = Platform.current.pasteboard(named: "Apple CFPasteboard drag")
-            let files = pb.filePaths.map { Value.list($0.map { .record(["size": (try? URL(fileURLWithPath: $0).resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Value.int) ?? .null, "importable": .bool(isImportableImageFile(URL(fileURLWithPath: $0)))]) }) }
-            let facts: Value = .record(["image": .bool(pb.availableType(from: [.tiff, .png]) != nil), "files": files ?? .null])
+            let dropped = args.first?.asList?.compactMap(\.asString) ?? []
+            let facts = HeaderAvatarDrop.facts(paths: dropped.isEmpty ? pb.filePaths : dropped, image: pb.availableType(from: [.tiff, .png]) != nil)
             DispatchQueue.main.async { [weak item] in item?.scrollHost?.setHeaderDropFacts(facts) }
         case "headerAvatarDrop":
             guard let name = args.first?.asString else { return }
             photoImportGeneration &+= 1
             let generation = photoImportGeneration
-            isolatedImage(pasteboard: Platform.current.pasteboard(named: name)) { [weak self, weak item] image in
+            let accept: (ImageDecodeImage?) -> Void = { [weak self, weak item] image in
                 guard let self, let item, self.page?.window != nil, self.boundItem === item, self.photoImportGeneration == generation, let image else { return }
                 item.updatePhoto(image, nil)
             }
+            if name.isEmpty { // no drag pasteboard off the Mac: the document hands over the paths of the dropped files
+                if let url = droppedImageFile(args.dropFirst().first?.asList?.compactMap(\.asString) ?? [], limit: HeaderAvatarDrop.fileLimit) { isolatedImage(contentsOf: url, completion: accept) }
+            } else { isolatedImage(pasteboard: Platform.current.pasteboard(named: name), completion: accept) }
         default: break
         }
     }
@@ -554,3 +557,13 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
 }
 
 private func number(_ value: CGFloat) -> Value { .double(Double(value)) }
+
+/// What the avatar drop tells the page about the dragged files, wherever their paths come from.
+enum HeaderAvatarDrop {
+    static let fileLimit = 5 * 1024 * 1024
+
+    static func facts(paths: [String]?, image: Bool) -> Value {
+        let files = paths.map { Value.list($0.map { path in let size = localFileSize(path); return .record(["size": size.map(Value.int) ?? .null, "importable": .bool(size != nil && isImportableImageFile(URL(fileURLWithPath: path)))]) }) }
+        return .record(["image": .bool(image), "files": files ?? .null])
+    }
+}
