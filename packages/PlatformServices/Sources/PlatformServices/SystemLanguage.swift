@@ -36,6 +36,7 @@ public struct SystemLanguage: Equatable {
     public let locale: Locale
 
     public var code: String { String(identifier.prefix { $0 != "-" }) }
+    public var regionalIdentifier: String { Self.region(identifier) == nil ? formatsIdentifier : identifier }
 
     public init(preferred names: [String], formats: String = "", hours: String = "") {
         let tags = names.compactMap(Self.tag), language = tags.first
@@ -50,6 +51,20 @@ public struct SystemLanguage: Equatable {
         let messages = value("LC_MESSAGES")
         let wanted = Self.tag(messages) == nil ? [] : (environment["LANGUAGE"] ?? "").split(separator: ":").map(String.init)
         self.init(preferred: wanted + [messages], formats: value("LC_TIME"))
+    }
+
+    public static func string(from date: Date, dateStyle: DateFormatter.Style, timeStyle: DateFormatter.Style = .none, locale: Locale = formats) -> String {
+        let formatter = DateFormatter()
+        (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (locale, dateStyle, timeStyle)
+        return formatter.string(from: date)
+    }
+
+    public static func fileSize(_ bytes: Int64, locale: Locale = formats) -> String {
+        #if canImport(Darwin)
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        #else
+        bytes.formatted(.byteCount(style: .file).locale(locale)).replacingOccurrences(of: "kB", with: "KB")
+        #endif
     }
 
     public static func compare(_ first: String, _ second: String) -> ComparisonResult {

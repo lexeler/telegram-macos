@@ -1,3 +1,4 @@
+import AppWiring
 import PlatformServices
 import ChatHistoryModel
 import ChatUI
@@ -25,27 +26,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {
-    public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
-        let entries: [ChatHistoryEntry] = messages.map { message in
-            .MessageEntry(
-                message, MessageIndex(message), true, bubbled ? .bubble : .list,
-                .Full(rank: nil, rankType: .none, header: .normal), nil,
-                ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings)
-            )
-        }
-        self.update(entries: entries, presentation: presentation)
-    }
-}
-extension inAppLink: AboutInAppLink {}
-extension inAppLink: SettingsSearchInAppLinkValue {
-    var settingsSearchInAppLink: SettingsSearchInAppLink {
-        guard case let .instantView(link, webpage, anchor) = self else { return .other }
-        return .instantView(link: link, webpage: webpage, anchor: anchor)
-    }
-}
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
-extension ChatController: @retroactive SettingsChatController {}
 
 final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
     private let callback: ([PeerId]) -> Signal<Never, NoError>
@@ -74,13 +55,7 @@ final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPick
 }
 
 func installSettingsUIHooks() {
-    var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(generateThemePreview(for: $0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { url in
-        if let link = url as? inAppLink { execute(inapp: link) }
-    }, resolveInstantViewUrl: { account, url in
-        resolveInstantViewUrl(account: account, url: url) |> map { $0 as SettingsSearchInAppLinkValue }
-    }, instantViewInAppLink: { link, webpage, anchor in
-        inAppLink.instantView(link: link, webpage: webpage, anchor: anchor)
-    }, appUpdateState: {
+    var hooks = AppHooks.settings(appUpdateState: {
         #if APP_STORE
         return nil
         #else
@@ -98,16 +73,7 @@ func installSettingsUIHooks() {
         }
         #endif
     })
-    hooks.makeDrawnChatPreview = { context, accent in
-        let interaction = ChatInteraction(chatLocation: .peer(accent ? PeerId(0) : context.peerId), context: context as! AccountContext,
-                                          isLogInteraction: !accent, disableSelectAbility: true)
-        return ChatLoomAppearancePreview(interaction: interaction, layout: accent ? .accent : .settings)
-    }
-    hooks.makeThemeChatPreview = { context, editing in
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
-        return ChatLoomAppearancePreview(interaction: interaction, layout: editing ? .editor : .theme)
-    }
-    hooks.makeRevealEffect = { host, point, cellSize in
+    HiddenSpaceRevealTransition.makeEffect = { host, point, cellSize in
         guard let view = (host as? LoomHost)?.appKitView else { return nil }
         let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
         return (effect.snapshot, { [weak view] cover in
