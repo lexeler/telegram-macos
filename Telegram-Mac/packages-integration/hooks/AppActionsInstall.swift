@@ -614,26 +614,6 @@ private func installSettingsAppActions() {
         } |> distinctUntilChanged
     }
     AppActions.register(.settingsDownloadAndApplyCloudTheme, AppActionHandlers.downloadAndApplyCloudTheme)
-    let preparedSettingsAvatarVideoImages: (Signal<VideoAvatarGeneratorState, NoError>) -> Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError> = { signal in
-        prepareAvatarVideoImages(signal, includeCompleted: true) |> map { state, image in
-            switch state {
-            case let .start(thumb): return (.start(thumb: thumb), image)
-            case let .progress(value): return (.progress(value), image)
-            case let .complete(thumb, video, keyFrame): return (.complete(thumb: thumb, video: video, keyFrame: keyFrame), image)
-            case .error: return (.error, image)
-            }
-        }
-    }
-    AppActions.register(.settingsSelectVideoAvatar) { context, input in
-        selectVideoAvatar(context: context, path: input.0, localize: input.1, signal: { input.2(preparedSettingsAvatarVideoImages($0)) })
-    }
-    AppActions.register(.settingsShowAvatarConstructor) { context, input in
-        presentAvatarConstructor(context: context, for: input.0) { object in
-            input.1(SettingsAvatarConstructorSelection { updatePhoto, updateVideo in
-                makeAvatarVideo(object, updatePhoto: updatePhoto, updateVideo: { updateVideo(preparedSettingsAvatarVideoImages($0)) })
-            })
-        }
-    }
 }
 
 private func installPeerInfoAppActions() {
