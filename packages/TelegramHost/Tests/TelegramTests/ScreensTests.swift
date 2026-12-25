@@ -307,7 +307,7 @@ final class ScreensTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
             process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
             process.arguments = ["--root", root.path, "--day", "--open", "settings.general", "--wait", "300"]
-            process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }.filter { $0.key != "VK_ICD_FILENAMES" }
+            process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }.filter { $0.key != "VK_ICD_FILENAMES" && $0.key != "XDG_RUNTIME_DIR" }
             process.standardError = FileHandle.nullDevice
             let ended = DispatchSemaphore(value: 0)
             process.terminationHandler = { _ in ended.signal() }
