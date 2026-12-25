@@ -15,24 +15,25 @@ final class AddressDirectionTests: XCTestCase {
         return runtime
     }
 
-    private func texts(_ element: Element) -> [String] {
-        var found = element.kind == .text ? [element.style.text] : []
-        for child in element.children { found += texts(child) }
-        return found
+    private func place(_ element: Element) -> CGPoint {
+        var point = CGPoint.zero, next: Element? = element
+        while let current = next {
+            point.x += current.frame.minX
+            point.y += current.frame.minY
+            next = current.layoutParent
+        }
+        return point
     }
 
     private func rows(_ source: String, rightToLeft: Bool) throws -> [[String]] {
         let runtime = try root(source, rightToLeft: rightToLeft)
-        var rows: [[String]] = []
-        func visit(_ element: Element) {
-            if element.kind == .hstack, element.children.count > 1 {
-                rows.append(element.children.sorted { $0.frame.minX < $1.frame.minX }.flatMap(texts))
-            } else {
-                element.children.forEach(visit)
-            }
+        var rows: [CGFloat: [(x: CGFloat, text: String)]] = [:]
+        runtime.root.forEachDescendant {
+            guard $0.kind == .text else { return }
+            let point = place($0)
+            rows[point.y, default: []].append((point.x, $0.style.text))
         }
-        visit(runtime.root)
-        return rows
+        return rows.sorted { $0.key < $1.key }.map { $0.value.sorted { $0.x < $1.x }.map(\.text) }
     }
 
     func testAnAddressInATransactionReadsFromLeftToRight() throws {
