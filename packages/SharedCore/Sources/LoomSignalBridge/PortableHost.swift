@@ -223,7 +223,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
         closeModals?(self)
     }
 
-    public func orderFrontRegardless() { orderFront(nil) }
     public func performClose(_ sender: Any?) { close() }
     public func setTyping(_ typing: Bool, over main: PlatformWindow) {}
     public func raise(by offset: CGFloat, display: Bool) { slide(by: CGSize(width: 0, height: -offset)) }
@@ -232,15 +231,12 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     public func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { CGPoint(x: point.x + source.frame.minX - origin.x, y: point.y + source.frame.minY - origin.y) }
     public func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
 
-    public var canBecomeKey: Bool { _canBecomeKey }
-    public var visibleScreenFrame: CGRect? { Platform.current.screens.main?.visibleFrame }
     public var contentHost: PlatformHost? { root }
     public func hasFocus(in host: PlatformHost) -> Bool {
         guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }
         return view.isDescendant(of: host)
     }
 
-    @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
     public var isExposed: Bool { isVisible }
     public var hasSheet: Bool { false }
@@ -261,7 +257,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     }
 
     public func replaceEditedText(of field: AnyObject, with text: String) {}
-    public var isFullScreen: Bool { isShownFullScreen }
     open func setTitle(_ title: String) { self.title = title }
 
     public func markDocumentEdited(_ edited: Bool) {}
@@ -290,6 +285,14 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
         view.frame = root.bounds
         root.addSubview(view)
     }
+}
+
+public extension PlatformWindow where Self: PortableWindow {
+    func orderFrontRegardless() { orderFront(nil) }
+    var canBecomeKey: Bool { _canBecomeKey }
+    var visibleScreenFrame: CGRect? { Platform.current.screens.main?.visibleFrame }
+    @discardableResult func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
+    var isFullScreen: Bool { isShownFullScreen }
 }
 
 private final class PortablePopup: PortableWindow, PopupWindow {
