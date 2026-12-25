@@ -9,6 +9,7 @@ import InputDataUI
 import InstantPageRendering
 import LoomCore
 import LoomUI
+import PeerInfoUI
 import PeerModerationUI
 import Postbox
 import StatisticsUI
@@ -79,6 +80,7 @@ public extension AppHooks {
             }
         }
         hooks.messageNewReactions = { $0.newReactions(with: $1, isTags: $2) }
+        hooks.pushEditPeerInfo = { pushEditProfile($0, $1) }
         return hooks
     }
 }
@@ -120,4 +122,8 @@ public func generateSyntaxThemeParams(_ presentationTheme: TelegramPresentationT
         "function-definition": greenColor,
         "class-name": redColor
     ]
+}
+
+private func pushEditProfile<Context: AccountContextProtocol>(_ context: Context, _ peerId: PeerId) {
+    PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId, initialState: .Edit)
 }
