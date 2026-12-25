@@ -14,7 +14,7 @@ final class PortableTextEditors: PlatformTextEditors {
         PortableTextLayout(LoomEditorText(width: size.width), size: size, rules: rules)
     }
 
-    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { nil }
+    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { HostedTextFlow(PortableTextFlow(text, width: width)) }
 }
 
 final class PortableTextLayout: PlatformTextLayout {
@@ -70,6 +70,44 @@ final class PortableTextLayout: PlatformTextLayout {
 
     func lineBounds(of range: NSRange) -> CGRect {
         lines.lines.filter { NSIntersectionRange($0.range, range).length > 0 }.reduce(CGRect?.none) { $0?.union($1.used) ?? $1.used } ?? .zero
+    }
+}
+
+final class PortableTextFlow: TextFlowLayout {
+    private let laid: LoomFormattedText
+
+    init(_ text: NSAttributedString, width: CGFloat) { laid = LoomFormattedText(text, width: width) }
+
+    var text: NSMutableAttributedString { laid.text }
+    var height: CGFloat { laid.height }
+    var onEdit: (() -> Void)? {
+        get { laid.onEdit }
+        set { laid.onEdit = newValue }
+    }
+    var width: CGFloat {
+        get { laid.width }
+        set { laid.width = newValue }
+    }
+    func invalidate() { laid.invalidate() }
+    func hide(_ ranges: [NSRange], insteadOf _: [NSRange]) { laid.hide(ranges) }
+    func segments(in range: NSRange) -> [CGRect] { laid.segments(of: range) }
+
+    func visitLines(_ visit: (PlatformTextFlowLine) -> Bool) {
+        laid.visitLines { line in
+            visit(PlatformTextFlowLine(paragraphStart: line.paragraph, range: NSRange(location: line.range.location - line.paragraph, length: line.range.length),
+                                       origin: .zero, bounds: line.frame, baseline: line.baseline) { [laid] point in
+                laid.index(at: CGPoint(x: line.frame.minX + point.x, y: line.frame.minY + point.y)) - line.paragraph
+            })
+        }
+    }
+
+    func paint(at origin: CGPoint) -> LoomContextPaint {
+        var marks: [LoomContextPaint] = []
+        text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length), options: []) { value, range, _ in
+            guard let color = LoomColor.attribute(value) else { return }
+            marks += segments(in: range).map { .fill(.rect($0.offsetBy(dx: origin.x, dy: origin.y)), .coreGraphics(color)) }
+        }
+        return .group(marks + [laid.paint(at: origin)])
     }
 }
 
@@ -177,8 +215,6 @@ final class PortableTextStyles: PlatformTextStyles {
         override var hash: Int { value.hashValue }
     }
 
-    private static func stored(_ value: AnyObject) -> AnyObject { [value] as NSArray }
-
     func native(_ image: PlatformImage) -> AnyObject? { image.cgImage }
     func ink(_ color: PlatformColor) -> AnyObject { color.cgColor }
     func color(of ink: Any?) -> PlatformColor? { LoomColor.attribute(ink).map { PlatformColor($0) } }
@@ -214,6 +250,8 @@ final class PortableTextStyles: PlatformTextStyles {
     }
 
     func spacer(width: CGFloat, ascent: CGFloat, descent: CGFloat) -> AnyObject? { nil }
-    func attachment(_ content: PlatformTextAttachment) -> AnyObject { Self.stored(content) }
-    func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? NSArray)?.firstObject as? PlatformTextAttachment }
+    func attachment(_ content: PlatformTextAttachment) -> AnyObject {
+        LoomTextInlineAttachment(payload: content, picture: content.attachmentImage as? LoomPixelImage, bounds: content.attachmentBounds)
+    }
+    func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? LoomTextInlineAttachment)?.payload as? PlatformTextAttachment }
 }

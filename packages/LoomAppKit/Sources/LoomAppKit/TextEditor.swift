@@ -18,7 +18,7 @@ final class MacTextEditors: NSObject, PlatformTextEditors {
 
     func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? {
         guard #available(macOS 12, *) else { return nil }
-        return MacTextFlow(text, width: width)
+        return HostedTextFlow(MacTextFlow(text, width: width))
     }
 }
 

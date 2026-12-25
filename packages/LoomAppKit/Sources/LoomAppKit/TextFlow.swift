@@ -2,12 +2,11 @@ import AppKit
 import LoomUI
 
 @available(macOS 12, *)
-final class MacTextFlow: NSObject, PlatformTextFlow, NSTextStorageDelegate {
+final class MacTextFlow: NSObject, TextFlowLayout, NSTextStorageDelegate {
     private let content = NSTextContentStorage()
     private let manager = NSTextLayoutManager()
     private let container: NSTextContainer
     private let storage: NSTextStorage
-    private var hidden: [NSTextRange] = []
     var onEdit: (() -> Void)?
 
     init(_ text: NSAttributedString, width: CGFloat) {
@@ -39,10 +38,9 @@ final class MacTextFlow: NSObject, PlatformTextFlow, NSTextStorageDelegate {
 
     func invalidate() { manager.invalidateLayout(for: manager.documentRange) }
 
-    func hide(_ ranges: [NSRange]) {
-        hidden.forEach { manager.removeRenderingAttribute(.foregroundColor, for: $0) }
-        hidden = ranges.compactMap(textRange)
-        hidden.forEach { manager.addRenderingAttribute(.foregroundColor, value: NSColor.clear, for: $0) }
+    func hide(_ ranges: [NSRange], insteadOf shown: [NSRange]) {
+        shown.compactMap(textRange).forEach { manager.removeRenderingAttribute(.foregroundColor, for: $0) }
+        ranges.compactMap(textRange).forEach { manager.addRenderingAttribute(.foregroundColor, value: NSColor.clear, for: $0) }
     }
 
     private func textRange(_ range: NSRange) -> NSTextRange? {
@@ -72,5 +70,5 @@ final class MacTextFlow: NSObject, PlatformTextFlow, NSTextStorageDelegate {
         }
     }
 
-    func paint(at origin: CGPoint) -> Any { LoomContextPaint.text(LoomContextText(manager, at: origin)) }
+    func paint(at origin: CGPoint) -> LoomContextPaint { .text(LoomContextText(manager, at: origin)) }
 }
