@@ -8,7 +8,7 @@ meta cancelButton = "Navigation.Close"
 import app
 import chats
 import contacts
-import presence from "telegram:presence"
+import dates from "telegram:dates"
 import theme
 import navigate
 import time
@@ -26,7 +26,7 @@ state selection = ""
 
 func contactName(peer) = peer.deleted == true ? l10n("Peer.DeletedUser") : peer.title
 
-func contactRank(p) = p == nil ? 5 : p.status == "online" || p.status == "offline" ? -p.at :
+func contactRank(p) = p == nil ? 5 : p.status == "present" ? -p.timestamp :
     (["recently": 1, "lastWeek": 2, "lastMonth": 3][p.status] ?? 4)
 
 func contactsInOrder(items, names) {
@@ -81,10 +81,7 @@ func contactTrust(peer) =
     peer.fake ? l10n("VoiceOver.Common.Fake") :
     peer.verified || peer.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""
 
-func contactStatus(p) {
-    let kind = p == nil ? "recently" : (p.status == "online" || p.status == "offline" ? "present" : p.status)
-    return presence.status(["kind": kind, "until": p.at ?? 0, "lastActivity": p.at ?? 0], data.now + minute * 60, data.timeDifference ?? 0)
-}
+func contactStatus(p) = dates.userStatus(p, data.now + minute * 60, data.timeDifference ?? 0)
 
 func contactMarkWidth(peer) = 16 + (peer.scam || peer.fake ? 20 : 0) + (peer.verified && peer.hasEmojiStatus ? 18 : 0)
 

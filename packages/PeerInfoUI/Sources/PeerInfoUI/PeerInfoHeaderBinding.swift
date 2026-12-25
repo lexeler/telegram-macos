@@ -159,12 +159,9 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         let badges = (left: Self.badgeValue(peer, left: true), right: Self.badgeValue(peer, left: false))
         self.badges = badges
         var result = stringStatus(for: peerView, context: context, expanded: true)
-        let presence: Value = switch (peerView.peerPresences[arguments.peerId] as? TelegramUserPresence)?.status {
-        case let .lastMonth(hidden)?: .record(["kind": "lastMonth", "hidden": .bool(hidden)])
-        case let .lastWeek(hidden)?: .record(["kind": "lastWeek", "hidden": .bool(hidden)])
-        case let .recently(hidden)?: .record(["kind": "recently", "hidden": .bool(hidden)])
-        default: .null
-        }
+        let presence: Value = (peerView.peerPresences[arguments.peerId] as? TelegramUserPresence).map {
+            .record(["kind": .string(UserPresenceFacts.word($0)), "hidden": .bool(UserPresenceFacts.isHidden($0))])
+        } ?? .null
         let giftSlug: Value = { if case let .starGift(_, _, _, slug, _, _, _, _, _)? = peer?.emojiStatus?.content { return .string(slug) }; return .null }()
         let rating: Value = cachedUser?.starRating.map { .record(["peerId": peer.map { .string(String($0.id.toInt64())) } ?? .null, "level": .int(Int($0.level))]) } ?? .null
         let facts: LoomRecord = [

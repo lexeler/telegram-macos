@@ -4,7 +4,7 @@ scenario "default" {
     state(
         peerId: "10", memberId: "1", participant: "member", reference: 1800000000,
         chat: ["defaults": 8388608, "isForum": false, "isGroup": true, "isChannel": true],
-        member: ["id": "1", "kind": "user", "title": "Member", "deleted": false, "presence": ["status": "online", "at": 4102444800]]
+        member: ["id": "1", "kind": "user", "title": "Member", "deleted": false, "presence": ["status": "present", "timestamp": 4102444800]]
     )
 }
 
@@ -27,7 +27,7 @@ scenario "stickers" {
         peerId: "10", memberId: "3", participant: "member", reference: 1800000000,
         banFlags: 524296, banUntil: 2147483647,
         chat: ["defaults": 1024, "isForum": false, "isGroup": true, "isChannel": true],
-        member: ["id": "3", "kind": "user", "title": "Member", "deleted": false, "presence": ["status": "online", "at": 4102444800]]
+        member: ["id": "3", "kind": "user", "title": "Member", "deleted": false, "presence": ["status": "present", "timestamp": 4102444800]]
     )
 }
 

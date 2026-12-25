@@ -10,7 +10,7 @@ requires account
 import app
 import contacts
 import peers
-import presence from "telegram:presence"
+import dates from "telegram:dates"
 import time
 import ui
 
@@ -43,9 +43,7 @@ func initial(title) {
 }
 
 func transferPeer(p, frequent, birthday) {
-    let activity = p.presence
-    let kind = activity.status == "online" || activity.status == "offline" ? "present" : activity.status
-    let status = activity == nil ? nil : presence.status(["kind": kind, "until": activity.at, "lastActivity": activity.at], directory.now, directory.timeDifference)
+    let status = p.presence == nil ? nil : dates.userStatus(p.presence, directory.now, directory.timeDifference)
     return ["id": p.id, "title": p.title, "avatar": p.avatar, "address": p.username ?? "", "initial": initial(p.title),
             "frequent": frequent, "birthday": birthday, "presence": status.text, "accent": status.online == true]
 }

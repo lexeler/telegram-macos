@@ -6,6 +6,7 @@ import NetworkPrimitives
 import PlatformServices
 import Postbox; import Strings
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import ThemeSettings
 
@@ -3168,18 +3169,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .creator: ("owner", nil, nil)
         case let .member(_, date, adminInfo, _, _, _): (adminInfo != nil ? "admin" : "member", adminInfo?.promotedBy, date)
         }
-        let presence: Value
-        if let raw = participant.presences[participant.peer.id] as? TelegramUserPresence {
-            switch raw.status {
-            case .none: presence = ["status": "none"]
-            case let .present(until): presence = ["status": "present", "timestamp": .int(Int(until))]
-            case .recently: presence = ["status": "recently", "lastActivity": .int(Int(raw.lastActivity))]
-            case .lastWeek: presence = ["status": "lastWeek"]
-            case .lastMonth: presence = ["status": "lastMonth"]
-            }
-        } else {
-            presence = .null
-        }
+        let presence = UserPresenceFacts.record(participant.presences[participant.peer.id] as? TelegramUserPresence)
         return .record([
             "id": .peerKey(participant.peer.id),
             "title": .string(LoomTelegramReadHooks.current.peerDisplayTitle(participant.peer._asPeer())),
