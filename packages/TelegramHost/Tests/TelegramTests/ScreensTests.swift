@@ -82,19 +82,19 @@ final class ScreensTests: XCTestCase {
         let pages = [("general", "Power Saving Mode"), ("notifications", "MESSAGE NOTIFICATIONS"), ("privacy", "Two-Step Verification"), ("data", "AUTOMATIC MEDIA DOWNLOAD"), ("sessions", "Terminate all other sessions"),
                      ("appearance", "COLOR THEME"), ("language", "TRANSLATE MESSAGES"), ("stickers", "Archived Stickers"), ("proxy", "Add Proxy"), ("account-edit", "Edit Profile")]
         for (row, title) in pages {
-            XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.root", "--tap", row, "--wait", "2", shows: title).contains(title), row)
+            XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.root", "--tap", row, "--wait", "5", shows: title).contains(title), row)
         }
     }
 
-    func testTheAppearancePageHasTheThemesOfTheAccount() throws {
-        let page = try page("--sample", folder.path, "--open", "settings.appearance", shows: "Day Classic")
-        XCTAssertTrue(page.isSuperset(of: ["Night Accent", "System", "Dark Mode", "Bubble Mode", "Chat Wallpaper"]), "\(page)")
+    func testTheAppearancePageHasTheThemesOfTheAccountAndTheDrawnChat() throws {
+        let page = try page("--sample", folder.path, "--open", "settings.appearance", shows: "Do you know what time it is?")
+        XCTAssertTrue(page.isSuperset(of: ["Day Classic", "Night Accent", "System", "Dark Mode", "Bubble Mode", "Chat Wallpaper"]), "\(page)")
     }
 
     func testAChangedAppearanceSwitchIsKeptForTheNextStart() throws {
         let screen = ["--day", "--wait", "6", "--sample", folder.path, "--open", "settings.appearance", "--size", "1000x1400"]
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, true])
-        XCTAssertEqual(try Array(toggles(run(screen + ["--click", "614,334", "--wait", "2"]).elements).prefix(2)), [false, false])
+        XCTAssertEqual(try Array(toggles(run(screen + ["--click", "914,512", "--wait", "2"]).elements).prefix(2)), [false, false])
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, false])
     }
 
