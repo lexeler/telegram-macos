@@ -208,7 +208,7 @@ final class BlockLayout {
 
     func replace(start: Int, end: Int, with string: NSAttributedString) {
         clearSpoilerRendering()
-        flow.text.replaceUnits(in: NSRange(location: start, length: end - start), with: string)
+        flow.text.replaceExactly(in: NSRange(location: start, length: end - start), with: string)
         flow.invalidate()
     }
 

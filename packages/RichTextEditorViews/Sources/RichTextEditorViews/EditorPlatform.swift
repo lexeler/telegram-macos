@@ -56,24 +56,3 @@ extension LoomContextInk {
         #endif
     }
 }
-
-extension NSMutableAttributedString {
-    func replaceUnits(in range: NSRange, with text: NSAttributedString) {
-        #if os(macOS)
-        replaceCharacters(in: range, with: text)
-        #else
-        let units = Array(string.utf16), end = NSMaxRange(range)
-        let result = NSMutableAttributedString(string: String(decoding: units[..<range.location] + Array(text.string.utf16) + units[end...], as: UTF16.self))
-        func copy(_ source: NSAttributedString, _ part: NSRange, by shift: Int) {
-            guard part.length > 0 else { return }
-            source.enumerateAttributes(in: part) { fields, run, _ in
-                result.setAttributes(fields, range: NSRange(location: run.location + shift, length: run.length))
-            }
-        }
-        copy(self, NSRange(location: 0, length: range.location), by: 0)
-        copy(text, NSRange(location: 0, length: text.length), by: range.location)
-        copy(self, NSRange(location: end, length: units.count - end), by: text.length - range.length)
-        setAttributedString(result)
-        #endif
-    }
-}

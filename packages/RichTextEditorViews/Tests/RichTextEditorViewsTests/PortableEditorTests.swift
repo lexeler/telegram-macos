@@ -99,7 +99,7 @@ final class PortableEditorTests: AppKitTestCase {
             for inserted in ["", "x", "\u{301}"] {
                 let text = NSMutableAttributedString(string: first, attributes: [key: 1])
                 text.append(NSAttributedString(string: second + "z", attributes: [key: 2]))
-                text.replaceUnits(in: NSRange(location: first.utf16.count, length: second.utf16.count), with: NSAttributedString(string: inserted, attributes: [key: 3]))
+                text.replaceExactly(in: NSRange(location: first.utf16.count, length: second.utf16.count), with: NSAttributedString(string: inserted, attributes: [key: 3]))
                 XCTAssertTrue(text.string.utf16.elementsEqual((first + inserted + "z").utf16), "\(first.debugDescription) \(second.debugDescription) \(inserted.debugDescription)")
                 let marks = (0 ..< text.length).map { text.attribute(key, at: $0, effectiveRange: nil) as? Int }
                 XCTAssertEqual(marks, first.utf16.map { _ in 1 } + inserted.utf16.map { _ in 3 } + [2])
