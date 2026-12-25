@@ -548,16 +548,6 @@ final class ColdStartLaunchFlow {
 }
 #endif
 
-enum ProfileDataFormat {
-    static let current = 1
-    static let markerName = ".data-format"
-}
-
-enum ProfileDataAccess: Equatable {
-    case allowed
-    case newerFormat(Int)
-}
-
 let legacyGuardFirstBuild = 283507
 
 func parseBuildNumber(_ value: String) -> Int? {
@@ -575,35 +565,6 @@ func bundleBuildNumber(_ info: [String: Any]?) -> Int? {
     return parseBuildNumber(value)
 }
 
-func parseProfileDataFormat(_ value: String) -> Int? {
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, trimmed.count <= 9, trimmed.unicodeScalars.allSatisfy({ $0.value >= 48 && $0.value <= 57 }), let format = Int(trimmed), format > 0 else {
-        return nil
-    }
-    return format
-}
-
-private func readExactly(_ descriptor: Int32, count: Int) -> [UInt8]? {
-    guard count >= 0 else {
-        return nil
-    }
-    var buffer: [UInt8] = []
-    buffer.reserveCapacity(count)
-    var chunk = [UInt8](repeating: 0, count: count)
-    while buffer.count < count {
-        let wanted = count - buffer.count
-        let received = read(descriptor, &chunk, wanted)
-        if received < 0 && errno == EINTR {
-            continue
-        }
-        if received <= 0 || received > wanted {
-            return nil
-        }
-        buffer.append(contentsOf: chunk[0 ..< received])
-    }
-    return buffer
-}
-
 private func writeAll(_ descriptor: Int32, _ contents: Data) -> Bool {
     var pending = [UInt8](contents)
     while !pending.isEmpty {
@@ -617,73 +578,6 @@ private func writeAll(_ descriptor: Int32, _ contents: Data) -> Bool {
         pending.removeFirst(written)
     }
     return true
-}
-
-func readProfileDataFormat(rootPath: String) -> Int? {
-    let path = (rootPath as NSString).appendingPathComponent(ProfileDataFormat.markerName)
-    let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-    guard descriptor >= 0 else {
-        return nil
-    }
-    defer { close(descriptor) }
-    var attributes = stat()
-    guard fstat(descriptor, &attributes) == 0, (attributes.st_mode & S_IFMT) == S_IFREG, attributes.st_size > 0, attributes.st_size <= 64 else {
-        return nil
-    }
-    guard let buffer = readExactly(descriptor, count: Int(attributes.st_size)) else {
-        return nil
-    }
-    guard let text = String(bytes: buffer, encoding: .utf8) else {
-        return nil
-    }
-    return parseProfileDataFormat(text)
-}
-
-func profileDataAccess(rootPath: String, supported: Int = ProfileDataFormat.current) -> ProfileDataAccess {
-    guard let recorded = readProfileDataFormat(rootPath: rootPath), recorded > supported else {
-        return .allowed
-    }
-    return .newerFormat(recorded)
-}
-
-func recordProfileDataFormat(rootPath: String, format: Int = ProfileDataFormat.current) -> Bool {
-    guard format > 0 else {
-        return false
-    }
-    if let current = readProfileDataFormat(rootPath: rootPath), current >= format {
-        return true
-    }
-    let path = (rootPath as NSString).appendingPathComponent(ProfileDataFormat.markerName)
-    let staging = path + ".staging-" + UUID().uuidString
-    let contents = Data("\(format)\n".utf8)
-    let descriptor = open(staging, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
-    guard descriptor >= 0 else {
-        return false
-    }
-    var success = writeAll(descriptor, contents)
-    if success {
-        success = fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
-    }
-    close(descriptor)
-    if success, let current = readProfileDataFormat(rootPath: rootPath), current >= format {
-        unlink(staging)
-        return true
-    }
-    if success {
-        success = rename(staging, path) == 0
-    }
-    if !success {
-        unlink(staging)
-        return false
-    }
-    let directory = open(rootPath, O_RDONLY | O_CLOEXEC)
-    if directory >= 0 {
-        if fcntl(directory, F_FULLFSYNC) != 0 {
-            fsync(directory)
-        }
-        close(directory)
-    }
-    return (readProfileDataFormat(rootPath: rootPath) ?? 0) >= format
 }
 
 #if !SHARE

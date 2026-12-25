@@ -82,6 +82,26 @@ final class ScreensTests: XCTestCase {
         XCTAssertFalse(stopped.contains(changed) || stopped.contains(recording), "\(stopped)")
     }
 
+    func testAProfileFromANewerVersionIsNotOpenedOrChanged() throws {
+        let root = folder.appendingPathComponent("root"), marker = root.appendingPathComponent(".data-format")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("2\n".utf8).write(to: marker)
+        let refused = try run(["--day", "--wait", "2"]), message = texts(refused.elements)
+        XCTAssertEqual(refused.status, 1, refused.log)
+        XCTAssertTrue(message.isSuperset(of: ["This Telegram data was updated by a newer version.", "Install the latest Telegram to open it.", "Quit"]), "\(message)")
+        XCTAssertTrue(refused.log.contains("This Telegram data was updated by a newer version. Install the latest Telegram to open it."), refused.log)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [".data-format"])
+        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "2\n")
+    }
+
+    func testAnOpenedProfileGetsTheFormatOfThisVersion() throws {
+        let marker = folder.appendingPathComponent("root/.data-format")
+        for _ in 0 ..< 2 {
+            _ = try shown()
+            XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "1\n")
+        }
+    }
+
     func testASecondCopyStopsWithoutTouchingTheFolder() throws {
         let root = folder.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

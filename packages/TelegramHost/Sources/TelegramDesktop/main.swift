@@ -46,7 +46,14 @@ do {
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
-    let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
+    let start: TelegramStart
+    do {
+        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
+    } catch is TelegramStart.NewerProfile {
+        report(NewerProfileMessage.text)
+        _ = try program.run(NewerProfileMessage(size: program.size).window, title: "Telegram")
+        exit(1)
+    }
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
     } else if let screen {
