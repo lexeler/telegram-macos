@@ -12,13 +12,7 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasMediaBlockTests: AppKitTestCase {
-    #if os(macOS)
-    private typealias HostedWindow = NSWindow
-    #else
-    private typealias HostedWindow = TestWindow
-    #endif
-
-    private func seeded() -> (DocumentCanvasSession, HostedWindow) {
+    private func seeded() -> (DocumentCanvasSession, TestWindow) {
         let v = DocumentCanvasSession()
         v.setBlocks([para("p", "hello")], width: 400)
         let win = hostInWindow(v)
@@ -61,7 +55,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         #else
         XCTAssertNotNil(capAttrs[.paragraphStyle])
         #endif
-        XCTAssertEqual(LoomFont.stored(capAttrs[.font])?.pointSize ?? 0, 12, accuracy: 0.5)
+        XCTAssertEqual(LoomFont.attribute(capAttrs[.font])?.pointSize ?? 0, 12, accuracy: 0.5)
         XCTAssertEqual(PlatformColor.attribute(capAttrs[.foregroundColor]), EditorAppearance.default.secondaryForeground)
 
         let emptyBox = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
@@ -195,10 +189,9 @@ final class CanvasMediaBlockTests: AppKitTestCase {
             }
         }
 
-        #if os(macOS)
         let (host, _) = seeded()
         host.frame = NSMakeRect(0, 0, 200, 200)
-        let child = NSView(frame: NSMakeRect(10, 10, 50, 50))
+        let child = TestHostView(frame: NSMakeRect(10, 10, 50, 50))
         for overlay in [host.emojiOverlay, host.spoilerOverlay] {
             overlay.addSubview(child); XCTAssertTrue(overlay.isFlipped); XCTAssertNil(overlay.hitTest(NSMakePoint(20, 20)))
         }
@@ -207,17 +200,15 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         XCTAssertNil(surface.view.hitTest(NSMakePoint(120, 120)))
 
         let (vh, _) = seeded()
-        vh.mediaBlockViewProvider = hostedBlocks { _, _, _, w in NSView(frame: NSMakeRect(0, 0, w, 80)) }
+        vh.mediaBlockViewProvider = hostedBlocks { _, _, _, w in TestHostView(frame: NSMakeRect(0, 0, w, 80)) }
         vh.setCaret(global: vh.boxes[0].textStart + vh.boxes[0].textLength)
         vh.insertMediaBlock(kind: .file, mediaID: "m1"); vh.layoutSubtreeIfNeeded()
         XCTAssertEqual(vh.mediaBlockViews.count, 1)
         XCTAssertEqual(mediaBoxes(vh).first?.hostHeight, 80)
         vh.setBlocks([para("q", "bye")], width: 400); vh.layoutSubtreeIfNeeded()
         XCTAssertTrue(vh.mediaBlockViews.isEmpty && vh.mediaBlockHost.subviews.isEmpty)
-        #endif
     }
 
-    #if os(macOS)
     func test_mediaControlsAreaFramesHeightCapsSubpixelReuseAndLifecycle() throws {
         let vc = modelCanvas([.mediaGroup(MediaGroupBlock(id: BlockID("c"), kind: .collage, mediaIDs: ["a", "b"]))])
         let cg = vc.boxes[0] as! MediaControlsProviding
@@ -225,7 +216,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         XCTAssertEqual(cg.mediaTileFrames().count, 2)
         XCTAssertLessThan(cg.mediaAreaFrame.maxY, vc.boxes[0].textOrigin.y)
         var builds = 0
-        vc.mediaControlsProvider = hostedControls { _ in builds += 1; return NSView() }
+        vc.mediaControlsProvider = hostedControls { _ in builds += 1; return TestHostView() }
         vc.layoutSubtreeIfNeeded()
         XCTAssertEqual(vc.mediaControlsViews["c"]?.view.frame, cg.mediaAreaFrame)
         XCTAssertEqual(builds, 1)
@@ -247,7 +238,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         vb.hostHeight = 500; XCTAssertEqual(vb.mediaAreaHeight, CanvasMetrics.maxMediaHeight, accuracy: 0.5)
         vb.hostHeight = 120; XCTAssertEqual(vb.mediaAreaHeight, 120, accuracy: 0.5)
         var heights: [CGFloat] = []
-        vv.mediaControlsProvider = hostedControls { heights.append($0.areaSize.height); return NSView() }
+        vv.mediaControlsProvider = hostedControls { heights.append($0.areaSize.height); return TestHostView() }
         for h in [CGFloat(80.1), 80.8, 81.0] {
             vb.hostHeight = h; vv.syncMediaControlsViews()
             XCTAssertEqual(vv.mediaControlsViews["v"]?.view.frame.height, h)
@@ -255,8 +246,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         XCTAssertEqual(heights, [80.1, 81.0])
 
         let vf = modelCanvas([.media(MediaBlock(id: BlockID("f"), kind: .file, mediaID: "m"))])
-        vf.mediaControlsProvider = hostedControls { _ in NSView() }; vf.layoutSubtreeIfNeeded()
+        vf.mediaControlsProvider = hostedControls { _ in TestHostView() }; vf.layoutSubtreeIfNeeded()
         XCTAssertNil(vf.mediaControlsViews["f"])
     }
-    #endif
 }

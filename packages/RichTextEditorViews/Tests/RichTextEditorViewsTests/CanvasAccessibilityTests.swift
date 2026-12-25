@@ -3,7 +3,7 @@ import XCTest
 @testable import RichTextEditorViews
 
 @available(macOS 12, *)
-final class CanvasAccessibilityTests: XCTestCase {
+final class CanvasAccessibilityTests: AppKitTestCase {
     private func canvas(_ texts: [String]) -> DocumentCanvasSession {
         makeCanvas(texts.enumerated().map { index, text in para("p\(index)", text) }, height: 400)
     }
@@ -57,10 +57,8 @@ final class CanvasAccessibilityTests: XCTestCase {
         XCTAssertEqual(v.view.accessibilitySelectedTextRange(), NSRange(location: 3, length: 0))
     }
 
-    #if os(macOS)
     func testCanvasHasNoParentOutsideAWindow() {
         let editor = RichTextEditorView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
         XCTAssertNil(editor.canvas.view.accessibilityParent())
     }
-    #endif
 }

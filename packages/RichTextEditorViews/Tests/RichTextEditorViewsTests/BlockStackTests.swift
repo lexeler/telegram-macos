@@ -112,7 +112,6 @@ final class BlockStackTests: AppKitTestCase {
         XCTAssertEqual(vPh.placeholderDraws(in: bodyClip).first?.origin, vPh.boxes[2].textOrigin)
     }
 
-    #if os(macOS)
     func test_visibleRangeAndClippedDraw() throws {
         let blocks: [Block] = (0..<30).map { i in
             switch i {
@@ -132,6 +131,7 @@ final class BlockStackTests: AppKitTestCase {
         for i in canvas.boxes.indices {
             XCTAssertEqual(visible.contains(i), canvas.boxes[i].frame.maxY >= viewport.minY && canvas.boxes[i].frame.minY <= viewport.maxY)
         }
+        #if os(macOS)
         let rep = try XCTUnwrap(canvas.view.bitmapImageRepForCachingDisplay(in: viewport))
         canvas.view.cacheDisplay(in: viewport, to: rep)
         var nonEmpty = 0
@@ -141,6 +141,6 @@ final class BlockStackTests: AppKitTestCase {
             }
         }
         XCTAssertGreaterThan(nonEmpty, 20)
+        #endif
     }
-    #endif
 }

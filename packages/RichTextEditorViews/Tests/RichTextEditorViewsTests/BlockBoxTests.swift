@@ -50,9 +50,9 @@ final class BlockBoxTests: AppKitTestCase {
             XCTAssertEqual(after.fontDescriptor.symbolicTraits.contains(.bold), bold)
             XCTAssertEqual(before.pointSize, after.pointSize)
             #else
-            let before = try XCTUnwrap(LoomFont.stored(box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil)))
+            let before = try XCTUnwrap(LoomFont.attribute(box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil)))
             box.applyDisplayOverride(alignment: alignment, forceBold: bold, mapper: mapper)
-            let after = try XCTUnwrap(LoomFont.stored(box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil)))
+            let after = try XCTUnwrap(LoomFont.attribute(box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil)))
             XCTAssertEqual(box.displayParagraphAttributes.alignment, alignment)
             XCTAssertNotNil(box.layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil))
             XCTAssertEqual(box.currentParagraph().paragraph.alignment, .natural)

@@ -10,7 +10,7 @@ import PlatformServices
 @testable import RichTextEditorCore
 
 @available(macOS 12, *)
-final class SyntaxHighlightTests: XCTestCase {
+final class SyntaxHighlightTests: AppKitTestCase {
     private let red = PlatformColor(red: 1, green: 0, blue: 0)
     private let blue = PlatformColor(red: 0, green: 0, blue: 1)
     final class StubHighlighter {

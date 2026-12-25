@@ -5,6 +5,7 @@ import AppKit
 import Foundation
 #endif
 import LoomCore
+import LoomUI
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -46,7 +47,7 @@ final class TableBlockBoxTests: AppKitTestCase {
 
         let vh = makeCanvas([.table(table2x2(isHeader: true))], width: 320, height: 400)
         let ht = vh.boxes.first as! TableBlockBox
-        func font(_ r: Int, _ c: Int) -> LoomFont { LoomFont.stored((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))! }
+        func font(_ r: Int, _ c: Int) -> LoomFont { LoomFont.attribute((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))! }
         #if os(macOS)
         func align(_ r: Int, _ c: Int) -> NSTextAlignment { ((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment ?? .natural }
         #endif
@@ -80,18 +81,12 @@ final class TableBlockBoxTests: AppKitTestCase {
         ])
         let quote = BlockQuote(id: BlockID.generate(), children: [para("qb", "Quoted body text")], collapsed: false)
         let v = DocumentCanvasSession()
-        #if os(macOS)
-        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(CALayer()) }
-        #endif
+        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
         v.setBlocks([para("lead", "Lead"), .table(table), .blockQuote(quote)], width: 320)
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
 
         let t = try XCTUnwrap(v.boxes[1] as? TableBlockBox), bq = try XCTUnwrap(v.boxes[2] as? BlockQuoteBox)
-        #if os(macOS)
         XCTAssertTrue(v.documentHasSpoilers); XCTAssertEqual(v.emojiLayers.count, 1)
-        #else
-        XCTAssertTrue(v.documentHasSpoilers)
-        #endif
         let t0 = t.nodeStart, q0 = bq.nodeStart, c0 = t.cellTextStart(row: 1, column: 0), qc0 = bq.children.boxes[0].nodeStart
 
         v.setCaret(global: 5)
@@ -100,9 +95,7 @@ final class TableBlockBoxTests: AppKitTestCase {
         XCTAssertEqual(t.nodeStart, t0 + 5); XCTAssertEqual(bq.nodeStart, q0 + 5)
         XCTAssertEqual(t.cellTextStart(row: 1, column: 0), c0.map { $0 + 5 })
         XCTAssertEqual(bq.children.boxes[0].nodeStart, qc0 + 5)
-        #if os(macOS)
         XCTAssertEqual(v.emojiLayers.count, 1)
-        #endif
 
         let h0 = t.height, s0 = t.nodeSize
         v.setCaret(global: try XCTUnwrap(t.cellTextStart(row: 1, column: 0)))

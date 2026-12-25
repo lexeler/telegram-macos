@@ -3,6 +3,7 @@ import Colors
 import LoomAppKit
 import XCTest
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 private final class LeadingControls: NSView {

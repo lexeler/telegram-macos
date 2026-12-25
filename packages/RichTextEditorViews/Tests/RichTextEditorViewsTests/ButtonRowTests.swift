@@ -150,13 +150,8 @@ final class ButtonRowTests: AppKitTestCase {
         XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: true, maxWidth: nil).label.firstFont!.pointSize, metrics.blockFontSize)
 
         var eAttrs = CharacterAttributes(); eAttrs.emoji = EmojiRef(id: "42", instanceID: "i1")
-        #if os(macOS)
-        let baseLabel = "Go "
-        #else
-        let baseLabel = "Go"
-        #endif
-        let withCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: baseLabel), TextRun(text: "\u{FFFC}", attributes: eAttrs)], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
-        let plainCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: baseLabel)], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
+        let withCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go "), TextRun(text: "\u{FFFC}", attributes: eAttrs)], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
+        let plainCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go ")], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
         let pillFont = LoomFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold)
         XCTAssertEqual(withCE.size.width - plainCE.size.width, pillFont.ascender - pillFont.descender, accuracy: 0.5)
         XCTAssertEqual(withCE.label.size.width, withCE.size.width - withCE.horizontalPadding * 2, accuracy: 1.0)
@@ -294,7 +289,6 @@ final class ButtonRowTests: AppKitTestCase {
         XCTAssertEqual((vRow.boxes[2] as? BlockBox)?.currentParagraph().text, "x")
         vRow.deleteButtonRow(rowID: BlockID("row")); XCTAssertFalse(vRow.boxes.contains { $0 is ButtonRowBox })
 
-        #if os(macOS)
         let vId = rowCanvas([.buttonRow(ButtonRowBlock(id: BlockID("row"), buttons: [button("A"), button("B")]))])
         var idCap: ((ButtonRef?) -> Void)?
         vId.buttonEditRequested = { clicked, _, cb in XCTAssertEqual(clicked.labelText, "B"); idCap = cb }
@@ -305,6 +299,5 @@ final class ButtonRowTests: AppKitTestCase {
         let b2 = ButtonRef(label: [TextRun(text: "B2")], action: .url("https://t.me"))
         idCap?(b2)
         XCTAssertEqual(idBox.buttons, [b2])
-        #endif
     }
 }

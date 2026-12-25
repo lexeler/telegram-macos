@@ -17,7 +17,7 @@ final class BlockLayoutTests: AppKitTestCase {
             attributes: [.font: NSFont.systemFont(ofSize: 16)]), width: 300)
         #else
         return BlockLayout(attributedString: NSAttributedString(string: s,
-            attributes: [.font: LoomFont.systemFont(ofSize: 16).stored]), width: 300)
+            attributes: [.font: LoomFont.systemFont(ofSize: 16)]), width: 300)
         #endif
     }
 
@@ -68,7 +68,7 @@ final class BlockLayoutTests: AppKitTestCase {
         #else
         var ps = PlatformParagraph(); ps.lineHeightMultiple = multiple
         return BlockLayout(attributedString: NSAttributedString(string: "Hi",
-            attributes: [.font: LoomFont.systemFont(ofSize: 16).stored, .paragraphStyle: ps.attribute]), width: 300)
+            attributes: [.font: LoomFont.systemFont(ofSize: 16), .paragraphStyle: ps.attribute]), width: 300)
         #endif
     }
 
@@ -194,8 +194,8 @@ final class BlockLayoutTests: AppKitTestCase {
         let attachment = EmojiTextAttachment(ref: EmojiRef(id: "1", instanceID: "1"), scale: 1.0)
         l.replace(start: l.length, end: l.length, with: NSAttributedString(string: "\u{FFFC}", attributes: [.attachment: attachment.attribute]))
         XCTAssertTrue(l.hasAttachments)
-        storage.addAttribute(.font, value: LoomFont.systemFont(ofSize: 40).stored, range: NSRange(location: 0, length: 5))
-        XCTAssertEqual(LoomFont.stored(storage.attribute(.font, at: 0, effectiveRange: nil))?.pointSize, 40)
+        storage.addAttribute(.font, value: LoomFont.systemFont(ofSize: 40), range: NSRange(location: 0, length: 5))
+        XCTAssertEqual(LoomFont.attribute(storage.attribute(.font, at: 0, effectiveRange: nil))?.pointSize, 40)
         #endif
     }
 

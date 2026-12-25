@@ -1,14 +1,20 @@
 import Colors
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+import LoomNavigation
+#endif
 import LoomCore
 import LoomUI
+import PlatformServices
 import XCTest
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 @testable import RichTextEditorViews
 
 @available(macOS 12, *)
-final class SpoilerTests: XCTestCase {
+final class SpoilerTests: AppKitTestCase {
     func testForwardAndReadBack() {
         let mapper = AttributedStringMapper()
         var ca = CharacterAttributes(); ca.spoiler = true
@@ -63,9 +69,9 @@ final class SpoilerOverlayTests: AppKitTestCase {
         var isRevealed = false
         var updates = 0
         var lines: [CGRect] = []
-        var color: CGColor?
+        var color: LoomColor?
 
-        func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect]) {
+        func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {
             updates += 1
             lines = lineRects
             self.color = color
@@ -246,7 +252,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
 
         var emojiAttrs = CharacterAttributes()
         emojiAttrs.emoji = EmojiRef(id: "e1", instanceID: "i1", altText: "😀")
-        view.emojiLayerProvider = { _, _ in EditorEmojiLayer(CALayer()) }
+        view.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
         view.setParagraphs([
             ParagraphBlock(id: BlockID("mixed"), runs: [
                 TextRun(text: "Prefix "),

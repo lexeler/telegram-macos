@@ -9,7 +9,7 @@ import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class ListRenderingTests: XCTestCase {
+final class ListRenderingTests: AppKitTestCase {
     func test_listIndentsFollowTheMarkerAndLevel() throws {
         let step = StyleSheet.listIndentStep, inset = StyleSheet.orderedListTextInset
         XCTAssertEqual(inset, 4, accuracy: 0.001)
@@ -55,7 +55,6 @@ final class ListRenderingTests: XCTestCase {
         }
     }
 
-    #if os(macOS)
     func test_listMarker_baselineAlignsWithTextFirstLine() throws {
         let v = canvas([
             ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered), runs: [TextRun(text: "One")]),
@@ -71,7 +70,6 @@ final class ListRenderingTests: XCTestCase {
             XCTAssertEqual(marker.minY + font.ascender, box.textOrigin.y + (box.layout.firstLineBaselineFromTop ?? 0), accuracy: 0.01)
         }
     }
-    #endif
 
     func test_setList_appliesBulletToTouchedBlocks() {
         let v = canvas([

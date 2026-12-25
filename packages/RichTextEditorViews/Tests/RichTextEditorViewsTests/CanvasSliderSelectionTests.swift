@@ -1,10 +1,15 @@
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+import LoomNavigation
+#endif
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-private final class SelectedSliderView: NSView, MediaGroupSliderSelectionProviding {
+private final class SelectedSliderView: TestHostView, MediaGroupSliderSelectionProviding {
     var currentMediaIndex: Int?
 }
 

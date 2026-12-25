@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Colors; import Foundation; import LoomCore; import LoomSignalBridge; import LoomUI; import PlatformServices
 import struct RichTextEditorCore.Document
 import RichTextEditorCore
 
@@ -180,8 +180,8 @@ final class DocumentCanvasSession: DocumentEditor {
         view.documentTextInput = self
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
         view.onHostLayout = { [weak self] in self?.layout() }
-        view.onHostPrimaryPointer = { [weak self] event, _ in (event as? PlatformInputEvent).map { self?.handlePointer($0) == true } ?? false }
-        view.onHostScrollWheel = { [weak self] event in (event as? PlatformInputEvent).map { self?.handleScroll($0) == true } ?? false }
+        view.onHostPrimaryPointer = { [weak self] event, _ in event.platformEvent.map { self?.handlePointer($0) == true } ?? false }
+        view.onHostScrollWheel = { [weak self] event in event.platformEvent.map { self?.handleScroll($0) == true } ?? false }
         view.onWindowChange = { [weak self] change in
             guard case .attachment = change else { return }
             self?.updateScrollBoundsObserver()

@@ -54,14 +54,7 @@ class AppKitTestCase: XCTestCase {
     func hostInWindow(_ session: DocumentCanvasSession) -> NSWindow { hostInWindow(session.view) }
 
     @discardableResult
-    func hostInWindow(_ view: NSView) -> NSWindow {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
-                         styleMask: [.borderless], backing: .buffered, defer: false)
-        w.contentView?.addSubview(view)
-        view.frame = w.contentView!.bounds
-        w.makeFirstResponder(view)
-        return w
-    }
+    func hostInWindow(_ view: NSView) -> NSWindow { showInWindow(view) }
 }
 
 extension NSBitmapImageRep {
@@ -76,36 +69,4 @@ extension NSBitmapImageRep {
             }
         }
     }
-}
-
-@available(macOS 12, *)
-extension DocumentCanvasSession {
-    func box(containingGlobal pos: Int) -> (box: CanvasBlock, local: Int)? {
-        for box in boxes where pos >= box.textStart && pos <= box.textStart + box.textLength {
-            return (box, pos - box.textStart)
-        }
-        return nil
-    }
-
-    func setParagraphs(_ paragraphs: [ParagraphBlock], width: CGFloat) {
-        setBlocks(paragraphs.map { .paragraph($0) }, width: width)
-    }
-
-    func currentParagraphs() -> [ParagraphBlock] {
-        boxes.compactMap { ($0 as? BlockBox)?.currentParagraph() }
-    }
-
-    func mediaBoxesInSelection<T: CanvasBlock>(of type: T.Type) -> [T] {
-        guard selFrom != selTo else { return [] }
-        return boxes.compactMap { box in
-            guard let media = box as? T, selFrom <= media.nodeStart, media.nodeStart < selTo else { return nil }
-            return media
-        }
-    }
-}
-
-extension PlatformColor {
-    static let purple = PlatformColor(NSColor.purple)
-    static let red = PlatformColor(NSColor.red)
-    static let blue = PlatformColor(NSColor.blue)
 }

@@ -11,7 +11,10 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let hasCore = !portableOnly || !engine.isEmpty
 let core: Target.Dependency = .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor")
 let colors: Target.Dependency = portableOnly ? .product(name: "Colors", package: "Strings") : .product(name: "SharedCore", package: "SharedCore")
-let portablePackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings")]
+let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
+let portablePackages: [Package.Dependency] = [
+    .package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "SharedCore", path: "../SharedCore"),
+]
 let nativePackages: [Package.Dependency] = [
     .package(name: "LoomAppKit", path: "../LoomAppKit"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -20,10 +23,7 @@ let nativePackages: [Package.Dependency] = [
     .package(name: "SwiftMath", path: "../SwiftMath"),
 ]
 let nativeEditorTests = ["Support/AppKitTestSupport.swift"] + [
-    "CanvasCaretPresentationTests", "CanvasFacadeTests", "CanvasKeyInputTests",
-    "CanvasMediaGroupTests", "CanvasMediaReconciliationTests", "CanvasMediaUpdateProviderTests", "CanvasMouseSelectionTests",
-    "CanvasSingleMediaResizeTests", "CanvasSliderSelectionTests", "DocumentInkTests", "DocumentReplayTests", "EditorAppearanceTests",
-    "EditorMenuEventTests", "EditorSpoilerTests", "EmojiTests", "FacadeFocusTests", "SpoilerTests",
+    "CanvasCaretPresentationTests", "DocumentInkTests", "DocumentReplayTests",
 ].map { $0 + ".swift" }
 let nativeTests: [Target.Dependency] = [
     .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -64,7 +64,7 @@ let viewsTarget: Target = .target(
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "LoomTelegram", package: "LoomTelegram"),
         core,
-    ],
+    ] + bridge,
     exclude: ["Loom"],
     plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
 

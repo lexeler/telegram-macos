@@ -36,7 +36,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         v.view.insertText("q", replacementRange: NSRange(location: NSNotFound, length: 0))
         let attrs = pq.layout.attributedString.attributes(at: 0, effectiveRange: nil)
         XCTAssertEqual(pq.layout.attributedString.string, "q")
-        XCTAssertTrue(LoomFont.stored(attrs[.font])?.isItalic == true)
+        XCTAssertTrue(LoomFont.attribute(attrs[.font])?.isItalic == true)
         #if os(macOS)
         XCTAssertEqual((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .center)
         #else
@@ -61,7 +61,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         XCTAssertFalse(a.attributes.bold || a.attributes.italic || a.attributes.foreground != nil)
 
         let attrs = pq.authorLayout.attributedString.attributes(at: 0, effectiveRange: nil)
-        let font = LoomFont.stored(attrs[.font])
+        let font = LoomFont.attribute(attrs[.font])
         XCTAssertTrue(font?.isBold == true)
         XCTAssertTrue(font?.isItalic == true)
         #if os(macOS)
@@ -137,9 +137,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
             { pressReturn($0, keyCode: 76) },
             { $0.insertNewline(nil) },
         ]
-        #if os(macOS)
-        triggers.append { $0.view.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
-        #endif
+        triggers.append { XCTAssertTrue($0.performCommand("insertNewline:")) }
         for (offset, expected) in [(0, "\nQuote"), (2, "Qu\note"), (5, "Quote\n")] {
             for trigger in triggers {
                 let (c, q) = canvas(author: "Ada")

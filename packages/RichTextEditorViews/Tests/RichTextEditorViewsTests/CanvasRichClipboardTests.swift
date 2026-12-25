@@ -175,7 +175,6 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         XCTAssertEqual(paras(v).flatMap(\.runs).map(\.text).joined(), "keep")
     }
 
-    #if os(macOS)
     func testEditorFacadeForwardsPasteContextAndCanClearIt() {
         let editor = RichTextEditorView(frame: .zero)
         let pb = FakePasteboard()
@@ -190,5 +189,4 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         editor.paste()
         XCTAssertEqual(contexts, 1)
     }
-    #endif
 }
