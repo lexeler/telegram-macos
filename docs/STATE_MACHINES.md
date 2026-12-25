@@ -1037,6 +1037,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 - **V2.** The segments hold everything that was recorded before the movie is joined or sent.
 - **V3.** `pausing` ends in `paused`, `finished`, `stopped` or `failed`.
 - **V4.** `finished`, `stopped` and `failed` always emit `closeCapture`, so the camera light goes off.
+- **V5.** A recording that lost a part emits `notStored` once, with the seconds that are left, or without them when nothing is.
 
 **Transitions**
 
@@ -1057,11 +1058,15 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 | `stop` with less than 0.5 s | any before the end | stopped |
 | `cancel` | any before the end | stopped |
 | `cancel` | finished | finished, but the file is removed with the pipeline |
-| `failure` (permission refused, no device, write error, join failed) | any before the end | failed |
+| `failure` (permission refused, no device) | idle, starting | failed |
+| `failure` (write error) | recording, pausing | paused with the finished segments, `notStored`, the capture closes, `resume` is refused; failed with `notStored` when they are shorter than 0.5 s |
+| `failure` (write error) | stopping | the same, but finished instead of paused |
+| `failure` | paused | paused, the capture closes |
+| `joined` without a movie | pausing, stopping | paused or finished with the longest segment, `notStored`; failed when it is shorter than 0.5 s |
 
 Hiding the app sends no event; recording goes on. The movie: H.264, 300 × 300 (`videoMessageSide`), 1000 kbit/s, mirrored; AAC mono 44.1 kHz, 64 kbit/s; MP4, identity transform. The first 10 samples are skipped, the file starts at the first picture, and segments are joined and trimmed without encoding again.
 
-Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
+Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipelineTests`, `VideoRecorderLossTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
 
 **Violations of the old pipeline:** MEDIA-B5 (V2) and MEDIA-B6 (V1/V3), both fixed.
 
@@ -3087,11 +3092,24 @@ A loaded contents is kept while it is the current conversation, written to by a 
 | Released, alive | `contents(id)` | — | Same object back to the strong table |
 | Released, alive | Last holder lets go | — | Deinit (never with unsaved records, see the unsaved hold) |
 | Any | AI storage unlocks (`setLocked(false)`) | — | Flush every history saver, then post `didUnlock`; `reloadIfUnavailable()` also flushes its file's saver before reading, so a contents opened while locked reloads the writes made during the lock |
-| Held or released | Delete, prune, fresh-chat cleanup, temporary discard | — | Remove from both tables, then remove its files |
+| Held or released | Delete, prune, fresh-chat cleanup, temporary discard | — | Remove from both tables, then remove its files. The tab, the floating assistant and the screens that remember the chat forget it |
 
-Launch: `init` reads only `conversations.json` (titles, previews, unread) and starts `AIAssistantHistory.probe` on a utility queue for every non-temporary conversation (blank, empty, and for regular chats whether an interrupted turn, running task or live loop needs its contents). The probe answers seed the stored blank/empty answers only for conversations not created, deleted or reloaded since the probe started. Then the launch fresh chat is chosen exactly as before (reuse the newest blank chat without a project, discard other blank chats, resetting the harness for the unloaded ones), unless the user already picked or opened a chat (`select`, `open`, a notification click) or a chat is on screen (any loaded contents with viewers); the floating assistant's window attach settles first, before it reads its stored conversation (`AIAssistantLaunchChat`). Regular chats that need attention are loaded so their turns resume as before. `current`, the sidebar and the floating assistant settle the fresh chat synchronously if they need it before the probe returns, and pruning requested by the tab during the probe runs after it.
+Launch: `init` reads only `conversations.json` (titles, previews, unread) and starts `AIAssistantHistory.probe` on a utility queue for every non-temporary conversation (blank, empty, and for regular chats whether an interrupted turn, running task or live loop needs its contents). The probe answers seed the stored blank/empty answers only for conversations not created, deleted or reloaded since the probe started. Then the launch fresh chat is chosen (reuse the newest blank chat without a project, discard other blank chats, resetting the harness for the unloaded ones), unless the user already picked or opened a chat (`select`, `open`, a notification click) or a chat is on screen (any loaded contents with viewers); the floating assistant's window attach settles first, before it reads its stored conversation (`AIAssistantLaunchChat`). Regular chats that need attention are loaded so their turns resume as before. `current`, the sidebar and the floating assistant settle the fresh chat synchronously if they need it before the probe returns, and pruning requested by the tab during the probe runs after it.
 
-Tests: scratch XCTest lab compiling the real `AIAssistantLoadedChats.swift`, `AIAssistantHistoryProbe.swift`, `AIAssistantHistory.swift` and `AIAssistantEncryptedStorage.swift` against stub modules (`AIAssistantLoadedChatsTests`, `AIAssistantLoadedChatsControlTests`, `AIAssistantHistoryProbeTests`, `AIAssistantReleaseHoldsTests`: lock-time writes are never released and survive reopen, a chat opened while locked reloads them on unlock, reload flushes a pending write first, the retry hold, the launch-chat decision).
+Which chats exist is decided in the portable target `AssistantRules`; `AIAssistantChats` passes the facts in and carries out the edits that come back.
+
+| Event | Rule (`AssistantChatList`, `AssistantGroupList`) |
+|---|---|
+| New chat, launch | Reuse the newest blank chat of the project. A chat with an attachment or an unread report is not blank. A blank chat that another place shows (the window, the floating assistant, an editor) is never removed, and reused only while it has nothing in it. The assistant of a screen never takes a chat that is on screen elsewhere |
+| Sidebar opens | One blank chat stays for every project, and all that are on screen |
+| Temporary chat | It goes when it is neither current nor on screen. A new one replaces only the one of its own place |
+| Chat deleted | Every place that showed it gets another chat |
+| Groups loaded | Every group has a chat, chats of groups that are gone become ordinary, removals that Dictator has not confirmed are sent again |
+| Group saved | Only this group is touched; without a loaded list nothing is known about the others |
+| Groups not loaded | Again after 2, 4, 8, 16, 32 and 60 s; a reconnect starts the pauses again |
+| Event with a chat key | The chat with exactly this key, else the general chat. For the key of a temporary chat that is gone only messages go there, progress is dropped |
+
+Tests: `python3 tools/test-linux-parsers AssistantRulesTests` for the rules; scratch XCTest lab compiling the real `AIAssistantLoadedChats.swift`, `AIAssistantHistoryProbe.swift`, `AIAssistantHistory.swift` and `AIAssistantEncryptedStorage.swift` against stub modules (`AIAssistantLoadedChatsTests`, `AIAssistantLoadedChatsControlTests`, `AIAssistantHistoryProbeTests`, `AIAssistantReleaseHoldsTests`: lock-time writes are never released and survive reopen, a chat opened while locked reloads them on unlock, reload flushes a pending write first, the retry hold, the launch-chat decision).
 
 ### Mini App secrets
 
