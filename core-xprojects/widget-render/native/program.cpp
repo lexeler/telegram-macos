@@ -20,7 +20,7 @@ struct widget_render {
 
 namespace {
 
-constexpr double MAXIMUM_WIDTH = 4096, MAXIMUM_SCALE = 4, MAXIMUM_PLACE = 1 << 20;
+constexpr double MAXIMUM_WIDTH = 4096, MAXIMUM_HEIGHT = 16384, MAXIMUM_SCALE = 4, MAXIMUM_PLACE = 1 << 20;
 
 /// Runs `body` on the renderer. An exception ends the widget and never leaves this library.
 template <typename Body>
@@ -50,6 +50,9 @@ widget_render* widget_render_new(double width, double scale, bool dark) {
     if (!fits(width, MAXIMUM_WIDTH) || width <= 0 || !fits(scale, MAXIMUM_SCALE) || scale < 1) return nullptr;
     auto widget = std::make_unique<widget_render>();
     widget->host = widget_renderer::new_host(widget_renderer::new_platform(), width, scale, dark);
+    // The app limits the height of a bubble itself.
+    std::vector<twidget::Json> out;
+    widget->host->renderer().set_max_height(MAXIMUM_HEIGHT, out);
     return widget.release();
 }
 

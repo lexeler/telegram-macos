@@ -41,6 +41,7 @@ impl Numbers {
 
 #[test]
 fn damaged_messages_are_refused_or_drawn() {
+    const CHARACTERS: &[u8] = b" \"{}[],:0129.-eabcdef%#()";
     const PIECES: [&str; 16] = ["0", "-1", "2147483647", "-2147483647", "1e9", "0.0000001", "\"\"", "\"1e300px\"", "\"calc(1px / 0)\"", "null", "[]", "{}", "\"url(#a)\"", "\"-5\"", "\"\\ud800\"", "\"NaN\""];
     let rounds = std::env::var("WIDGET_ROUNDS").ok().and_then(|rounds| rounds.parse().ok()).unwrap_or(300);
     let (messages, mut numbers) = (messages(), Numbers(0x9E37_79B9_7F4A_7C15));
@@ -52,7 +53,7 @@ fn damaged_messages_are_refused_or_drawn() {
             for _ in 0..numbers.next(4) {
                 let at = numbers.next(bytes.len());
                 match numbers.next(4) {
-                    0 => bytes[at] = b" \"{}[],:0129.-eabcdef%#()"[numbers.next(26)],
+                    0 => bytes[at] = CHARACTERS[numbers.next(CHARACTERS.len())],
                     1 => drop(bytes.drain(at..(at + 1 + numbers.next(12)).min(bytes.len()))),
                     // A value in place of another.
                     _ => {

@@ -2,17 +2,20 @@ use crate::{
     ffi::{Color, Shape, Stop, Stroke},
     fonts::Platform,
 };
+use std::sync::Arc;
 use tiny_skia::{
     BlendMode, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapPaint, Point, RadialGradient, Rect, Shader,
     SpreadMode, StrokeDash, SweepGradient, Transform,
 };
 
-/// The bitmaps of open groups and filters together, in frames: past it a group is drawn without one.
-const MAXIMUM_LAYERS: usize = 8;
-/// Open groups and clips; what goes deeper is not drawn.
+/// The frame and the bitmaps of open groups, filters and clips together. Past it a group is drawn without its opacity or
+/// filter, and what an unaffordable clip should cut is not drawn.
+const MAXIMUM_BYTES: usize = 160 << 20;
+/// Open groups; what goes deeper is not drawn.
 const MAXIMUM_DEPTH: usize = 512;
 const MAXIMUM_SIDE: u32 = 1 << 14;
-const MAXIMUM_PIXELS: u64 = 1 << 26;
+/// As many as a frame may bring to the app.
+const MAXIMUM_PIXELS: u64 = 1 << 23;
 
 /// What closing a group or a filter gives back.
 struct Layer {
@@ -21,16 +24,19 @@ struct Layer {
     below: Option<(Pixmap, f32)>,
     is_hidden: bool,
     clips: usize,
+    refused_clips: usize,
 }
 
 /// Draws one display list into premultiplied RGBA.
 pub struct Painter {
     pixels: Pixmap,
     transform: Transform,
-    clips: Vec<Option<Mask>>,
+    /// Without a mask nothing is cut.
+    clips: Vec<Option<Arc<Mask>>>,
     layers: Vec<Layer>,
     is_hidden: bool,
-    too_deep: usize,
+    /// Clips there was no room for: nothing is drawn while one is open.
+    refused_clips: usize,
 }
 
 pub(crate) fn new_painter(width: u32, height: u32, scale: f32, top: f32) -> Box<Painter> {
@@ -38,7 +44,7 @@ pub(crate) fn new_painter(width: u32, height: u32, scale: f32, top: f32) -> Box<
     let pixels = Pixmap::new(width, height).filter(|_| fits).unwrap_or_else(|| Pixmap::new(1, 1).expect("a pixel"));
     // `top`: the first row of the document that is seen, in device px.
     let base = Transform::from_row(scale, 0.0, 0.0, scale, 0.0, -top);
-    Box::new(Painter { pixels, transform: base, clips: Vec::new(), layers: Vec::new(), is_hidden: !fits, too_deep: 0 })
+    Box::new(Painter { pixels, transform: base, clips: Vec::new(), layers: Vec::new(), is_hidden: !fits, refused_clips: 0 })
 }
 
 fn color(color: &Color) -> tiny_skia::Color {
@@ -145,40 +151,55 @@ pub(crate) fn gradient(kind: u8, at: &[f32], list: &[Stop], transform: Transform
 impl Painter {
     pub fn data(&self) -> &[u8] { self.pixels.data() }
 
+    fn is_drawing(&self) -> bool { !self.is_hidden && self.refused_clips == 0 }
+
+    /// Whether `count` more bytes fit beside the bitmaps that are open now.
+    fn has_room(&self, count: usize) -> bool {
+        let bitmaps = 1 + self.layers.iter().filter(|layer| layer.below.is_some()).count();
+        let mut masks: Vec<_> = self.clips.iter().flatten().map(Arc::as_ptr).collect();
+        masks.dedup();
+        bitmaps * self.pixels.data().len() + masks.len() * self.pixels.data().len() / 4 + count <= MAXIMUM_BYTES
+    }
+
+    fn clip(&self) -> Option<&Mask> { self.clips.last().and_then(Option::as_deref) }
+
     fn fill(&mut self, path: &Path, paint: &Paint, rule: FillRule) {
-        if self.is_hidden { return }
-        self.pixels.fill_path(path, paint, rule, self.transform, self.clips.last().and_then(Option::as_ref));
+        if !self.is_drawing() { return }
+        self.pixels.fill_path(path, paint, rule, self.transform, self.clips.last().and_then(Option::as_deref));
     }
 
     fn stroke(&mut self, path: &Path, paint: &Paint, stroke: &tiny_skia::Stroke) {
-        if self.is_hidden || stroke.width <= 0.0 { return }
-        self.pixels.stroke_path(path, paint, stroke, self.transform, self.clips.last().and_then(Option::as_ref));
+        if !self.is_drawing() || stroke.width <= 0.0 { return }
+        self.pixels.stroke_path(path, paint, stroke, self.transform, self.clips.last().and_then(Option::as_deref));
     }
 
     /// Draws with the background layer's own clip, when it has one.
     fn clipped(&mut self, shape: &Shape, draw: impl FnOnce(&mut Self)) {
-        if self.is_hidden { return }
+        if !self.is_drawing() { return }
         if !shape.has_clip { return draw(self) }
         let Some(clip) = rect(shape.clip[0], shape.clip[1], shape.clip[2], shape.clip[3]) else { return };
-        self.intersect(Some(PathBuilder::from_rect(clip)), FillRule::Winding);
+        if !self.intersect(Some(PathBuilder::from_rect(clip)), FillRule::Winding) { return }
         draw(self);
         self.clips.pop();
     }
 
-    /// Pushes the current clip cut to `path`; nothing is left of it without a path.
-    fn intersect(&mut self, path: Option<Path>, rule: FillRule) {
-        let mask = match (self.clips.last().cloned().flatten(), &path) {
-            (Some(mut mask), Some(path)) => {
-                mask.intersect_path(path, rule, true, self.transform);
-                Some(mask)
-            }
-            (None, Some(path)) => Mask::new(self.pixels.width(), self.pixels.height()).map(|mut mask| {
-                mask.fill_path(path, rule, true, self.transform);
-                mask
-            }),
-            (_, None) => Mask::new(self.pixels.width(), self.pixels.height()),
-        };
-        self.clips.push(mask);
+    /// Pushes the current clip cut to `path`; nothing is left of it without a path. False when there is no room for it.
+    fn intersect(&mut self, path: Option<Path>, rule: FillRule) -> bool {
+        let (width, height) = (self.pixels.width(), self.pixels.height());
+        // A box around the whole frame cuts nothing: the clip stays the one before.
+        let whole = path.as_ref().filter(|path| path.len() == 5 && self.transform.is_scale_translate() && **path == PathBuilder::from_rect(path.bounds()));
+        if whole.and_then(|path| path.bounds().transform(self.transform)).is_some_and(|b| b.left() <= 0.0 && b.top() <= 0.0 && b.right() >= width as f32 && b.bottom() >= height as f32) {
+            self.clips.push(self.clips.last().cloned().flatten());
+            return true;
+        }
+        if !self.has_room(self.pixels.data().len() / 4) { return false }
+        let Some(mut mask) = Mask::new(width, height) else { return false };
+        if let Some(path) = &path {
+            mask.fill_path(path, rule, true, self.transform);
+            if let Some(before) = self.clip() { multiply(&mut mask, before) }
+        }
+        self.clips.push(Some(Arc::new(mask)));
+        true
     }
 
     pub(crate) fn fill_rect(&mut self, shape: &Shape, color: &Color) {
@@ -220,27 +241,25 @@ impl Painter {
     }
 
     pub(crate) fn text(&mut self, platform: &mut Platform, font: i32, text: &[u8], x: f32, y: f32, color: &Color) {
-        if self.is_hidden { return }
-        platform.draw(font, text, self.transform.pre_translate(x, y), &solid(color), None, &mut self.pixels, self.clips.last().and_then(Option::as_ref));
+        if !self.is_drawing() { return }
+        platform.draw(font, text, self.transform.pre_translate(x, y), &solid(color), None, &mut self.pixels, self.clips.last().and_then(Option::as_deref));
     }
 
     pub(crate) fn clip_push(&mut self, shape: &Shape, steps: &[u8], points: &[f32], is_even_odd: bool) {
-        if self.clips.len() + self.too_deep >= MAXIMUM_DEPTH { return self.too_deep += 1 }
         let path = if steps.is_empty() { rounded(shape) } else { geometry(steps, points) };
-        self.intersect(path, if is_even_odd { FillRule::EvenOdd } else { FillRule::Winding });
+        if self.refused_clips > 0 || !self.intersect(path, if is_even_odd { FillRule::EvenOdd } else { FillRule::Winding }) { self.refused_clips += 1 }
     }
 
     pub(crate) fn clip_pop(&mut self) {
-        if self.too_deep > 0 { return self.too_deep -= 1 }
+        if self.refused_clips > self.layers.last().map_or(0, |layer| layer.refused_clips) { return self.refused_clips -= 1 }
         if self.clips.len() > self.layers.last().map_or(0, |layer| layer.clips) { self.clips.pop(); }
     }
 
     pub(crate) fn group_push(&mut self, matrix: &[f32; 6], opacity: f32, is_hidden: bool) {
         let [a, b, c, d, x, y] = *matrix;
-        let open = self.layers.iter().filter(|layer| layer.below.is_some()).count();
-        let below = if opacity < 1.0 && !self.is_hidden && open < MAXIMUM_LAYERS { Pixmap::new(self.pixels.width(), self.pixels.height()) } else { None };
+        let below = if opacity < 1.0 && self.is_drawing() && self.has_room(self.pixels.data().len()) { Pixmap::new(self.pixels.width(), self.pixels.height()) } else { None };
         let below = below.map(|empty| (std::mem::replace(&mut self.pixels, empty), opacity.clamp(0.0, 1.0)));
-        self.layers.push(Layer { transform: self.transform, below, is_hidden: self.is_hidden, clips: self.clips.len() });
+        self.layers.push(Layer { transform: self.transform, below, is_hidden: self.is_hidden, clips: self.clips.len(), refused_clips: self.refused_clips });
         self.transform = self.transform.pre_concat(Transform::from_row(a, b, c, d, x, y));
         self.is_hidden |= is_hidden || opacity <= 0.0 || !self.transform.is_finite() || self.layers.len() > MAXIMUM_DEPTH;
     }
@@ -248,7 +267,7 @@ impl Painter {
     pub(crate) fn group_pop(&mut self) {
         let Some(layer) = self.layers.pop() else { return };
         self.clips.truncate(layer.clips);
-        (self.transform, self.is_hidden) = (layer.transform, layer.is_hidden);
+        (self.transform, self.is_hidden, self.refused_clips) = (layer.transform, layer.is_hidden, layer.refused_clips);
         if let Some((below, opacity)) = layer.below {
             let above = std::mem::replace(&mut self.pixels, below);
             self.pixels.draw_pixmap(0, 0, above.as_ref(), &PixmapPaint { opacity, ..PixmapPaint::default() }, Transform::identity(), None);
@@ -266,8 +285,7 @@ impl Painter {
     /// Opens a bitmap for what a filter goes over: `with_backdrop` with what is painted so far, else empty.
     pub(crate) fn filter_push(&mut self, with_backdrop: bool) {
         self.group_push(&[1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 1.0, false);
-        let open = self.layers.iter().filter(|layer| layer.below.is_some()).count();
-        if self.is_hidden || open >= MAXIMUM_LAYERS { return }
+        if !self.is_drawing() || !self.has_room(self.pixels.data().len()) { return }
         let above = if with_backdrop { Some(self.pixels.clone()) } else { Pixmap::new(self.pixels.width(), self.pixels.height()) };
         if let (Some(above), Some(layer)) = (above, self.layers.last_mut()) { layer.below = Some((std::mem::replace(&mut self.pixels, above), 1.0)) }
         // The clip around a filter cuts its result, not what goes into it.
@@ -283,12 +301,12 @@ impl Painter {
     pub(crate) fn filter_pop(&mut self, shape: &Shape, is_backdrop: bool) {
         let Some(layer) = self.layers.pop() else { return };
         self.clips.truncate(layer.clips);
-        (self.transform, self.is_hidden) = (layer.transform, layer.is_hidden);
+        (self.transform, self.is_hidden, self.refused_clips) = (layer.transform, layer.is_hidden, layer.refused_clips);
         let Some((below, _)) = layer.below else { return };
         let above = std::mem::replace(&mut self.pixels, below);
-        self.intersect(rounded(shape), FillRule::Winding);
+        if !self.intersect(rounded(shape), FillRule::Winding) { return }
         let how = PixmapPaint { blend_mode: if is_backdrop { BlendMode::Source } else { BlendMode::SourceOver }, ..PixmapPaint::default() };
-        self.pixels.draw_pixmap(0, 0, above.as_ref(), &how, Transform::identity(), self.clips.last().and_then(Option::as_ref));
+        self.pixels.draw_pixmap(0, 0, above.as_ref(), &how, Transform::identity(), self.clips.last().and_then(Option::as_deref));
         self.clips.pop();
     }
 
@@ -303,7 +321,7 @@ impl Painter {
 
     pub(crate) fn shadow(&mut self, shape: &Shape, color: &Color, at: &[f32; 4], is_inset: bool) {
         let [dx, dy, blur, spread] = *at;
-        let (Some(border), false) = (rounded(shape), self.is_hidden || !at.iter().all(|value| value.is_finite())) else { return };
+        let (Some(border), false) = (rounded(shape), !self.is_drawing() || !at.iter().all(|value| value.is_finite())) else { return };
         let grown = if is_inset { -spread } else { spread };
         let cast = rounded(&Shape {
             x: shape.x + dx - grown,
@@ -323,7 +341,7 @@ impl Painter {
         // An outer shadow is not drawn under its box, an inset one only inside it.
         if !is_inset { inside.invert() }
         multiply(&mut mask, &inside);
-        if let Some(clip) = self.clips.last().and_then(Option::as_ref) { multiply(&mut mask, clip) }
+        if let Some(clip) = self.clips.last().and_then(Option::as_deref) { multiply(&mut mask, clip) }
         let Some(all) = rect(0.0, 0.0, width as f32, height as f32) else { return };
         self.pixels.fill_rect(all, &solid(color), Transform::identity(), Some(&mask));
     }

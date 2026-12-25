@@ -4,7 +4,8 @@ use cosmic_text::{
 };
 use std::{
     collections::HashMap,
-    path::Path,
+    fs,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use tiny_skia::{FillRule, FilterQuality, Mask, Paint, Path as Outline, PathBuilder, Pixmap, PixmapPaint, Shader, Stroke, Transform};
@@ -15,11 +16,16 @@ const MONOSPACE: [&str; 5] = ["Noto Sans Mono", "DejaVu Sans Mono", "Liberation 
 const EMOJI: [&str; 5] = ["Noto Color Emoji", "Apple Color Emoji", "Twemoji", "JoyPixels", "OpenMojiColor"];
 
 const MAXIMUM_FACES: usize = 2048;
+/// The mapped font files together: a mapping counts towards the memory a helper may have.
+const MAXIMUM_FONT_BYTES: u64 = 256 << 20;
 const MAXIMUM_FONTS: usize = 4096;
 const MAXIMUM_SIZE: f32 = 4096.0;
 /// Longer text is measured in pieces, so one call never shapes more than this at once.
 const MAXIMUM_PIECE: usize = 1 << 14;
-const MAXIMUM_GLYPHS: usize = 4096;
+/// The kept glyphs of one widget together.
+const MAXIMUM_GLYPH_BYTES: usize = 16 << 20;
+/// Coloured glyphs are kept no larger than this and scaled when they are drawn.
+const MAXIMUM_PICTURE_SIZE: f32 = 256.0;
 
 static SHARED: Mutex<Option<FontSystem>> = Mutex::new(None);
 
@@ -31,10 +37,25 @@ pub fn prepare<P: AsRef<Path>>(directories: &[P], locale: &str) -> usize {
         database.load_fonts_dir(directory);
     }
     let mut system = FontSystem::new_with_locale_and_db(locale.to_owned(), database);
-    let faces: Vec<_> = system.db().faces().map(|face| (face.id, face.weight)).collect();
-    let mut kept = 0;
-    for (id, weight) in faces {
-        if kept < MAXIMUM_FACES && system.get_font(id, weight).is_some() { kept += 1 } else { system.db_mut().remove_face(id) }
+    // The app's own families first, then the small files, so that a large collection leaves room for them.
+    let mut faces: Vec<_> = system
+        .db()
+        .faces()
+        .map(|face| {
+            let fontdb::Source::File(path) = &face.source else { return (true, u64::MAX, PathBuf::new(), face.id, face.weight) };
+            let is_own = face.families.iter().any(|(name, _)| [&SANS[..], &SERIF, &MONOSPACE, &EMOJI].iter().any(|names| names.contains(&name.as_str())));
+            (!is_own, fs::metadata(path).map_or(u64::MAX, |file| file.len()), path.clone(), face.id, face.weight)
+        })
+        .collect();
+    faces.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
+    let (mut kept, mut bytes, mut last) = (0, 0, None);
+    for (_, size, path, id, weight) in faces {
+        let more = if last.as_ref() == Some(&path) { 0 } else { size };
+        if kept < MAXIMUM_FACES && more <= MAXIMUM_FONT_BYTES - bytes && system.get_font(id, weight).is_some() {
+            (kept, bytes, last) = (kept + 1, bytes + more, Some(path));
+        } else {
+            system.db_mut().remove_face(id);
+        }
     }
     *SHARED.lock().unwrap_or_else(PoisonError::into_inner) = Some(system);
     kept
@@ -66,12 +87,24 @@ enum Glyph {
     Empty,
 }
 
+impl Glyph {
+    fn bytes(&self) -> usize {
+        size_of::<(CacheKey, Glyph)>()
+            + match self {
+                Glyph::Outline(outline) => outline.len() + size_of_val(outline.points()),
+                Glyph::Picture(picture, ..) => picture.data().len(),
+                Glyph::Empty => 0,
+            }
+    }
+}
+
 /// The fonts of one widget, by the handles the renderer holds.
 #[derive(Default)]
 pub struct Platform {
     fonts: HashMap<i32, Font>,
     last: i32,
     glyphs: HashMap<CacheKey, Glyph>,
+    glyph_bytes: usize,
     pub(crate) images: HashMap<i32, Arc<Pixmap>>,
     pub(crate) canvases: HashMap<i32, Canvas>,
 }
@@ -120,16 +153,24 @@ impl Platform {
             for layout in shaped.layout(font.size, None, Wrap::None, None, None, Hinting::Disabled) {
                 for glyph in &layout.glyphs {
                     let key = CacheKey::new(glyph.font_id, glyph.glyph_id, font.size, (0.0, 0.0), glyph.font_weight, glyph.cache_key_flags | CacheKeyFlags::DISABLE_HINTING).0;
-                    if self.glyphs.len() >= MAXIMUM_GLYPHS { self.glyphs.clear() }
                     let place = transform.pre_translate(left + glyph.x + glyph.x_offset * font.size, glyph.y - glyph.y_offset * font.size);
-                    match self.glyphs.entry(key).or_insert_with(|| load(key, system)) {
+                    let found = match self.glyphs.get(&key) {
+                        Some(found) => found.clone(),
+                        None => {
+                            let loaded = load(key, system);
+                            keep(&mut self.glyphs, &mut self.glyph_bytes, key, loaded.clone());
+                            loaded
+                        }
+                    };
+                    match found {
                         Glyph::Outline(outline) => match stroke {
-                            Some(stroke) => pixels.stroke_path(outline, paint, stroke, place, clip),
-                            None => pixels.fill_path(outline, paint, FillRule::Winding, place, clip),
+                            Some(stroke) => pixels.stroke_path(&outline, paint, stroke, place, clip),
+                            None => pixels.fill_path(&outline, paint, FillRule::Winding, place, clip),
                         },
                         Glyph::Picture(picture, x, y) => {
                             let how = PixmapPaint { opacity, blend_mode: paint.blend_mode, quality: FilterQuality::Bilinear };
-                            pixels.draw_pixmap(*x, *y, (**picture).as_ref(), &how, place, clip);
+                            let scale = font.size.max(MAXIMUM_PICTURE_SIZE) / MAXIMUM_PICTURE_SIZE;
+                            pixels.draw_pixmap(x, y, (*picture).as_ref(), &how, place.pre_scale(scale, scale), clip);
                         }
                         Glyph::Empty => {}
                     }
@@ -140,9 +181,17 @@ impl Platform {
     }
 }
 
+/// Keeps a glyph for the next paint; the ones before make room when there is none.
+fn keep(glyphs: &mut HashMap<CacheKey, Glyph>, bytes: &mut usize, key: CacheKey, glyph: Glyph) {
+    if *bytes + glyph.bytes() > MAXIMUM_GLYPH_BYTES { (*glyphs, *bytes) = (HashMap::new(), 0) }
+    *bytes += glyph.bytes();
+    glyphs.insert(key, glyph);
+}
+
 fn load(key: CacheKey, system: &mut FontSystem) -> Glyph {
     let mut cache = SwashCache::new();
-    if let Some(image) = cache.get_image_uncached(system, key).filter(|image| image.content == SwashContent::Color) {
+    let small = CacheKey { font_size_bits: f32::from_bits(key.font_size_bits).min(MAXIMUM_PICTURE_SIZE).to_bits(), ..key };
+    if let Some(image) = cache.get_image_uncached(system, small).filter(|image| image.content == SwashContent::Color) {
         let mut data = image.data;
         premultiply(&mut data);
         let picture = tiny_skia::IntSize::from_wh(image.placement.width, image.placement.height).and_then(|size| Pixmap::from_vec(data, size));
@@ -226,4 +275,21 @@ fn parse_features(list: &str) -> FontFeatures {
         if let (Ok(tag), Ok(value)) = (<&[u8; 4]>::try_from(tag.trim().as_bytes()), value.trim().parse()) { features.set(FeatureTag::new(tag), value); }
     }
     features
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kept_glyphs_stay_within_their_bytes() {
+        let (mut glyphs, mut bytes) = (HashMap::new(), 0);
+        for index in 0..100 {
+            let key = CacheKey::new(fontdb::ID::dummy(), index, 12.0, (0.0, 0.0), Weight::NORMAL, CacheKeyFlags::empty()).0;
+            keep(&mut glyphs, &mut bytes, key, Glyph::Picture(Arc::new(Pixmap::new(512, 512).unwrap()), 0, 0));
+            let held: usize = glyphs.values().map(Glyph::bytes).sum();
+            assert!(held == bytes && held <= MAXIMUM_GLYPH_BYTES && glyphs.contains_key(&key), "{held} bytes in {} glyphs", glyphs.len());
+        }
+        assert!(glyphs.len() > 1);
+    }
 }
