@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 import LockdownMode
 import TelegramContext
+import TelegramLinks
 import InAppSettings
 import LockdownDialogs
 import AppAnalytics
@@ -148,7 +149,7 @@ final class PaymentWebPage {
                 return
             }
             if self.verification, let host = navigation.url?.host {
-                if host == PaymentsHooks.shared.meUrlHost() || host == "telegram.me" {
+                if host == PaymentsHooks.shared.meUrlHost() || isTelegramWebHost(host) {
                     let done = self.changed
                     self.finish()
                     decision(false)

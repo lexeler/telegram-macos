@@ -37,6 +37,7 @@ let deps: [(String, String)] = [
     ("TelegramHelpers", "../TelegramHelpers"),
     ("AppAnalytics", "../AppAnalytics"),
     ("LockdownMode", "../LockdownMode"),
+    ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
 ]
 

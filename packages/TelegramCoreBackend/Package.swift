@@ -39,6 +39,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "TelegramLinks", path: "../TelegramLinks"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "WalletContext", path: "../../submodules/telegram-ios/submodules/WalletContext"),
@@ -54,6 +55,7 @@ let package = Package(
                 .product(name: "EmojiCatalog", package: "EmojiCatalog"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramLinks", package: "TelegramLinks"),
             ]
         ),
         .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
@@ -100,7 +102,7 @@ let package = Package(
 )
 
 let engineModules = ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"]
-let portableModules = ["FoundationUtils", "InAppSettings", "PlatformServices", "Strings", "TelegramMediaResources", "ThemeSettings"]
+let portableModules = ["FoundationUtils", "InAppSettings", "PlatformServices", "Strings", "TelegramMediaResources", "ThemeSettings", "TelegramLinks"]
 let portableDependencies: [Target.Dependency] = engineModules.map { .product(name: $0, package: "TelegramEngine") }
     + portableModules.map { .product(name: $0, package: $0) }
     + [
