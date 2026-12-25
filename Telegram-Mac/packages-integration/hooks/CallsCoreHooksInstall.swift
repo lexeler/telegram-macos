@@ -1,36 +1,14 @@
-import SwiftSignalKit
-import TelegramCallsCore
-import TelegramMedia
-import TelegramContext
+import AppWiring
 import CallsUI
-import CallVideoLayer
-import LoomCore
-import LoomUI
+import GroupCallScreenUI
+import TelegramContext
 
-func installCallsCoreUIHooks() {
-    installCallsCoreHooks(.init(presentScreenCapturePicker: { devices, microIsOff, context, select in
+extension SharedAccountContext: PhoneCallScreenHost {}
+
+func installCallUIHooks() {
+    installCalls(shared: { appDelegate?.sharedApplicationContextValue?.sharedContext }, accountContext: { appDelegate?.accountContext(for: $0) }, activeWindow: { appDelegate?.activeContext(for: nil)?.window }, started: observeAIAssistantCall, pickScreen: { devices, microIsOff, context, select in
         presentDesktopCapturerWindow(mode: .screencast, select: { select($0.deviceIdKey(), $1) }, devices: devices, microIsOff: microIsOff, context: context)?.window
-    }, showCall: { session in
-        appDelegate?.sharedApplicationContextValue?.sharedContext.showCall(with: session)
-        observeAIAssistantCall(session)
-    }, removeCall: { session in
-        appDelegate?.sharedApplicationContextValue?.sharedContext.removeCall(session)
-    }, accountContext: { recordId in
-        return appDelegate?.accountContext(for: recordId)
-    }, activeWindow: {
-        return appDelegate?.activeContext(for: nil)?.window
-    }, devicesContext: { sharedContext in
-        guard let sharedContext = sharedContext as? SharedAccountContext else {
-            preconditionFailure("devicesContext requires a concrete SharedAccountContext")
-        }
-        return sharedContext.devicesContext
-    }, notice: { window, event, arguments, onResult in
-        showCallNotice(event, arguments, for: window, onResult: onResult)
-    }, isCallVideoOptimized: {
-        CallVideoTuning.isOptimized
-    }, makeVideoSource: { stream in
-        CallVideoPictures(frames: stream)
-    }, streamPlayer: LiveMediaPartsPlayer.self))
+    })
 }
 
 extension AccountContextProtocol {

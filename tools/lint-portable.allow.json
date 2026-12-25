@@ -1,6 +1,4 @@
 {
   "allow": [
-    {"path": "packages/SceneEffects/Sources/InteractiveDiamond/DiamondRenderer.swift", "frameworks": ["Metal"], "reason": "diamond scene effect: compiles the Metal library that refracts the gift diamond texture behind the Loom document"},
-    {"path": "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondLayer.swift", "frameworks": ["Metal"], "reason": "interactive diamond scene effect: Metal textures and the render pass that fill the gift diamond's refraction regions"}
   ]
 }
