@@ -1,0 +1,14 @@
+test "return in the name field finishes the sheet once with the name" {
+    set(name: "Orders")
+    handle("submit", args: ["name"])
+    expectCall("ui.done", args: ["Orders"], count: 1)
+    handle("submit", args: ["name"])
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "return in another field does not finish the sheet" {
+    set(name: "Orders")
+    handle("submit", args: ["other"])
+    expectCall("ui.done", count: 0)
+}

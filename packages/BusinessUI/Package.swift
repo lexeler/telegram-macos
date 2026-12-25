@@ -2,7 +2,22 @@
 
 import PackageDescription
 
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
+let documents: [Target] = !portableOnly ? [] : [
+    .testTarget(
+        name: "BusinessDocumentTests",
+        dependencies: [.product(name: "LoomDocumentTesting", package: "LoomTelegram")]),
+]
+
+let package: Package
+if !portableOnly || hasEngine {
+package = Package(
     name: "BusinessUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -18,7 +33,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"),
     ],
-    targets: [
+    targets: documents + [
         .target(
             name: "BusinessUI",
             dependencies: [
@@ -45,3 +60,6 @@ let package = Package(
             ]),
     ]
 )
+} else {
+package = Package(name: "BusinessUI", dependencies: [.package(name: "LoomTelegram", path: "../LoomTelegram")], targets: documents)
+}

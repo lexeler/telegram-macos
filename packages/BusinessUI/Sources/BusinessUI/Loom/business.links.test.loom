@@ -1,0 +1,79 @@
+test "the add row stops at the limit of links and creates one below it" {
+    set(links: ["ready": true, "limit": 2, "items": [["link": "a", "name": "", "clicks": 0, "text": "", "entities": []], ["link": "b", "name": "", "clicks": 0, "text": "", "entities": []]]])
+    handle("open", args: ["add"])
+    expectCall("ui.toast", count: 1)
+    expectCall("business.createLink", count: 0)
+    set(links: ["ready": true, "limit": 3, "items": [["link": "a", "name": "", "clicks": 0, "text": "", "entities": []], ["link": "b", "name": "", "clicks": 0, "text": "", "entities": []]]])
+    handle("open", args: ["add"])
+    expectCall("business.createLink", count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "nothing is created before the links are loaded" {
+    set(links: ["ready": false, "limit": 5, "items": []])
+    handle("open", args: ["add"])
+    expectCall("business.createLink", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
+test "a link row opens its chat and only a link row has a menu" {
+    handle("open", args: ["https://t.me/m/a"])
+    expectCall("navigate.businessLink", args: ["https://t.me/m/a"], count: 1)
+    handle("menu", args: ["add"])
+    expectCall("ui.menu", count: 0)
+    handle("menu", args: ["https://t.me/m/a"])
+    expectCall("ui.menu", count: 1)
+}
+
+test "a new name is saved only for a link that is still in the list" {
+    set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "", "clicks": 0, "text": "", "entities": []]]])
+    set(renaming: "gone")
+    handle("renamed", args: ["Orders"])
+    expectCall("business.renameLink", count: 0)
+    set(renaming: "a")
+    handle("renamed", args: ["Orders"])
+    expectCall("business.renameLink", args: ["a", "Orders"], count: 1)
+    expect(links.items[0].name == "Orders")
+    expect(renaming == "")
+}
+
+test "a cancelled rename changes nothing" {
+    set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "", "clicks": 0, "text": "", "entities": []]]])
+    set(renaming: "a")
+    handle("renamed", args: [nil])
+    expectCall("business.renameLink", count: 0)
+    expect(links.items[0].name == "")
+}
+
+test "a link is deleted only after the confirmation, and only once" {
+    set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "", "clicks": 0, "text": "", "entities": []], ["link": "b", "name": "", "clicks": 0, "text": "", "entities": []]]])
+    handle("linkAction", args: [["action": "delete", "link": "a"]])
+    expectCall("ui.confirm", count: 1)
+    expectCall("business.deleteLink", count: 0)
+    expect(count(links.items) == 2)
+    handle("removeConfirmed")
+    expectCall("business.deleteLink", args: ["a"], count: 1)
+    expect(count(links.items) == 1 && links.items[0].link == "b")
+    handle("removeConfirmed")
+    expectCall("business.deleteLink", count: 1)
+    expect(count(links.items) == 1)
+}
+
+test "copy and share hand the chosen link on" {
+    handle("linkAction", args: [["action": "copy", "link": "a"]])
+    expectCall("ui.copy", args: ["a", "Copied to Clipboard"], count: 1)
+    handle("linkAction", args: [["action": "share", "link": "a"]])
+    expectCall("ui.share", args: ["a"], count: 1)
+}
+
+test "the explanation needs the phone of the owner and builds links from the prefix" {
+    set(me: ["ready": false, "prefix": "https://t.me/", "displayPrefix": "t.me/", "phone": "15551234567", "username": "loomshop"])
+    expect(info() == "")
+    set(me: ["ready": true, "prefix": "https://t.me/", "displayPrefix": "t.me/", "phone": "", "username": "loomshop"])
+    expect(info() == "")
+    set(me: ["ready": true, "prefix": "https://t.me/", "displayPrefix": "t.me/", "phone": "15551234567", "username": ""])
+    expect(info() != "" && info() != nil)
+    expect(simpleLink("abc") == "[t.me/abc](https://t.me/abc)")
+    expect(displayPrefix("https://t.me/") == "t.me/")
+    expect(displayPrefix("t.me/") == "t.me/")
+}
