@@ -7,8 +7,6 @@ import WidgetRenderCore
 
 /// One widget of the app: its messages go to the renderer, and what the renderer paints goes back as frames.
 final class WidgetSession: WidgetRenderServiceXPC {
-    private static let queue = DispatchQueue(label: "widget.render", qos: .userInitiated)
-
     private let client: WidgetRenderClientChannel
     private let end: () -> Void
     private var renderer: WidgetRenderer?
@@ -21,14 +19,14 @@ final class WidgetSession: WidgetRenderServiceXPC {
     private var sizes = 0
     private var isVisible = true
     private var isDestroyed = false
-    private var timer: DispatchWorkItem?
+    private var timer: Int?
     private var due = Double.infinity
 
     init(client: WidgetRenderClientChannel, end: @escaping () -> Void) { (self.client, self.end) = (client, end) }
 
-    /// Runs `body` on the renderer's queue and shows what came of it. A failure closes the channel, and the app then ends the widget.
+    /// Runs `body` on the renderer's thread and shows what came of it. A failure closes the channel, and the app then ends the widget.
     private func perform(_ body: @escaping (WidgetSession, WidgetRenderer) throws -> Void) {
-        Self.queue.async { [weak self] in
+        WidgetThread.shared.async { [weak self] in
             guard let self, !isDestroyed, let renderer else { return }
             do {
                 try body(self, renderer)
@@ -44,7 +42,7 @@ final class WidgetSession: WidgetRenderServiceXPC {
 
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) {
         guard theme.utf8.count <= 64, let settings = try? JSONDecoder().decode(WidgetRenderSettings.self, from: settings) else { return reply("invalid widget settings") }
-        Self.queue.async { [weak self] in
+        WidgetThread.shared.async { [weak self] in
             guard let self, !isDestroyed, renderer == nil else { return reply("the widget render session is closed or already open") }
             guard WidgetRenderLimits.acceptsSize(width: width, height: 1, scale: scale), let renderer = WidgetRenderer(width: width, scale: scale, isDark: theme == "dark") else {
                 return reply("invalid widget size")
@@ -148,11 +146,11 @@ final class WidgetSession: WidgetRenderServiceXPC {
     }
 
     func shown(frame: Int) { perform { session, _ in session.slots.acknowledge(frame) } }
-    func destroy() { Self.queue.async { self.finish() } }
+    func destroy() { WidgetThread.shared.async { self.finish() } }
 
     private func finish() {
         isDestroyed = true
-        timer?.cancel()
+        timer.map(WidgetThread.shared.cancel)
         (timer, renderer) = (nil, nil)
     }
 
@@ -216,12 +214,11 @@ final class WidgetSession: WidgetRenderServiceXPC {
     private func look(at time: Double) {
         let now = ProcessInfo.processInfo.systemUptime, next = max(now + WidgetFramePacing.retryDelay, time)
         guard next.isFinite, timer == nil || next < due else { return }
-        timer?.cancel()
-        let work = DispatchWorkItem { [weak self] in
+        timer.map(WidgetThread.shared.cancel)
+        due = next
+        timer = WidgetThread.shared.schedule(at: next) { [weak self] in
             self?.timer = nil
             self?.perform { _, _ in }
         }
-        (timer, due) = (work, next)
-        Self.queue.asyncAfter(deadline: .now() + min(next - now, 3600), execute: work)
     }
 }
