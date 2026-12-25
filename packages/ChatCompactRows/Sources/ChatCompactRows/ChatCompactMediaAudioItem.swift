@@ -156,7 +156,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
                 state = local.state
                 pending = local.pending
             } else {
-                let locked = (context.audioTranscriptionTrial.cooldownUntilTime ?? 0) > Int32(Date().timeIntervalSince1970)
+                let locked = (context.audioTranscriptionTrial.cooldownUntilTime ?? 0) > context.timestamp
                 if let current = entry.additionalData.transribeState {
                     state = .state(current)
                 } else if message.audioTranscription != nil {

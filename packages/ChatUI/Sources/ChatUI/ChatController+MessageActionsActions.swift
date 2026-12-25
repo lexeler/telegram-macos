@@ -176,7 +176,7 @@ extension ChatController {
                 }
             } else {
                 
-                let currentTime = Int32(Date().timeIntervalSince1970)
+                let currentTime = context.timestamp
                 if !context.isPremium, message.audioTranscription == nil {
                     if let cooldownUntilTime = context.audioTranscriptionTrial.cooldownUntilTime, cooldownUntilTime > currentTime {
                         let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)

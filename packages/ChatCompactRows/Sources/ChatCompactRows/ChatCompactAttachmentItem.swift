@@ -195,7 +195,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         let color = explicit == .revealed(false) ? grayText : presentation.chat.bubble(incoming, bubbled).text
         let pending = explicit == .loading || result?.isPending == true
         guard let state = finished && (explicit == nil || query != nil) ? TranscribeAudioState.revealed(true) : explicit else {
-            let locked = context.audioTranscriptionTrial.cooldownUntilTime.map { $0 > Int32(Date().timeIntervalSince1970) } ?? false
+            let locked = context.audioTranscriptionTrial.cooldownUntilTime.map { $0 > context.timestamp } ?? false
             return .init(state: result != nil ? .state(.collapsed(true)) : locked ? .locked : .possible, transcript: nil, isPending: pending, fontColor: color, backgroundColor: background)
         }
         let translation = entry.additionalData.transcribeTranslate.flatMap { $0.isEmpty ? nil : $0 }
