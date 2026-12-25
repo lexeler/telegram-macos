@@ -10,6 +10,7 @@ import PlatformServices
 import Postbox
 import Strings
 import TelegramContext
+import TelegramLinks
 
 public final class TelegramStart {
     public struct LinksHandedOver: Error {}
@@ -26,7 +27,10 @@ public final class TelegramStart {
     public static var home: URL { StartFolder.home }
     public static var hasOwnFolder: Bool { StartFolder.name != nil }
 
-    static func isLink(_ argument: String) -> Bool { argument.lowercased().hasPrefix("tg:") }
+    static func isLink(_ argument: String) -> Bool {
+        let link = argument.lowercased()
+        return link.hasPrefix("tg:") || ["https://", "http://"].contains { scheme in telegram_me.contains { link.hasPrefix(scheme + $0) } }
+    }
 
     public static func takeMarkedLinks(from arguments: inout [String]) -> [String] {
         guard let mark = arguments.firstIndex(of: "--") else { return [] }

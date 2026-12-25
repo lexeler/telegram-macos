@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramLinks
 @testable import TelegramStart
 import XCTest
 
@@ -82,6 +83,18 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), written)
     }
 
+    func testATakenWebAddressOpensAsATelegramLink() {
+        for address in ["https://t.me/durov", "HTTP://Telegram.Me/durov", "https://telegram.dog/durov"] {
+            var arguments = [address]
+            let links = TelegramStart.takeLinks(from: &arguments)
+            guard let link = links.first, case let .followResolvedName(_, username, _, _, _) = parseInAppLink(link as NSString, options: .init(hasContext: true, hasOpenInfo: true)) else {
+                XCTFail(address)
+                continue
+            }
+            XCTAssertEqual(username, "durov")
+        }
+    }
+
     func testOnlyALinkThatTheDesktopPassesIsTaken() {
         func take(_ arguments: String...) -> [[String]] {
             var rest = arguments
@@ -90,7 +103,12 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(take("tg://resolve?domain=a"), [["tg://resolve?domain=a"], []])
         XCTAssertEqual(take("TG:resolve", "--wait", "1"), [["TG:resolve"], ["--wait", "1"]])
         XCTAssertEqual(take("--type", "tg://a"), [[], ["--type", "tg://a"]])
-        XCTAssertEqual(take("https://t.me/a"), [[], ["https://t.me/a"]])
+        for link in ["https://t.me/durov", "http://t.me/+a", "https://telegram.me/a", "http://telegram.dog/a?start=b", "HTTPS://T.ME/a"] {
+            XCTAssertEqual(take(link), [[link], []])
+        }
+        for other in ["https://example.com/a", "https://t.me.example.com/a", "https://example.com/t.me/a", "ftp://t.me/a", "t.me/a", "/home/user/t.me/a", "file:///tmp/a"] {
+            XCTAssertEqual(take(other), [[], [other]])
+        }
         XCTAssertEqual(take("tg"), [[], ["tg"]])
         XCTAssertEqual(take(), [[], []])
     }
@@ -102,6 +120,8 @@ final class StartLinksTests: XCTestCase {
         }
         XCTAssertEqual(take("--", "tg://resolve?domain=a"), [["tg://resolve?domain=a"], []])
         XCTAssertEqual(take("--day", "--", "TG:resolve"), [["TG:resolve"], ["--day"]])
+        XCTAssertEqual(take("--", "https://t.me/a", "HTTP://Telegram.Dog/b", "http://telegram.me/c"), [["https://t.me/a", "HTTP://Telegram.Dog/b", "http://telegram.me/c"], []])
+        XCTAssertEqual(take("--", "https://example.com/a", "/home/user/a"), [[], []])
         XCTAssertEqual(take("--day", "--", "--root", "/other", "--production"), [[], ["--day"]])
         XCTAssertEqual(take("tg://a", "--day"), [[], ["tg://a", "--day"]])
         XCTAssertEqual(take("--"), [[], []])
