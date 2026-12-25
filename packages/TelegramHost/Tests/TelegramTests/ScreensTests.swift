@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramUtils
 import XCTest
 
 final class ScreensTests: XCTestCase {
@@ -47,6 +48,15 @@ final class ScreensTests: XCTestCase {
         return (row.first { $0["kind"] as? String == "toggle" }?["value"] as? NSNumber)?.boolValue
     }
 
+    func testTheListOfCountriesIsFoundNextToTheProgram() {
+        XCTAssertTrue(loadCountryCodes().contains { $0.id == "DE" && $0.countryCodes.first?.code == "49" })
+    }
+
+    func testThePhoneStepNamesTheCountryOfAPastedNumber() throws {
+        let page = try page("--tap", "cancel", "--wait", "1", "--commit", "+79990000000", "--wait", "1", shows: "🇷🇺 Russia")
+        XCTAssertTrue(page.contains { $0.filter(\.isNumber) == "9990000000" }, "\(page)")
+    }
+
     func testGeneralSettingsShowTheEnglishStrings() throws {
         let page = try texts(shown("--open", "settings.general"))
         XCTAssertTrue(page.isSuperset(of: ["Power Saving Mode", "Check Spelling While Typing"]), "\(page)")
@@ -55,6 +65,16 @@ final class ScreensTests: XCTestCase {
     func testEscapeKeepsTheFirstPage() throws {
         let page = try texts(shown("--open", "settings.general", "--key", "escape", "--wait", "2"))
         XCTAssertTrue(page.contains("Check Spelling While Typing"), "\(page)")
+    }
+
+    func testAShortcutIsRecordedFromTheKeyboard() throws {
+        let record = ["--open", "settings.shortcuts", "--size", "900x1650", "--tap", "toggle_camera", "--wait", "1"]
+        let recording = "Press a shortcut…", changed = "Reset"
+        XCTAssertTrue(try texts(run(["--day", "--wait", "3"] + record).elements).contains(recording))
+        let set = try texts(run(["--day", "--wait", "3"] + record + ["--key", "ctrl+g", "--wait", "1"]).elements)
+        XCTAssertTrue(set.contains(changed) && !set.contains(recording), "\(set)")
+        let stopped = try texts(run(["--day", "--wait", "3"] + record + ["--key", "escape", "--wait", "1"]).elements)
+        XCTAssertFalse(stopped.contains(changed) || stopped.contains(recording), "\(stopped)")
     }
 
     func testASecondCopyStopsWithoutTouchingTheFolder() throws {
@@ -72,6 +92,36 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(try texts(shown("--open", "settings.general", "--tap", "liteMode", "--wait", "2")).contains(saving))
         let back = try texts(shown("--open", "settings.general", "--tap", "liteMode", "--wait", "2", "--key", "escape", "--wait", "2"))
         XCTAssertTrue(back.contains(general) && !back.contains(saving), "\(back)")
+    }
+
+    func testAnUnknownScreenOfAnOpenedAccountEndsTheProgramToo() throws {
+        let result = try run(["--sample", folder.path, "--open", "no.such.screen", "--wait", "5"])
+        XCTAssertEqual(result.status, 1, result.log)
+        XCTAssertTrue(result.log.contains("no.such.screen can't be opened"), result.log)
+    }
+
+    func testAPageThatNeedsACallerEndsTheProgramToo() throws {
+        let result = try run(["--sample", folder.path, "--open", "peermedia.list", "--wait", "5"])
+        XCTAssertEqual(result.status, 1, result.log)
+        XCTAssertTrue(result.log.contains("peermedia.list can't be opened"), result.log)
+    }
+
+    func testARowWhosePageIsNotInTheProgramSaysSoAndLeavesTheSettingsBehind() throws {
+        let said = "An error occurred. Please try again later."
+        for row in ["clearCache", "changePhoneNumber", "setPasscode"] {
+            let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--tap", row, "--wait", "2"))
+            XCTAssertTrue(page.contains(said) && page.contains("Power Saving Mode"), "\(row): \(page)")
+        }
+    }
+
+    func testACardOpensOverTheSettingsPage() throws {
+        let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--key", "escape", "--wait", "2"))
+        XCTAssertTrue(page.contains("Power Saving Mode"), "\(page)")
+    }
+
+    func testTheAvatarConstructorOpensWithTheScreensOfThePackage() throws {
+        let page = try page("--sample", folder.path, "--open", "avatar.constructor", shows: "Monogram")
+        XCTAssertTrue(page.isSuperset(of: ["Emoji", "Sticker", "Background"]), "\(page)")
     }
 
     func testAChangedSwitchIsKeptForTheNextStart() throws {

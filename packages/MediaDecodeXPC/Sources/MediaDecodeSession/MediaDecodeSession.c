@@ -1,12 +1,14 @@
 #include "MediaDecodeInput.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/avstring.h>
@@ -27,6 +29,14 @@ int32_t MDInputSinkWriteBytes(MDInputSink *sink, const uint8_t *bytes, int64_t l
     return count;
 }
 
+#if !defined(_WIN32)
+int MDFileReadBytes(int fd, int64_t offset, uint8_t *bytes, int count) {
+    ssize_t result;
+    do { result = pread(fd, bytes, count, offset); } while (result < 0 && errno == EINTR);
+    return result < 0 ? AVERROR(errno) : (int)result;
+}
+#endif
+
 int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_t *bytes, int32_t count) {
     MDInputSink sink = { bytes, count, 0 };
     int32_t result = read(context, offset, &sink, count);
@@ -36,7 +46,7 @@ int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_
 
 bool MDInputOptions(AVDictionary **options, bool webM) {
     if (av_dict_set(options, "protocol_whitelist", "", 0) < 0) return false;
-#if defined(__linux__)
+#if !defined(__APPLE__)
     if (av_dict_set(options, "format_whitelist", webM ? "matroska" : "aac,mov,m4v,mp3,ogg,flac,wav,aiff,matroska,mpegts", 0) < 0 ||
         av_dict_set(options, "codec_whitelist", "mjpeg,mjpegb,prores,mpeg4,h264,libvpx-vp9,vp9,hevc,libopus,opus,mp3,mp3float,aac,flac,alac,pcm_s16le,pcm_s24le,pcm_f32le,gsm_ms,vorbis,libdav1d", 0) < 0) {
         av_dict_free(options);
@@ -84,6 +94,7 @@ struct MDSession {
     int64_t nextOutputSample;
     int64_t target;
     AVRational targetUnit;
+    bool checksSeek;
     int stream;
     bool video;
     bool draining;
@@ -109,16 +120,21 @@ static int read_bytes(void *opaque, uint8_t *buffer, int count) {
     MDSession *session = opaque;
     if (count <= 0 || session->offset < 0 || session->offset >= session->size) return AVERROR_EOF;
     if (count > session->size - session->offset) count = (int)(session->size - session->offset);
-    if (session->inputRead) count = FFMIN(count, MDMaximumInputReadBytes);
-    ssize_t result;
-    do {
-        result = session->inputRead ? MDInputReadBytes(session->inputRead, session->inputContext, session->offset, buffer, count) : pread(session->fd, buffer, count, session->offset);
-    } while (!session->inputRead && result < 0 && errno == EINTR);
-    if (result < 0) return session->inputRead ? AVERROR(EIO) : AVERROR(errno);
-    if (result > count) return AVERROR(EIO);
+    int result;
+#if !defined(_WIN32)
+    if (!session->inputRead) {
+        result = MDFileReadBytes(session->fd, session->offset, buffer, count);
+        if (result < 0) return result;
+    } else
+#endif
+    {
+        count = FFMIN(count, MDMaximumInputReadBytes);
+        result = MDInputReadBytes(session->inputRead, session->inputContext, session->offset, buffer, count);
+        if (result < 0 || result > count) return AVERROR(EIO);
+    }
     if (result == 0) return AVERROR_EOF;
     session->offset += result;
-    return (int)result;
+    return result;
 }
 
 static int64_t seek_bytes(void *opaque, int64_t offset, int whence) {
@@ -171,7 +187,9 @@ void MDSessionClose(MDSession *session) {
     avformat_close_input(&session->format);
     if (session->io) av_freep(&session->io->buffer);
     avio_context_free(&session->io);
+#if !defined(_WIN32)
     if (session->fd >= 0) close(session->fd);
+#endif
     thumbnail_input_free(session->thumbnailInput);
     free(session);
 }
@@ -315,7 +333,11 @@ void MDReadDisplay(AVFormatContext *format, AVStream *stream, MDMediaInfo *info)
 static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead read, const MDSessionOptions *options, bool thumbnail, MDThumbnailReserve reserve) {
     MDSession *session = calloc(1, sizeof(*session));
     if (!session) return NULL;
+#if defined(_WIN32)
+    session->fd = fd;
+#else
     session->fd = fd >= 0 ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+#endif
     session->size = size;
     session->workingContext = options->workingContext;
     session->reserveWorking = options->reserveWorking;
@@ -355,7 +377,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
     session->format->io_open = refuse_nested_io;
     session->format->max_streams = 32;
     AVDictionary *formatOptions = NULL;
-#if defined(__linux__)
+#if !defined(__APPLE__)
     bool webM = options->webMThumbnail;
 #else
     bool webM = false;
@@ -398,7 +420,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
         if (!video && (stream->codecpar->sample_rate < 8000 || stream->codecpar->sample_rate > 192000 || stream->codecpar->ch_layout.nb_channels < 1 || stream->codecpar->ch_layout.nb_channels > 64)) continue;
         if (!open_stream_codec(session, stream, options)) continue;
         session->stream = (int)index;
-        if (thumbnail) {
+        if (thumbnail || session->format->iformat == av_find_input_format("mov")) {
             for (unsigned int other = 0; other < session->format->nb_streams; other++) {
                 session->format->streams[other]->discard = other == index ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
             }
@@ -425,6 +447,7 @@ failed:
     return NULL;
 }
 
+#if !defined(_WIN32)
 MDSession *MDSessionOpenFile(int fd, const MDSessionOptions *options) {
     MDMissingTrack = false;
     struct stat status;
@@ -432,6 +455,7 @@ MDSession *MDSessionOpenFile(int fd, const MDSessionOptions *options) {
     if (!options || flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > INT64_C(68719476736)) return NULL;
     return open_session(fd, NULL, status.st_size, NULL, options, false, NULL);
 }
+#endif
 
 MDSession *MDSessionOpenInput(void *input, int64_t size, MDInputRead read, const MDSessionOptions *options) {
     MDMissingTrack = false;
@@ -721,6 +745,33 @@ static bool ends_before_target(const MDSession *session, int64_t timestamp, int6
         av_compare_ts(end, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) <= 0;
 }
 
+static bool seek_session(MDSession *session, int64_t value, int32_t timescale, int64_t secondsBefore) {
+    if (!session || value < 0 || timescale <= 0 || session->failed) return false;
+    AVStream *stream = session->format->streams[session->stream];
+    int64_t timestamp = av_rescale_q(value, (AVRational){1, timescale}, stream->time_base);
+    if (timestamp < 0 || timestamp == INT64_MAX) return false;
+    int64_t start = FFMAX(timestamp - av_rescale_q(secondsBefore, (AVRational){1, 1}, stream->time_base), 0);
+    if (av_seek_frame(session->format, session->stream, start, AVSEEK_FLAG_BACKWARD) < 0) return false;
+    avcodec_flush_buffers(session->codec);
+    av_packet_unref(session->packet);
+    av_frame_unref(session->frame);
+    MDSessionReleaseOutput(session);
+    swr_free(&session->resampler);
+    av_channel_layout_uninit(&session->resamplerLayout);
+    session->resamplerFormat = AV_SAMPLE_FMT_NONE;
+    session->nextAudioTimestamp = AV_NOPTS_VALUE;
+    session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
+    session->targetUnit = (AVRational){1, timescale};
+    session->checksSeek = secondsBefore == 0 && session->target != AV_NOPTS_VALUE;
+    session->draining = false;
+    session->pendingFrame = false;
+    return true;
+}
+
+static bool starts_after_target(const MDSession *session, int64_t timestamp) {
+    return session->target != AV_NOPTS_VALUE && timestamp != AV_NOPTS_VALUE && av_compare_ts(timestamp, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) > 0;
+}
+
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
     if (!session || !output || session->failed) return MDDecodeError;
     memset(output, 0, sizeof(*output));
@@ -756,6 +807,9 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             }
             bool timing = timestamp != AV_NOPTS_VALUE && duration >= 0 && !__builtin_mul_overflow(timestamp, stream->time_base.num, &output->pts) && !__builtin_mul_overflow(duration, stream->time_base.num, &output->duration);
             output->timescale = stream->time_base.den;
+            bool landedLate = session->checksSeek && starts_after_target(session, timestamp);
+            session->checksSeek = false;
+            if (landedLate && seek_session(session, session->target, session->targetUnit.den, 1)) continue;
             bool isEarly = session->video && timing && ends_before_target(session, timestamp, duration);
             if (isEarly && skippedPixels < MDSkippedPixelsPerRead) {
                 skippedPixels += FFMAX((int64_t)session->frame->width * session->frame->height, MDSkippedFramePixels);
@@ -823,21 +877,5 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
 }
 
 bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
-    if (!session || value < 0 || timescale <= 0 || session->failed) return false;
-    AVStream *stream = session->format->streams[session->stream];
-    int64_t timestamp = av_rescale_q(value, (AVRational){1, timescale}, stream->time_base);
-    if (timestamp < 0 || timestamp == INT64_MAX || av_seek_frame(session->format, session->stream, timestamp, AVSEEK_FLAG_BACKWARD) < 0) return false;
-    avcodec_flush_buffers(session->codec);
-    av_packet_unref(session->packet);
-    av_frame_unref(session->frame);
-    MDSessionReleaseOutput(session);
-    swr_free(&session->resampler);
-    av_channel_layout_uninit(&session->resamplerLayout);
-    session->resamplerFormat = AV_SAMPLE_FMT_NONE;
-    session->nextAudioTimestamp = AV_NOPTS_VALUE;
-    session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
-    session->targetUnit = (AVRational){1, timescale};
-    session->draining = false;
-    session->pendingFrame = false;
-    return true;
+    return seek_session(session, value, timescale, 0);
 }
