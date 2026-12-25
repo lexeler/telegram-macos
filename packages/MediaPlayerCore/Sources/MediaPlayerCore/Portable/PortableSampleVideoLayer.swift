@@ -4,6 +4,16 @@ import LoomUI
 import MediaDecodeXPC
 import PlatformServices
 
+extension LoomLayerGravity {
+    init(_ gravity: PlatformSampleGravity) {
+        switch gravity {
+        case .resize: self = .resize
+        case .resizeAspect: self = .resizeAspect
+        case .resizeAspectFill: self = .resizeAspectFill
+        }
+    }
+}
+
 final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     private final class Entry {
         let sample: MediaDecodeSampleBuffer
@@ -42,12 +52,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     }
     var gravity = PlatformSampleGravity.resize {
         didSet {
-            let next: LoomLayerGravity
-            switch gravity {
-            case .resize: next = .resize
-            case .resizeAspect: next = .resizeAspect
-            case .resizeAspectFill: next = .resizeAspectFill
-            }
+            let next = LoomLayerGravity(gravity)
             onMain { $0.layer.contentsGravity = next }
         }
     }
@@ -134,8 +139,12 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
 
     private func draw() {
         guard let shown else { return }
-        let turned = Self.turned(shown.pixels, width: shown.width, height: shown.height, by: layer.quarterTurns)
-        layer.contents = LoomPixelImage(width: turned.width, height: turned.height, bytesPerRow: turned.width * 4, pixels: turned.pixels)
+        layer.contents = Self.image(shown.pixels, width: shown.width, height: shown.height, turns: layer.quarterTurns)
+    }
+
+    static func image(_ pixels: [UInt8], width: Int, height: Int, turns: Int) -> LoomPixelImage? {
+        let turned = turned(pixels, width: width, height: height, by: turns)
+        return LoomPixelImage(width: turned.width, height: turned.height, bytesPerRow: turned.width * 4, pixels: turned.pixels)
     }
 
     static func turned(_ pixels: [UInt8], width: Int, height: Int, by turns: Int) -> (pixels: [UInt8], width: Int, height: Int) {

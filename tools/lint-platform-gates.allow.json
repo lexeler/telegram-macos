@@ -21,6 +21,10 @@
       "reason": "reads runs and glyph boxes from Loom's shaped line as MacTextLine does from CoreText"
     },
     {
+      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableFilmLayer.swift",
+      "reason": "puts the pictures of a film into a Loom layer; on the Mac AVPlayerLayer does that, and the rules of both players are shared in PlatformServices"
+    },
+    {
       "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSamplePlayback.swift",
       "reason": "feeds decoded samples to Loom's video layer; the counterpart of MacSamplePlayback, with the rules shared in PlatformServices"
     },

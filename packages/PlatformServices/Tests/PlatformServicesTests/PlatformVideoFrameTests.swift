@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices
+@testable import PlatformServices
 import XCTest
 
 final class PlatformVideoFrameTests: XCTestCase {
@@ -109,5 +109,23 @@ final class PlatformVideoFrameTests: XCTestCase {
     private func unexpected<T>(_ value: T, file: StaticString = #filePath, line: UInt = #line) -> T {
         XCTFail("Unexpected display query", file: file, line: line)
         return value
+    }
+
+    func testTheOriginalOfADecoderIsSplitOnceAndOnlyWhenAsked() throws {
+        let original = NSObject(), bytes: [UInt8] = [1, 2, 3, 4, 5, 6]
+        var splits = 0
+        let frame = try XCTUnwrap(PlatformVideoFrame(width: 2, height: 2, original: original) {
+            splits += 1
+            return bytes
+        })
+        let turned = frame.turned(.half)
+        XCTAssertTrue(turned.original === original)
+        XCTAssertEqual([turned.look.turn, frame.look.turn], [.half, .none])
+        XCTAssertEqual(splits, 0)
+        XCTAssertEqual(turned.planes, bytes)
+        XCTAssertEqual(frame, PlatformVideoFrame(width: 2, height: 2, planes: bytes))
+        XCTAssertEqual(splits, 1)
+        XCTAssertEqual(PlatformVideoFrame(width: 2, height: 2, original: original) { [1] }?.planes, [0, 0, 0, 0, 0, 0])
+        XCTAssertNil(PlatformVideoFrame(width: 0, height: 2, original: original) { bytes })
     }
 }

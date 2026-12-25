@@ -32,6 +32,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
         func show(_ frame: PlatformVideoFrame) { lock.withLock { if isOpen { surface.show(frame) } } }
         func clear() { lock.withLock { if isOpen { surface.clear() } } }
+        var isShown: Bool { surface.isShown }
 
         func close() {
             lock.withLock {
@@ -85,7 +86,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     private var endHandlers: [(id: UUID, handler: () -> Void)] = []
     public private(set) var isPlaying = false
 
-    public var videoGravity = PlatformSampleGravity.resizeAspectFill { didSet { surface.setAspectFill(videoGravity == .resizeAspectFill) } }
+    public var videoGravity = PlatformMediaPlaybackRules.gravity(fill: true) { didSet { surface.setAspectFill(videoGravity == .resizeAspectFill) } }
     public var isMuted = false { didSet { sendVolume() } }
     public var volume: Float = 1 { didSet { sendVolume() } }
 
@@ -137,8 +138,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     public var currentTime: Double {
         guard let item else { return 0 }
-        let time = (item.waiting ?? item.running)?.seconds ?? item.rest ?? item.movie?.time ?? 0
-        return time.isFinite ? max(0, time) : 0
+        return PlatformMediaPlaybackRules.time((item.waiting ?? item.running)?.seconds ?? item.rest ?? item.movie?.time ?? 0)
     }
 
     public func load(_ source: PlatformMediaSource) {
@@ -154,7 +154,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         sendVolume()
     }
 
-    public func setAspectFill(_ fill: Bool) { videoGravity = fill ? .resizeAspectFill : .resizeAspect }
+    public func setAspectFill(_ fill: Bool) { videoGravity = PlatformMediaPlaybackRules.gravity(fill: fill) }
     public func setVideoComposition(_ composition: PlatformVideoComposition?) { item?.film?.show((composition as? PortableMediaComposition)?.rule ?? .plain) }
 
     public func clear() {
@@ -191,7 +191,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
             return
         }
         let earlier = item.waiting
-        item.waiting = Seek(seconds: max(0, seconds), tolerance: max(0, tolerance), completion: completion)
+        item.waiting = Seek(seconds: max(0, seconds), tolerance: PlatformMediaPlaybackRules.tolerance(tolerance), completion: completion)
         item.rest = nil
         stop?.cancel()
         if let completion = earlier?.completion { queue.async { completion(false) } }
@@ -212,7 +212,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     }
 
     public func observePeriodicTime(interval: Double, _ handler: @escaping (Double) -> Void) -> PlatformObservation {
-        let ticker = Ticker(interval.isFinite ? max(1.0 / 120.0, interval) : 1, handler)
+        let ticker = Ticker(PlatformMediaPlaybackRules.interval(interval), handler)
         tickers.append(ticker)
         if isRunning { wait(ticker) }
         return PlatformBlockObservation { [weak self, weak ticker] in

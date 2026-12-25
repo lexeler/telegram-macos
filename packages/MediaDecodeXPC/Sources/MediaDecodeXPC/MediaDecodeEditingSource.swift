@@ -120,11 +120,20 @@ private extension PlatformVideoFrame {
     init?(_ pixels: MediaPlaneBuffer) {
         guard pixels.format != .bgra else { return nil }
         let look = Look(matrix: pixels.color.matrix == 2 || pixels.color.matrix == 3 ? .bt709 : .bt601, isFullRange: pixels.format == .fullRange)
-        let luma = pixels.width * pixels.height, chroma = (pixels.width + 1) / 2 * ((pixels.height + 1) / 2)
-        var planes = Array(pixels.bytes.prefix(luma))
+        let kept = MediaPlaneBuffer(format: pixels.format, width: pixels.width, height: pixels.height, bytes: pixels.bytes)
+        guard let kept else { return nil }
+        kept.color = pixels.color
+        self.init(width: kept.width, height: kept.height, look: look, original: kept) { kept.split }
+    }
+}
+
+private extension MediaPlaneBuffer {
+    var split: [UInt8] {
+        let luma = width * height, chroma = (width + 1) / 2 * ((height + 1) / 2)
+        var planes = Array(bytes.prefix(luma))
         planes.reserveCapacity(luma + chroma * 2)
-        for component in 0 ... 1 { planes += (0 ..< chroma).map { pixels.bytes[luma + $0 * 2 + component] } }
-        self.init(width: pixels.width, height: pixels.height, look: look, planes: planes)
+        for component in 0 ... 1 { planes += (0 ..< chroma).map { bytes[luma + $0 * 2 + component] } }
+        return planes
     }
 }
 

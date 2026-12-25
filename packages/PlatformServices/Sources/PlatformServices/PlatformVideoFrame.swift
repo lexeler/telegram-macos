@@ -19,7 +19,30 @@ public struct PlatformVideoFrame: Equatable {
     public let width: Int
     public let height: Int
     public let look: Look
-    public let planes: [UInt8]
+    private let content: Content
+    public var planes: [UInt8] { content.planes }
+    public var original: AnyObject? { content.original }
+
+    private final class Content: Equatable {
+        let original: AnyObject?
+        private let lock = NSLock()
+        private let split: () -> [UInt8]
+        private var made: [UInt8]?
+
+        init(_ planes: [UInt8]) { (original, made, split) = (nil, planes, { [] }) }
+        init(_ original: AnyObject, _ split: @escaping () -> [UInt8]) { (self.original, self.split) = (original, split) }
+
+        var planes: [UInt8] {
+            lock.withLock {
+                if let made { return made }
+                let planes = split()
+                made = planes
+                return planes
+            }
+        }
+
+        static func == (one: Content, other: Content) -> Bool { one === other || one.planes == other.planes }
+    }
 
     public static func bytes(width: Int, height: Int) -> Int {
         guard (1 ... maximumEdge).contains(width), (1 ... maximumEdge).contains(height) else { return 0 }
@@ -28,8 +51,20 @@ public struct PlatformVideoFrame: Equatable {
 
     public init?(width: Int, height: Int, look: Look = Look(), planes: [UInt8]) {
         guard !planes.isEmpty, planes.count == Self.bytes(width: width, height: height) else { return nil }
-        (self.width, self.height, self.look, self.planes) = (width, height, look, planes)
+        (self.width, self.height, self.look, content) = (width, height, look, Content(planes))
     }
+
+    public init?(width: Int, height: Int, look: Look = Look(), original: AnyObject, planes: @escaping () -> [UInt8]) {
+        guard Self.bytes(width: width, height: height) > 0 else { return nil }
+        (self.width, self.height, self.look, content) = (width, height, look, Content(original) {
+            let made = planes()
+            return made.count == Self.bytes(width: width, height: height) ? made : [UInt8](repeating: 0, count: Self.bytes(width: width, height: height))
+        })
+    }
+
+    private init(_ frame: PlatformVideoFrame, look: Look) { (width, height, content, self.look) = (frame.width, frame.height, frame.content, look) }
+
+    func turned(_ turn: Turn) -> PlatformVideoFrame { PlatformVideoFrame(self, look: Look(matrix: look.matrix, isFullRange: look.isFullRange, turn: turn)) }
 
     public init?(width: Int, height: Int, look: Look = Look(), y: [UInt8], u: [UInt8], v: [UInt8], strideY: Int, strideU: Int, strideV: Int) {
         let count = Self.bytes(width: width, height: height)
@@ -74,10 +109,12 @@ public protocol PlatformVideoSurface: AnyObject {
     func show(_ frame: PlatformVideoFrame)
     func clear()
     func setAspectFill(_ fill: Bool)
+    var isShown: Bool { get }
 }
 
 public extension PlatformVideoSurface {
     func setAspectFill(_ fill: Bool) {}
+    var isShown: Bool { true }
 }
 
 public struct PlatformVideoFrameDisplay<Sample> {

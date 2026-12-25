@@ -40,7 +40,7 @@ extension PlatformVideoFrame {
         case (0, -1, 1, 0): turn = .threeQuarters
         default: return nil
         }
-        return PlatformVideoFrame(width: width, height: height, look: Look(matrix: look.matrix, isFullRange: look.isFullRange, turn: turn), planes: planes)
+        return turned(turn)
     }
 
     func placed(by transform: AffineTransform, width target: Int, height rows: Int) -> PlatformVideoFrame? {
@@ -88,7 +88,7 @@ extension PlatformVideoFrame {
     }
 
     private func squeezed(_ start: Int, _ across: MediaResampling) -> [Int32] {
-        let half = Int32(1 << (MediaResampling.shift - 1))
+        let half = Int32(1 << (MediaResampling.shift - 1)), planes = planes
         var line = [Int32]()
         line.reserveCapacity(across.first.count)
         var tap = 0

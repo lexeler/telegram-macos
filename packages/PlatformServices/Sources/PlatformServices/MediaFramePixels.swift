@@ -70,31 +70,36 @@ extension PlatformVideoFrame {
         }
     }
 
-    var image: PlatformImage? {
+    var image: PlatformImage? { PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels(blueFirst: false)))) }
+
+    public var bgra: [UInt8] { pixels(blueFirst: true) }
+
+    private func pixels(blueFirst: Bool) -> [UInt8] {
         let weights = MediaColorWeights(look)
         let gain = MediaColorWeights.fixed(1 / weights.luma), base = weights.base
         let red = MediaColorWeights.fixed(2 * (1 - weights.red) / weights.chroma), blue = MediaColorWeights.fixed(2 * (1 - weights.blue) / weights.chroma)
         let greenRed = MediaColorWeights.fixed(2 * (1 - weights.red) * weights.red / weights.green / weights.chroma)
         let greenBlue = MediaColorWeights.fixed(2 * (1 - weights.blue) * weights.blue / weights.green / weights.chroma)
         let limits = (0 ..< 1024).map { UInt8(min(255, max(0, $0 - Self.limitsZero))) }
-        let row = (width + 1) / 2, u = width * height, v = u + row * ((height + 1) / 2)
+        let row = (width + 1) / 2, u = width * height, v = u + row * ((height + 1) / 2), planes = planes
+        let (first, last) = blueFirst ? (u, v) : (v, u), tints = blueFirst ? (blue, greenBlue, greenRed, red) : (red, greenRed, greenBlue, blue)
         var bytes = [UInt8](repeating: 255, count: width * height * 4)
         for y in 0 ..< height {
-            Self.paint(planes, luma: y * width, blue: u + y / 2 * row, red: v + y / 2 * row, width: width, to: &bytes, limits,
-                       light: (base, gain), tints: (red, greenRed, greenBlue, blue))
+            Self.paint(planes, luma: y * width, first: first + y / 2 * row, last: last + y / 2 * row, width: width, to: &bytes, limits,
+                       light: (base, gain), tints: tints)
         }
-        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)))
+        return bytes
     }
 
     private static let limitsZero = 320
 
-    private static func paint(_ planes: [UInt8], luma: Int, blue: Int, red: Int, width: Int, to bytes: inout [UInt8], _ limits: [UInt8],
-                              light: (base: Int, gain: Int), tints: (red: Int, greenRed: Int, greenBlue: Int, blue: Int)) {
+    private static func paint(_ planes: [UInt8], luma: Int, first: Int, last: Int, width: Int, to bytes: inout [UInt8], _ limits: [UInt8],
+                              light: (base: Int, gain: Int), tints: (first: Int, greenFirst: Int, greenLast: Int, last: Int)) {
         let half = 32768 + limitsZero << 16
-        precondition(limits.count == 1024 && luma >= 0 && blue >= luma + width && red >= blue && red + (width + 1) / 2 <= planes.count && luma + width <= bytes.count / 4)
+        precondition(limits.count == 1024 && luma >= 0 && min(first, last) >= luma + width && max(first, last) + (width + 1) / 2 <= planes.count && luma + width <= bytes.count / 4)
         for pair in 0 ..< (width + 1) / 2 {
-            let cb = Int(planes[blue &+ pair]) &- 128, cr = Int(planes[red &+ pair]) &- 128
-            let r = half &+ cr &* tints.red, g = half &- cr &* tints.greenRed &- cb &* tints.greenBlue, b = half &+ cb &* tints.blue
+            let one = Int(planes[first &+ pair]) &- 128, other = Int(planes[last &+ pair]) &- 128
+            let r = half &+ one &* tints.first, g = half &- one &* tints.greenFirst &- other &* tints.greenLast, b = half &+ other &* tints.last
             @inline(__always)
             func put(_ x: Int) {
                 let value = (Int(planes[x]) &- light.base) &* light.gain, place = x &* 4

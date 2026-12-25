@@ -293,13 +293,13 @@ struct VideoColors {
     static func image(_ frame: PlatformVideoFrame) -> PlatformImage? {
         let colors = VideoColors(frame.look), (width, height) = (frame.width, frame.height), row = (width + 1) / 2
         let (r, b) = frame.look.matrix == .bt601 ? (0.299, 0.114) : (0.2126, 0.0722), g = 1 - r - b
-        let luma = width * height, chroma = row * ((height + 1) / 2)
+        let luma = width * height, chroma = row * ((height + 1) / 2), planes = frame.planes
         var pixels: [UInt8] = []
         pixels.reserveCapacity(luma * 4)
         for y in 0 ..< height {
             for x in 0 ..< width {
-                let light = Double(Int32(frame.planes[y * width + x]) - colors.black) / colors.lumaScale, place = luma + y / 2 * row + x / 2
-                let u = (Double(frame.planes[place]) - 128) / colors.chromaScale, v = (Double(frame.planes[place + chroma]) - 128) / colors.chromaScale
+                let light = Double(Int32(planes[y * width + x]) - colors.black) / colors.lumaScale, place = luma + y / 2 * row + x / 2
+                let u = (Double(planes[place]) - 128) / colors.chromaScale, v = (Double(planes[place + chroma]) - 128) / colors.chromaScale
                 let (toRed, toBlue) = ((2 - 2 * r) * v, (2 - 2 * b) * u)
                 for value in [light + toRed, light - (r * toRed + b * toBlue) / g, light + toBlue] { pixels.append(UInt8(min(255, max(0, value.rounded())))) }
                 pixels.append(255)

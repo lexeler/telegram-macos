@@ -159,8 +159,8 @@ public extension PlatformServicing {
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     func makeStoryCamera() -> PlatformStoryCamera? { nil }
     var mediaEditing: PlatformMediaEditing? { nil }
-    func makeMediaPlayer() -> PlatformMediaPlayer? { nil }
-    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { nil }
+    func makeMediaPlayer() -> PlatformMediaPlayer? { PortableMediaPlayers.installed?.player() }
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { PortableMediaPlayers.installed?.loop(url, range) }
     var modelPreview: PlatformModelPreview? { nil }
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { nil }
 }
