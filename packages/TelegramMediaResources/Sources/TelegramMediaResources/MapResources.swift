@@ -15,7 +15,6 @@ struct MapSnapshotMediaResourceId {
     }
 }
 
-/// What the server sent with a point of a message: with it Telegram's servers draw the picture of the place (`MapPictureHooks`).
 public struct MapSnapshotServerPoint: Equatable {
     public let accessHash: Int64
     public let accuracyRadius: Int32?
@@ -31,7 +30,6 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
     public let width: Int32
     public let height: Int32
     public let zoom: Int32
-    /// Nil for a place the server did not send a hash for, and always where no `MapPictureHooks` are installed (the Mac).
     public let serverPoint: MapSnapshotServerPoint?
     public init(latitude: Double, longitude: Double, width: Int32, height: Int32, zoom: Int32, serverPoint: MapSnapshotServerPoint? = nil) {
         self.latitude = latitude
@@ -120,8 +118,6 @@ extension MapSnapshotMediaResource {
     }
 }
 
-/// The part of a picture that Telegram's servers are asked for: width and height before `scale`, zoom and scale, each inside the limits of the
-/// API (width and height 16 to 1024, zoom 13 to 20, scale 1 to 3).
 public struct MapServerPictureSize: Equatable {
     public let width: Int32
     public let height: Int32
@@ -130,8 +126,6 @@ public struct MapServerPictureSize: Equatable {
 }
 
 extension MapSnapshotMediaResource {
-    /// `width` and `height` are pixels of the picture: the server is asked at scale 2 (3 above 2048 pixels), a larger picture is made smaller
-    /// with the shape kept, and a zoom outside 13 to 20 is brought to the nearest one.
     public var serverPictureSize: MapServerPictureSize? {
         guard width > 0, height > 0 else { return nil }
         let scale = max(width, height) <= 2048 ? 2 : 3
@@ -143,12 +137,8 @@ extension MapSnapshotMediaResource {
     }
 }
 
-/// Where the picture of a place comes from when the system draws none: on Linux and Windows Telegram's servers, through the engine of those
-/// systems. The Mac installs nothing, and a place then is drawn by the platform alone, as before.
 public struct MapPictureHooks {
-    /// The hash of a point, nil when the engine keeps none or the server sent none.
     public let serverPoint: (TelegramMediaMap) -> MapSnapshotServerPoint?
-    /// The bytes of the picture of a place for this account; nil when the server refuses it. Answers once.
     public let serverPicture: (Account, MapSnapshotMediaResource, MapSnapshotServerPoint) -> Signal<Data?, NoError>
 
     public init(serverPoint: @escaping (TelegramMediaMap) -> MapSnapshotServerPoint?,
@@ -207,8 +197,6 @@ func fetchMapSnapshotResource(
     }
 }
 
-/// A place with a hash is asked of the server first; when it sends nothing (a refusal, a limit, no answer), the platform's own picture is
-/// asked for once, as for a place without a hash. The server is asked once per request, never again by itself.
 func fetchMapSnapshotResource(
     resource: MapSnapshotMediaResource,
     serverPicture: ((MapSnapshotMediaResource, MapSnapshotServerPoint) -> Signal<Data?, NoError>)?,
