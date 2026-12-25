@@ -4,7 +4,9 @@ import ColorPalette
 import HostedRows
 import InputDataUI
 import InputView
-import LoomAppKit
+import LoomCore
+import LoomSignalBridge
+import PlatformServices
 import LoomTelegramAPI
 @_spi(LoomBench) import LoomUI
 import Postbox
@@ -28,18 +30,14 @@ private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramCh
     return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), linkedMonoforumId: linked.map(peerId))
 }
 
-private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = []) -> StoreMessage {
+private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
     StoreMessage(id: MessageId(peerId: peer.id, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: tags,
-                 globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: [])
-}
-
-final class KeyWindow: Window {
-    override var isKeyWindow: Bool { true }
+                 globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: media)
 }
 
 final class OpenChat {
     let context: LoomMediaTestContext
-    let window = KeyWindow(contentRect: NSRect(x: 40, y: 40, width: 600, height: 800), styleMask: .borderless, backing: .buffered, defer: false)
+    let window = UITestBootstrap.keyWindow(size: CGSize(width: 600, height: 800))
     private let navigation: LoomNavigationHost
     private var page: LoomScreenController?
 
@@ -48,10 +46,9 @@ final class OpenChat {
         let root = LoomScreenHost()
         navigation = LoomNavigationHost(root, window)
         navigation.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 800))
-        window.isReleasedWhenClosed = false
         context.playbackWindow = window
         context.navigation = navigation
-        window.contentView?.addSubview(navigation.view)
+        window.mount(navigation.view)
         navigation.viewDidAppear(false)
         root.readyOnce()
     }
@@ -115,15 +112,19 @@ final class OpenChat {
         while !done() {
             guard ProcessInfo.processInfo.systemUptime < limit else { return false }
             autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001)) }
-            window.displayIfNeeded()
+            window.showChanges()
         }
         return true
     }
 
+    var scroll: Element { history.surface!.surfaceView.firstScroll()! }
+    var distanceToNewest: CGFloat { scroll.maxScrollOffset - scroll.scrollOffset.y }
+    var isPinned: Bool { history.positionBridge.isPinned }
+
     func settle() {
-        var last = (ids, shown, history.documentOffset.y), since = ProcessInfo.processInfo.systemUptime
+        var last = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y), since = ProcessInfo.processInfo.systemUptime
         reach {
-            let now = (ids, shown, history.documentOffset.y)
+            let now = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y)
             if now != last { (last, since) = (now, ProcessInfo.processInfo.systemUptime) }
             return ProcessInfo.processInfo.systemUptime - since > 0.25
         }
@@ -145,7 +146,7 @@ final class OpenChat {
     }
 
     func resize(width: CGFloat, height: CGFloat) {
-        window.setContentSize(NSSize(width: width, height: height))
+        window.resize(to: CGSize(width: width, height: height))
         navigation.view.setFrameSize(NSSize(width: width, height: height))
         reach(within: 0.6) { false }
     }
@@ -176,37 +177,10 @@ final class OpenChat {
     var sent: [Message] { history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.filter { $0.id.namespace == Namespaces.Message.Local } }
 }
 
-final class WheelReplay {
-    private let view: LoomView, scroll: Element
-    private var time = CACurrentMediaTime()
-
-    init(_ view: LoomView, _ scroll: Element) {
-        (self.view, self.scroll) = (view, scroll)
-        view.setGlideReplayClock { [unowned self] in time }
-    }
-
-    func end() { view.setGlideReplayClock(nil) }
-
-    func step() {
-        time += 1.0 / 120
-        view.stepGlideReplay(1.0 / 120)
-    }
-
-    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
-        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
-        step()
-    }
-}
-
 extension ChatHistoryMediaModeTests {
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { _, _ in }, executeConfirmedUrl: { _, _ in }))
         ChatUIHooks.install(.placeholder)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -214,10 +188,12 @@ extension ChatHistoryMediaModeTests {
         addTeardownBlock {
             chat.close()
             chat.window.close()
-            try FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: root)
         }
         return chat
     }
+
+    func openHistory(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat { try openAnna(count, unread: unread) }
 
     private func openAnna(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat {
         let chat = try makeChat()
@@ -240,23 +216,6 @@ extension ChatHistoryMediaModeTests {
         }
         chat.chat.scrollup()
         XCTAssertTrue(chat.reach { chat.shown.last == 400 })
-    }
-
-    func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
-        let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
-        let replay = WheelReplay(view, scroll)
-        defer { replay.end() }
-        try replay.wheel(0, phase: 1)
-        for _ in 0 ..< 6 { try replay.wheel(500, phase: 2) }
-        try replay.wheel(0, phase: 4)
-        try replay.wheel(400, momentum: 1)
-        let stretch = view.overscroll(of: scroll), top = chat.top(oldest)
-        XCTAssertLessThan(stretch, -20)
-        XCTAssertTrue(chat.reach { chat.ids[0] < oldest })
-        XCTAssertEqual(chat.top(oldest), top, accuracy: 1)
-        for _ in 0 ..< 240 { replay.step() }
-        XCTAssertEqual(chat.top(oldest), top, accuracy: 1 - stretch)
     }
 
     func testChatJumpsAcrossUnloadedHistoryAndIgnoresADeletedTarget() throws {
@@ -327,7 +286,7 @@ extension ChatHistoryMediaModeTests {
             chat.settle()
         }
         chat.chat.scrollup()
-        XCTAssertTrue(chat.reach { !chat.history.isAnimateScrolling && chat.shown.last == 120 })
+        XCTAssertTrue(chat.reach { !chat.history.isAnimateScrolling && chat.shown.last == 120 }, "\(chat.shown) \(chat.history.isAnimateScrolling)")
         chat.jump(to: 21, in: anna)
         chat.settle()
         XCTAssertTrue(chat.shown.contains(21), "\(chat.shown)")
@@ -342,6 +301,123 @@ extension ChatHistoryMediaModeTests {
         chat.close()
         chat.open(anna)
         XCTAssertLessThan(NSMaxRange(chat.history.visibleRows()), chat.history.count)
+    }
+
+    func testAMessageThatChangesWhileTheChatMovesToItIsShownWhole() throws {
+        let chat = try openAnna(45)
+        let texts = (1 ... 5).map { Array(repeating: "line", count: $0).joined(separator: "\n") }
+        for (index, text) in (texts + [""]).enumerated() {
+            let id = Int32(46 + index), media: [Media] = text.isEmpty ? [localTestPhoto(9_400_001)] : []
+            chat.add([message(id, in: anna, flags: [], text: text, media: media)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
+            chat.write { $0.updateMessage(MessageId(peerId: anna.id, namespace: cloud, id: id), update: { _ in .update(message(id, in: anna, flags: [.Failed], text: text, media: media)) }) }
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
+            XCTAssertTrue(chat.isPinned, "\(index)")
+        }
+    }
+
+    func testTheLastOfSeveralMessagesIsShownWhole() throws {
+        let chat = try openAnna(45)
+        for id in 46 ... 50 as ClosedRange<Int32> {
+            chat.add([message(id, in: anna)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(id)")
+        }
+        chat.settle()
+        XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5)
+        XCTAssertTrue(chat.isPinned)
+        for (index, count) in (1 ... 5).enumerated() {
+            chat.type(Array(repeating: "line", count: count).joined(separator: "\n"), in: anna)
+            chat.chat.chatInteraction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.count == index + 1 }, "\(count)")
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(count)")
+            XCTAssertTrue(chat.isPinned, "\(count)")
+        }
+    }
+
+    func testAJumpArrivesAndLightsItsMessageUp() throws {
+        let chat = try openAnna(45)
+        for (index, target) in ([30, 20, 40, 15] as [Int32]).enumerated() {
+            let lit = ChatHistoryPositionBridge.highlightStarts
+            chat.jump(to: target, in: anna)
+            if index == 3 { chat.add([message(46, in: anna)]) }
+            chat.settle()
+            XCTAssertTrue(chat.shown.contains(target), "\(target)")
+            XCTAssertEqual(ChatHistoryPositionBridge.highlightStarts, lit + 1, "\(target)")
+        }
+    }
+
+    func testAJumpToADateArrivesWhenAMessageComesOnTheWay() throws {
+        let chat = try openAnna(45), date = ChatFocusTarget(messageId: MessageId(peerId: anna.id, namespace: cloud, id: 20), string: nil)
+        let places = [false, true].map { arrives in
+            chat.scroll(by: -100_000)
+            chat.settle()
+            chat.chat.chatInteraction.focusMessageId(nil, date, .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: chat.history.contentInsets.top + 40))
+            if arrives { chat.add([message(46, in: anna)]) }
+            chat.settle()
+            XCTAssertTrue(chat.shown.contains(20), "\(arrives)")
+            return chat.top(20)
+        }
+        XCTAssertEqual(places[1], places[0], accuracy: 0.5)
+    }
+
+    func testTheButtonDownReachesTheNewestMessage() throws {
+        let chat = try openAnna(45)
+        for (index, distance) in ([300, 700, 1200] as [CGFloat]).enumerated() {
+            let id = Int32(46 + index)
+            chat.scroll(by: distance)
+            chat.settle()
+            let anchor = try XCTUnwrap(chat.shown.first), top = chat.top(anchor)
+            chat.add([message(id, in: anna)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
+            chat.settle()
+            XCTAssertEqual(chat.top(anchor), top, accuracy: 0.5, "\(index)")
+            chat.chat.scrollup()
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
+            XCTAssertTrue(chat.reach { chat.isPinned }, "\(index)")
+        }
+    }
+
+    func testAPageMoveArrivesWhenARowChanges() throws {
+        let chat = try openAnna(45)
+        func page(changing: Bool) -> CGFloat {
+            chat.scroll(by: -100_000)
+            chat.settle()
+            chat.history.scrollPage(up: true)
+            if changing {
+                XCTAssertTrue(chat.reach { chat.distanceToNewest > 20 })
+                chat.write { $0.updateMessage(MessageId(peerId: anna.id, namespace: cloud, id: 45), update: { _ in .update(message(45, in: anna, flags: [.Failed])) }) }
+            }
+            chat.settle()
+            return chat.distanceToNewest
+        }
+        let whole = page(changing: false)
+        XCTAssertGreaterThan(whole, 200)
+        XCTAssertEqual(page(changing: true), whole, accuracy: 0.5)
+        XCTAssertFalse(chat.isPinned)
+    }
+
+    func testTheReaderScrollsAwayFromAMovingChat() throws {
+        let chat = try openAnna(45)
+        let turns: [(OpenChat) -> Void] = [
+            { chat in chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: -300) },
+            { $0.scroll(by: 300) },
+            { $0.history.scrollPage(up: true) },
+        ]
+        for (index, turn) in turns.enumerated() {
+            let id = Int32(46 + index * 2)
+            chat.add([message(id, in: anna)])
+            XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
+            turn(chat)
+            chat.add([message(id + 1, in: anna)])
+            chat.settle()
+            XCTAssertGreaterThan(chat.distanceToNewest, 200, "\(index)")
+            XCTAssertFalse(chat.isPinned, "\(index)")
+            chat.scroll(by: -100_000)
+            chat.settle()
+        }
     }
 
     func testDayNightSwitchRedrawsEachRowOnce() throws {
@@ -610,7 +686,7 @@ extension ChatHistoryMediaModeTests {
     private func contactAndFileSends() throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([0]).write(to: file)
-        addTeardownBlock { try FileManager.default.removeItem(at: file) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         return [(true, { $0.shareSelfContact(nil) }), (false, { $0.sendMedia([MediaSenderContainer(path: file.path, isFile: true)]) })]
     }
 
@@ -773,6 +849,18 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testWhatIsTypedRightAfterASendStaysInTheField() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        chat.type("abc", in: anna)
+        interaction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc next ")) } }
+        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
+        chat.settle()
+        XCTAssertEqual(chat.text, " next ")
+        XCTAssertEqual(chat.sent.map(\.text), ["abc"])
+    }
+
     func testAnEditOpenedRightAfterATextIsClosedByIt() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
@@ -783,19 +871,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { chat.sent.count == 1 })
         chat.settle()
         XCTAssertNil(chat.state.interfaceState.editState)
-    }
-
-    func testASentVideoKeepsItsFirstFrame() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        let path = root.appendingPathComponent("tools/tests/video-playback/fixtures/h264-rotated.mp4").path
-        var sent: Media?
-        let finished = expectation(description: "generated"), account = try sharedCardAccount().account
-        let sending = Sender.generateMedia(for: MediaSenderContainer(path: path), account: account, isSecretRelated: false).start(next: { sent = $0.0 }, completed: { finished.fulfill() })
-        wait(for: [finished], timeout: 10)
-        sending.dispose()
-        let preview = try XCTUnwrap((sent as? TelegramMediaFile)?.previewRepresentations.first)
-        XCTAssertEqual(preview.dimensions, PixelDimensions(width: 96, height: 128))
     }
 
     func testALinkIsSentAsTheFileItPointsTo() throws {

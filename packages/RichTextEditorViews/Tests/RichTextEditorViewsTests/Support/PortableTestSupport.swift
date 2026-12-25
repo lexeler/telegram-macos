@@ -1,38 +1,93 @@
-#if !os(macOS)
 import Colors; import Foundation; import PlatformServices
+import LoomCore; import LoomNavigation; import LoomSignalBridge; import LoomUI
 import RichTextEditorCore
 import XCTest
 @testable import RichTextEditorViews
 
-typealias DocumentCanvasSession = TestCanvas
+typealias TestHostView = LoomHostView
+typealias TestWindow = PortableWindow
+typealias TestScrollView = ScrollView
 
-final class TestCanvas: DocumentEditor {
-    var frame = CGRect.zero
-    override var hostWidth: CGFloat { frame.width }
+private let preparedPlatform: Void = {
+    _ = PortableWindow(size: .zero)
+    RichTextFormulaRenderer.render = { latex, _, _ in RichTextFormulaRenderResult(image: latex as NSString, size: CGSize(width: 24, height: 12), descent: 2) }
+}()
 
-    override init(mapper: AttributedStringMapper = AttributedStringMapper()) {
-        TestTextEditors.install()
-        super.init(mapper: mapper)
+func prepareTestPlatform() { _ = preparedPlatform }
+func makeTestWindow() -> PortableWindow { PortableWindow(size: CGSize(width: 600, height: 800)) }
+func moveContent(of window: PortableWindow, by offset: CGPoint) { window.origin = offset }
+
+func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint = .zero, clicks: Int = 1, in window: LoomViewWindow?) -> TestEvent {
+    TestEvent(kind, in: window, at: point, clicks: clicks)
+}
+
+func keyEvent(_ characters: String, code: UInt16, shift: Bool = false, in window: LoomViewWindow?) -> TestEvent {
+    TestEvent(.keyDown, in: window, key: code, characters: characters, modifiers: shift ? .shift : [])
+}
+
+func sendKey(_ event: TestEvent, to canvas: DocumentCanvasSession) {
+    guard let window = canvas.view.window, window.focusTarget === canvas.view else {
+        _ = canvas.handleKey(event)
+        return
     }
-
-    lazy var view = TestHost(self)
-    var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
-    private var reportedHeight: CGFloat = -1
-
-    func layoutSubtreeIfNeeded() {
-        let height = layoutBlocks()
-        guard abs(height - reportedHeight) > 0.5 else { return }
-        reportedHeight = height
-        onContentSizeChange?()
+    if !window.send(event), let text = event.characters, text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F }) {
+        canvas.insert(text, replacing: NSRange(location: NSNotFound, length: 0))
     }
 }
 
-final class TestWindow {}
+func inEveryAppearance(_ body: () -> Void) throws { body() }
+func georgia(size: CGFloat) -> LoomFont? { LoomFont(name: "Georgia", size: size, ascender: size * 0.9, descender: size * -0.2, capHeight: size * 0.7) }
 
-final class TestHost {
-    private unowned let canvas: TestCanvas
-    let window: TestWindow? = TestWindow()
-    init(_ canvas: TestCanvas) { self.canvas = canvas }
+final class CountingLayer: SimpleLayer {
+    var placements = 0
+    var visibilityWrites = 0
+    override var position: CGPoint { didSet { placements += 1 } }
+    override var isHidden: Bool { didSet { visibilityWrites += 1 } }
+}
+
+class RawTestEvent: LoomInputEvent {
+    let eventKind: LoomEventKind
+    let eventWindow: LoomHostWindow?
+    let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = []
+    let eventModifiers: LoomModifierFlags
+    let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
+    let timestamp: TimeInterval = 0
+    let locationInWindow: CGPoint
+    let eventNumber = 0
+    let clickCount: Int
+    let deltaX: CGFloat = 0, deltaY: CGFloat = 0
+    let scrollingDeltaX: CGFloat, scrollingDeltaY: CGFloat
+    let hasPreciseScrollingDeltas = true, isDirectionInvertedFromDevice = false, isARepeat = false
+    let magnification: CGFloat = 0, rotation: Float = 0
+    let keyCode: UInt16
+    let characters: String?
+    var charactersIgnoringModifiers: String? { characters }
+
+    init(_ kind: LoomEventKind, in window: LoomHostWindow?, at point: CGPoint = .zero, clicks: Int = 1, key: UInt16 = 0, characters: String? = nil,
+         modifiers: LoomModifierFlags = [], scroll: CGSize = .zero) {
+        (eventKind, eventWindow, locationInWindow, clickCount) = (kind, window, point, clicks)
+        (keyCode, self.characters, eventModifiers) = (key, characters, modifiers)
+        (scrollingDeltaX, scrollingDeltaY) = (scroll.width, scroll.height)
+    }
+}
+
+final class TestEvent: RawTestEvent, PlatformInputEvent {
+    private static let kinds: [PlatformEventKind: LoomEventKind] = [.mouseDown: .primaryDown, .mouseDragged: .primaryDragged, .mouseUp: .primaryUp, .rightMouseDown: .secondaryDown, .keyDown: .keyDown]
+    let kind: PlatformEventKind
+    let stage = 0
+    let scrollPhase = PlatformScrollPhase.none, momentumScrollPhase = PlatformScrollPhase.none
+    var hostWindow: PlatformWindow? { eventWindow as? PlatformWindow }
+    var keyPress: UInt16? { kind == .keyDown ? keyCode : nil }
+    var modifiers: PlatformModifierFlags { PlatformModifierFlags(rawValue: UInt(eventModifiers.rawValue)) }
+
+    init(_ kind: PlatformEventKind, in window: LoomHostWindow?, at point: CGPoint = .zero, clicks: Int = 1, key: UInt16 = 0, characters: String? = nil, modifiers: LoomModifierFlags = []) {
+        self.kind = kind
+        super.init(Self.kinds[kind] ?? .other, in: window, at: point, clicks: clicks, key: key, characters: characters, modifiers: modifiers)
+    }
+}
+
+extension LoomView {
+    private var canvas: DocumentCanvasSession { documentTextInput as! DocumentCanvasSession }
 
     func selectedRange() -> NSRange { canvas.selection }
     func markedRange() -> NSRange { canvas.markedRange }
@@ -46,14 +101,12 @@ final class TestHost {
         actualRange = result.range
         return result.text
     }
-    func attributedSubstring(forProposedRange range: NSRange, actualRange: Never?) -> NSAttributedString? {
-        canvas.substring(in: range)?.text
-    }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: Never?) -> NSAttributedString? { canvas.substring(in: range)?.text }
+    func keyDown(with event: TestEvent) { sendKey(event, to: canvas) }
+
     func accessibilityPlaceholderValue() -> String? { canvas.accessibility.placeholder }
     func accessibilityValue() -> Any? { canvas.accessibility.value }
     func accessibilityNumberOfCharacters() -> Int { canvas.accessibility.value.utf16.count }
-    func accessibilityLabel() -> String? { canvas.accessibility.label }
-    func setAccessibilityLabel(_ label: String?) { canvas.setAccessibilityLabel(label) }
     func accessibilitySelectedTextRange() -> NSRange { canvas.accessibility.selection }
     func setAccessibilitySelectedTextRange(_ range: NSRange) { canvas.accessibilitySelect(range) }
     func accessibilitySelectedText() -> String? { canvas.accessibility.selectedText }
@@ -71,154 +124,3 @@ final class TestHost {
         return text.substring(with: range)
     }
 }
-
-func pressReturn(_ canvas: DocumentCanvasSession, shift: Bool, in window: TestWindow) { canvas.insertReturn(leavingBlock: shift) }
-func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false) { canvas.insertReturn(leavingBlock: shift) }
-
-class AppKitTestCase: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTextEditors.install()
-    }
-
-    func host(_ paragraphs: [ParagraphBlock]) -> (DocumentCanvasSession, TestWindow) { host(blocks: paragraphs.map { .paragraph($0) }) }
-
-    func host(blocks: [Block]) -> (DocumentCanvasSession, TestWindow) {
-        let canvas = DocumentCanvasSession()
-        canvas.setBlocks(blocks, width: 400)
-        let window = hostInWindow(canvas)
-        canvas.layoutSubtreeIfNeeded()
-        return (canvas, window)
-    }
-
-    @discardableResult
-    func hostInWindow(_ canvas: DocumentCanvasSession) -> TestWindow {
-        canvas.frame = CGRect(x: 0, y: 0, width: 600, height: 800)
-        return TestWindow()
-    }
-}
-
-extension DocumentEditor {
-    func setParagraphs(_ paragraphs: [ParagraphBlock], width: CGFloat) { setBlocks(paragraphs.map { .paragraph($0) }, width: width) }
-    func currentParagraphs() -> [ParagraphBlock] { boxes.compactMap { ($0 as? BlockBox)?.currentParagraph() } }
-
-    func box(containingGlobal pos: Int) -> (box: CanvasBlock, local: Int)? {
-        for box in boxes where pos >= box.textStart && pos <= box.textStart + box.textLength { return (box, pos - box.textStart) }
-        return nil
-    }
-
-    func mediaBoxesInSelection<T: CanvasBlock>(of type: T.Type) -> [T] {
-        guard selFrom != selTo else { return [] }
-        return boxes.compactMap { box in
-            guard let media = box as? T, selFrom <= media.nodeStart, media.nodeStart < selTo else { return nil }
-            return media
-        }
-    }
-}
-
-final class TestTextEditors: PlatformTextEditors {
-    private static let installed: Void = {
-        Platform.textEditors = TestTextEditors()
-        RichTextFormulaRenderer.render = { latex, _, _ in RichTextFormulaRenderResult(image: latex as NSString, size: CGSize(width: 24, height: 12), descent: 2) }
-    }()
-    static func install() { _ = installed }
-
-    func makeEditor(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) -> PlatformTextEditor { fatalError("The document needs no editor") }
-    func makeLayout(size: CGSize, rules: PlatformTextLineRules) -> PlatformTextLayout { fatalError("The document needs no layout") }
-    func makeScroller() -> PlatformTextScroller { fatalError("The document needs no scroller") }
-    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { TestTextFlow(text, width: width) }
-}
-
-final class TestTextFlow: PlatformTextFlow {
-    static let advance: CGFloat = 8, lineHeight: CGFloat = 17
-
-    private let storage: EditedText
-    var text: NSMutableAttributedString { storage }
-    var onEdit: (() -> Void)?
-    var width: CGFloat
-
-    init(_ text: NSAttributedString, width: CGFloat) {
-        storage = EditedText(string: "")
-        storage.setAttributedString(text)
-        self.width = width
-        storage.onEdit = { [weak self] in self?.onEdit?() }
-    }
-
-    private struct Line {
-        let paragraph: Int
-        let start: Int
-        let length: Int
-        let isLast: Bool
-        let y: CGFloat
-    }
-
-    private static func edge(_ at: Int, in string: NSString) -> Int {
-        at > 0 && at < string.length && UTF16.isTrailSurrogate(string.character(at: at)) ? at - 1 : at
-    }
-
-    private func lines() -> [Line] {
-        let columns = max(1, Int(width / Self.advance)), string = text.string as NSString
-        var lines: [Line] = [], paragraph = 0
-        while true {
-            let rest = NSRange(location: paragraph, length: string.length - paragraph), newline = string.range(of: "\n", options: [], range: rest)
-            let end = newline.location == NSNotFound ? string.length : newline.location
-            var start = paragraph
-            repeat {
-                let next = Self.edge(start + min(columns, end - start), in: string), length = next > start ? next - start : min(2, end - start)
-                lines.append(Line(paragraph: paragraph, start: start, length: length, isLast: start + length == end, y: CGFloat(lines.count) * Self.lineHeight))
-                start += length
-            } while start < end
-            if newline.location == NSNotFound { return lines }
-            paragraph = end + 1
-        }
-    }
-
-    var height: CGFloat { CGFloat(lines().count) * Self.lineHeight }
-    func invalidate() { onEdit?() }
-    func hide(_ ranges: [NSRange]) {}
-    func paint(at origin: CGPoint) -> Any { origin }
-
-    func segments(in range: NSRange) -> [CGRect] {
-        if range.length == 0 {
-            let place = Self.edge(range.location, in: text.string as NSString)
-            guard let line = lines().first(where: { place >= $0.start && (place < $0.start + $0.length || place == $0.start + $0.length && $0.isLast) }) else { return [] }
-            return [CGRect(x: CGFloat(place - line.start) * Self.advance, y: line.y, width: 0, height: Self.lineHeight)]
-        }
-        return lines().compactMap { line in
-            let first = max(range.location, line.start), last = min(NSMaxRange(range), line.start + line.length)
-            guard first < last else { return nil }
-            return CGRect(x: CGFloat(first - line.start) * Self.advance, y: line.y, width: CGFloat(last - first) * Self.advance, height: Self.lineHeight)
-        }
-    }
-
-    func visitLines(_ visit: (PlatformTextFlowLine) -> Bool) {
-        let string = text.string as NSString
-        guard string.length > 0 else { return }
-        for line in lines() {
-            let range = NSRange(location: line.start - line.paragraph, length: line.length)
-            let next = PlatformTextFlowLine(paragraphStart: line.paragraph, range: range, origin: CGPoint(x: 0, y: line.y),
-                                            bounds: CGRect(x: 0, y: 0, width: CGFloat(line.length) * Self.advance, height: Self.lineHeight), baseline: 13) { point in
-                Self.edge(line.start + max(0, min(range.length, Int((point.x / Self.advance).rounded()))), in: string) - line.paragraph
-            }
-            guard visit(next) else { return }
-        }
-    }
-}
-
-private final class EditedText: NSMutableAttributedString {
-    var onEdit: (() -> Void)?
-
-    private func edited<Value>(_ change: () -> Value) -> Value {
-        defer { onEdit?() }
-        return change()
-    }
-
-    override func replaceCharacters(in range: NSRange, with string: String) { edited { super.replaceCharacters(in: range, with: string) } }
-    override func replaceCharacters(in range: NSRange, with text: NSAttributedString) { edited { super.replaceCharacters(in: range, with: text) } }
-    override func setAttributes(_ attributes: [NSAttributedString.Key: Any]?, range: NSRange) { edited { super.setAttributes(attributes, range: range) } }
-    override func addAttribute(_ name: NSAttributedString.Key, value: Any, range: NSRange) { edited { super.addAttribute(name, value: value, range: range) } }
-    override func addAttributes(_ attributes: [NSAttributedString.Key: Any] = [:], range: NSRange) { edited { super.addAttributes(attributes, range: range) } }
-    override func removeAttribute(_ name: NSAttributedString.Key, range: NSRange) { edited { super.removeAttribute(name, range: range) } }
-    override func setAttributedString(_ text: NSAttributedString) { edited { super.setAttributedString(text) } }
-}
-#endif

@@ -5,7 +5,6 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import InlineStickerLayer
@@ -70,7 +69,7 @@ struct NewsCompactText: Equatable {
         guard !emoji.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
         let result = NSMutableString(string: text)
         for range in emoji.sorted(by: { $0.lowerBound > $1.lowerBound }) where range.upperBound <= result.length {
-            result.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: "")
+            result.replaceExactly(in: NSRange(location: range.lowerBound, length: range.count), with: "")
         }
         var spoken = result as String
         spoken = spoken.replacingOccurrences(of: "[ \u{2009}\u{200A}\u{202F}]{2,}", with: " ", options: .regularExpression)
@@ -138,7 +137,7 @@ private func newsPostText(_ post: NewsPost) -> NewsCompactText {
         return (entity.range, formatDateTimeEntity(format: format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false), date: date))
     }
     for date in relativeDates.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) where date.range.upperBound <= text.length {
-        text.replaceCharacters(in: NSRange(location: date.range.lowerBound, length: date.range.count), with: date.text)
+        text.replaceExactly(in: NSRange(location: date.range.lowerBound, length: date.range.count), with: date.text)
         let delta = (date.text as NSString).length - date.range.count
         entities = entities.compactMap { entity in
             newsShift(entity.range, replacing: date.range, delta: delta).map { MessageTextEntity(range: $0, type: entity.type) }
@@ -534,11 +533,13 @@ final class NewsPostRowItem: NewsRow {
         let eventTime = Int32(clamping: Int64(Date().timeIntervalSince1970))
         let post = self.post
         let service = arguments.service
-        AppActions.perform(.newsOpenGallery, context, (media.map { $0.1 }, message, index, source, { durationMs in
+        let transition = NewsGalleryTransition(source: source, ids: media.indices.map { AnyHashable(ChatHistoryEntryId.mediaId($0, message)) })
+        NewsGalleryTransition.current = transition
+        context.openGallery(.media(media.map { $0.1 }, index: index, parent: message, closed: { durationMs in
             if let kind = EngineFeedMediaKind(media: selectedMedia) {
                 post.report(.openMedia(kind), service: service, messageId: message.id, durationMs: durationMs, eventTime: eventTime)
             }
-        }))
+        }), from: transition)
     }
 
     func menuData(key: Int) -> Value {
@@ -574,9 +575,12 @@ final class NewsPostRowItem: NewsRow {
             arguments.open(post)
         case "forward":
             guard !post.message.isCopyProtected() else { return }
-            AppActions.perform(.newsForward, context, (post.albumMessages.isEmpty ? [post.messageId] : post.albumMessages.map { $0.id }, {
-                post.report(.forward(.copyLink), service: arguments.service)
-            }))
+            let ids = post.albumMessages.isEmpty ? [post.messageId] : post.albumMessages.map(\.id), context = context
+            _ = (context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0) })) |> deliverOnMainQueue).startStandalone(next: { values in
+                let messages = ids.compactMap { (values[$0] ?? nil)?._asMessage() }
+                guard let first = messages.first, !messages.contains(where: { $0.isCopyProtected() }) else { return }
+                LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.messages(first, group: messages) { post.report(.forward(.copyLink), service: arguments.service) }])
+            })
         case "shareExternally":
             guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.hostWindow else { return }
             Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.rect(anchor.bounds, toHost: nil), in: window, preferredEdge: .maxY) { shared in
@@ -587,7 +591,7 @@ final class NewsPostRowItem: NewsRow {
         case "notInterested":
             perform(.notInterested)
         case "comments":
-            AppActions.perform(.newsOpenComments, context, post.message.id)
+            context.openNewsComments(post.message.id)
         case _ where action.hasPrefix("react:"):
             toggleReaction(String(action.dropFirst("react:".count)))
         case "openChannel":
@@ -603,5 +607,16 @@ final class NewsPostRowItem: NewsRow {
         default:
             break
         }
+    }
+}
+
+private final class NewsGalleryTransition: InteractionContentViewProtocol {
+    static var current: NewsGalleryTransition?
+    private let source: (Int) -> LoomHost?
+    private let ids: [AnyHashable]
+    init(source: @escaping (Int) -> LoomHost?, ids: [AnyHashable]) { (self.source, self.ids) = (source, ids) }
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? { ids.firstIndex(of: stableId).flatMap(source).map(InteractionContentAnchor.init(host:)) }
+    func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
+        if Self.current === self { Self.current = nil }
     }
 }

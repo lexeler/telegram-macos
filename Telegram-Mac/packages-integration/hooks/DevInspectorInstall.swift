@@ -1,6 +1,7 @@
 #if DEBUG
+import AppWiring
 import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
+import LoomAppKit; import Colors; import TelegramTheme
 import ApiCredentials
 import ChatUI
 import HiddenChats
@@ -80,7 +81,7 @@ enum DevInspector {
         case .record_start, .record_stop, .replay, .step:
             try refuseHidden()
             guard DeveloperLoomTools.recordingEnabled,
-                  appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked == false else {
+                  appDelegate?.lock?.state.isLocked == false else {
                 throw DevInspectorError("disabled", "Enable local recording on an unlocked screen")
             }
             var args = request.args
@@ -177,7 +178,7 @@ enum DevInspector {
     static func recordingView(_ id: String) throws -> LoomView? {
         try refuseHidden()
         guard DeveloperLoomTools.recordingEnabled, UserDefaults.standard.bool(forKey: enabledKey),
-              appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked == false,
+              appDelegate?.lock?.state.isLocked == false,
               context != nil else { return nil }
         return LoomScreenController.visible.first(where: { $0.screenId == id })?.loomView
     }
@@ -301,13 +302,13 @@ enum DevInspector {
         } else if lower == "settings" || lower.hasPrefix("settings/") {
             openLink("tg://" + route, context: context)
         } else if lower.hasPrefix("chat:") {
-            navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(try peer(String(route.dropFirst(5)))))
+            context.openChat(.peer(try peer(String(route.dropFirst(5)))))
         } else if lower.hasPrefix("message:") {
             let rest = String(route.dropFirst(8))
             guard let split = rest.lastIndex(of: ":"), let id = Int32(rest[rest.index(after: split)...]) else { throw DevInspectorError.badArgument("route") }
             let peerId = try peer(String(rest[..<split]))
             let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
-            navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), focusTarget: ChatFocusTarget(messageId: messageId))
+            context.openChat(.peer(peerId), focus: ChatFocusTarget(messageId: messageId))
         } else if lower == "select" {
             guard let chat = ChatController.binding(context.bindings.rootNavigation().controller) else { throw DevInspectorError("no_chat", "Open a chat before toggling message selection.") }
             chat.toggleSelection()
@@ -325,7 +326,7 @@ enum DevInspector {
         let visibility = HiddenChatsContext.context(for: context.account).current
         execute(inapp: inApp(for: link as NSString, context: context, openInfo: { peerId, _, _, _ in
             guard visibility.isVisible(peerId) else { return }
-            openChatWithLockdown(context, peerId: peerId)
+            context.pushChat(peerId)
         }))
     }
 

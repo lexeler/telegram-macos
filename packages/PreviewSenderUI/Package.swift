@@ -13,9 +13,12 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
 let package: Package
-if !portableOnly {
+if portableOnly && !hasEngine {
+package = Package(name: "PreviewSenderUI", dependencies: loom, targets: rules)
+} else {
 let deps: [(String, String)] = [
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -26,6 +29,7 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
+    ("ChatCore", "../ChatCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
@@ -68,7 +72,7 @@ package = Package(
         .testTarget(
             name: "PreviewSenderUITests",
             dependencies: [
-                "PreviewSenderUI",
+                "PreviewSenderRules", "PreviewSenderUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
@@ -80,6 +84,4 @@ package = Package(
             ]),
     ]
 )
-} else {
-package = Package(name: "PreviewSenderUI", dependencies: loom, targets: rules)
 }

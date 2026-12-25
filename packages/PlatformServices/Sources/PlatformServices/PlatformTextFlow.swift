@@ -10,12 +10,6 @@ public extension PlatformTextAttachment {
     static func attribute(_ value: Any?) -> Self? { Platform.current.textStyles.attachment(in: value) as? Self }
 }
 
-public protocol PlatformTextScroller: AnyObject {
-    var surface: PlatformHost { get }
-    var content: PlatformHost? { get set }
-    var showsBar: Bool { get set }
-}
-
 public struct PlatformTextFlowLine {
     public let paragraphStart: Int
     public let range: NSRange
@@ -35,7 +29,7 @@ public protocol PlatformTextFlow: AnyObject {
     var onEdit: (() -> Void)? { get set }
     var width: CGFloat { get set }
     var height: CGFloat { get }
-    func invalidate()
+    func didReplaceText()
     func hide(_ ranges: [NSRange])
     func segments(in range: NSRange) -> [CGRect]
     func visitLines(_ visit: (PlatformTextFlowLine) -> Bool)

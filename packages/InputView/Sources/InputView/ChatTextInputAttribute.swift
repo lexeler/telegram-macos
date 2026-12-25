@@ -130,7 +130,7 @@ private func refreshTextMentions(text: NSString, attributedText: NSMutableAttrib
     var textMentionRanges: [(NSRange, ChatTextInputTextMentionAttribute)] = []
     var initialTextMentionRanges = textMentionRanges
     attributedText.enumerateAttribute(TextInputAttributes.textMention, in: fullRange, options: [], using: { value, range, _ in
-        guard let value = value as? ChatTextInputTextMentionAttribute else { return }
+        guard let value = originalValue(value) as? ChatTextInputTextMentionAttribute else { return }
         initialTextMentionRanges.append((range, value))
         if let last = textMentionRanges.last, last.1.peerId == value.peerId, last.0.upperBound == range.lowerBound {
             textMentionRanges[textMentionRanges.count - 1].0.length += range.length
@@ -241,7 +241,7 @@ private func refreshTextMentions(text: NSString, attributedText: NSMutableAttrib
     if !textMentionRangesEqual(textMentionRanges, initialTextMentionRanges) {
         attributedText.removeAttribute(TextInputAttributes.textMention, range: fullRange)
         for (range, attribute) in textMentionRanges {
-            attributedText.addAttribute(TextInputAttributes.textMention, value: ChatTextInputTextMentionAttribute(peerId: attribute.peerId), range: range)
+            attributedText.addAttribute(TextInputAttributes.textMention, value: comparableValue(ChatTextInputTextMentionAttribute(peerId: attribute.peerId)), range: range)
         }
     }
 }
@@ -275,7 +275,7 @@ func mergeQuoteRanges(_ quoteRanges: [(NSRange, TextInputTextQuoteAttribute)]) -
 private func refreshBlockQuotes(text: NSString, attributedText: NSMutableAttributedString, fullRange: NSRange) {
     var quoteRanges: [(NSRange, TextInputTextQuoteAttribute)] = []
     attributedText.enumerateAttribute(TextInputAttributes.quote, in: fullRange, options: [], using: { value, range, _ in
-        if let value = value as? TextInputTextQuoteAttribute {
+        if let value = originalValue(value) as? TextInputTextQuoteAttribute {
             quoteRanges.append((range, value))
         } else if value != nil {
             attributedText.removeAttribute(TextInputAttributes.quote, range: range)
@@ -324,7 +324,7 @@ private func refreshBlockQuotes(text: NSString, attributedText: NSMutableAttribu
     guard !merged.elementsEqual(original, by: { $0.0 == $1.0 && $0.1 === $1.1 }) else { return }
     attributedText.removeAttribute(TextInputAttributes.quote, range: fullRange)
     for (range, attribute) in merged {
-        attributedText.addAttribute(TextInputAttributes.quote, value: attribute, range: range)
+        attributedText.addAttribute(TextInputAttributes.quote, value: comparableValue(attribute), range: range)
     }
     
 }
@@ -358,7 +358,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     var normalFontSubstitutions = [NSString: LoomFont]()
     func matchesSubstitution(_ current: Any?, for expected: LoomFont, in range: NSRange) -> Bool {
         guard let current = LoomFont.attribute(current), current.pointSize == expected.pointSize else { return false }
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         let string = text.substring(with: range)
         let cacheable = expected == normalFont && range.length <= 32
         if cacheable, let cached = normalFontSubstitutions[string as NSString] {
@@ -395,7 +395,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     textStorage.enumerateAttributes(in: styleRange, options: .longestEffectiveRangeNotRequired) { attributes, range, _ in
         func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: AnyObject?) {
             if let value {
-                #if canImport(AppKit)
+                #if canImport(AppKit) && !LOOM_PORTABLE
                 let same = value.isEqual(old)
                 #else
                 let same = (value as? AnyHashable) == (old as? AnyHashable)
@@ -441,7 +441,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
             }
         }
 
-        let hasEmoji = emoji is TextInputTextCustomEmojiAttribute
+        let hasEmoji = originalValue(emoji) is TextInputTextCustomEmojiAttribute
         let hidden = (spoiler != nil && !spoilersRevealed) || hasEmoji
         let expectedFont = font.isEmpty ? normalFont : composerFont(font, size: baseFontSize)
         if LoomFont.attribute(currentFont) != expectedFont, !matchesSubstitution(currentFont, for: expectedFont, in: range) {

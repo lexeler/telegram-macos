@@ -1,4 +1,4 @@
-import ChatCore
+import ChatCore; import FeatureNavigation
 import ImageDecodeXPC
 import AppAnalytics
 import Foundation
@@ -595,7 +595,7 @@ func buildChatMenuItems(
                 chatInteraction.removeAd(opaqueId)
                 LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
             } else {
-                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .noAds, true, nil, nil))
+                context.showPremium(.no_ads, features: true)
             }
         }
     } else if mode.customChatContents?.kind != .welcomeMessages {
@@ -847,7 +847,7 @@ private func buildChatMenuGeneralFacts(
     }
 
     if data.isLogInteraction, let adminLog = entry?.additionalData.eventLog,
-       adminLog.peerId == ChatHistoryUIHooks.shared.antiSpamBotConfiguration(context.appConfiguration).antiSpamBotId {
+       (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
         facts["antiSpamEvent"] = .bool(true)
         actions["reportFalsePositive"] = {
             _ = context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id).start()
@@ -1010,9 +1010,9 @@ private func buildChatMenuGeneralFacts(
         })
         references += message.associatedMedia.compactMap { ($0.value as? TelegramMediaFile)?.emojiReference }
         references = references.uniqueElements
-        let sources: [ChatMediaStickerPackPreviewSource] = references.map { .emoji($0) }
+        let sources: [StickerPackPreviewSource] = references.map { .emoji($0) }
         facts["emojiPacks"] = .int(sources.count)
-        actions["packs"] = { ChatMediaUIHooks.shared.showStickerPack(context, peerId, sources) }
+        actions["packs"] = { context.showStickerPacks(sources, peerId: peerId) }
     }
 
     if let edited = message.editedAttribute {
@@ -1197,7 +1197,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
         if file.isSticker, let saved = data.isStickerSaved {
             media["sticker"] = .record(["set": .bool(file.stickerReference != nil), "saved": .bool(saved)])
             if let reference = file.stickerReference {
-                actions["stickerSet"] = { ChatMediaUIHooks.shared.showStickerPack(context, peerId, [.stickers(reference)]) }
+                actions["stickerSet"] = { context.showStickerPacks([.stickers(reference)], peerId: peerId) }
             }
             actions["faveSticker"] = { toggleFavorite(gif: false, removing: saved) }
         }
@@ -1238,7 +1238,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
                         if status == .Local {
                             showInFinder(file, account: context.account)
                         } else {
-                            ChatHistoryUIHooks.shared.makeDownloadSearch(context)
+                            context.mainShell?.makeDownloadSearch()
                         }
                     })
                 })
@@ -1326,7 +1326,7 @@ private func buildChatMenuForwardFacts(
     actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs, entry: .moreMenu) }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
     let forwardObject = ChatHistoryUIHooks.shared.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
-    guard data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
+    guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
         facts["forward"] = .record(["submenu": .bool(false)])
         return
     }

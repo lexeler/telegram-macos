@@ -6,16 +6,16 @@ import LoomUI
 
 class InputUndoLimitTests: XCTestCase {
     func testUndoingTheFirstDraftRestoresThePlaceholderAndRedoHidesIt() throws {
+        prepareEditors()
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40))
-        let undo = try XCTUnwrap(input.textView.undoManager)
         let container = try XCTUnwrap(input.scrollView.documentView)
         let original = Set(container.subviews.map(ObjectIdentifier.init))
         let draft = NSAttributedString(string: "hello")
-        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(), be: draft, wasRange: NSMakeRange(0, 0), beRange: NSMakeRange(draft.length, 0)))
+        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: ""), be: draft, wasRange: NSMakeRange(0, 0), beRange: NSMakeRange(draft.length, 0)))
         input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
         XCTAssertEqual(Set(container.subviews.map(ObjectIdentifier.init)), original)
 
-        undo.undo()
+        input.textView.undo()
 
         XCTAssertEqual(input.attributedText.string, "")
         XCTAssertEqual(input.selectedRange, NSMakeRange(0, 0))
@@ -29,13 +29,33 @@ class InputUndoLimitTests: XCTestCase {
         guard case let .record(updated)? = label.runtime.value(of: "content")?.asList?.first else { return XCTFail() }
         XCTAssertEqual(updated["text"]?.asString, "New message")
         XCTAssertIdentical(label.superview, container)
-        undo.redo()
+        input.textView.redo()
 
         XCTAssertEqual(input.attributedText.string, "hello")
         XCTAssertEqual(input.selectedRange, NSMakeRange(draft.length, 0))
         XCTAssertEqual(Set(container.subviews.map(ObjectIdentifier.init)), original)
     }
 
+    func testTheCaretOfAnEmptyFieldStandsAtTheStartOfThePlaceholderWhereTheFirstLetterAppears() throws {
+        prepareEditors()
+        for rightToLeft in [false, true] {
+            let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40)), container = try XCTUnwrap(input.scrollView.documentView), before = container.subviews
+            func inField(_ rect: CGRect) -> CGRect { container.convert(rect, from: input.textView.surface as? LoomView) }
+            input.rightToLeftInterface = rightToLeft
+            input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
+            input.updateLayout(size: CGSize(width: 300, height: 40), textHeight: input.textHeightForWidth(300), transition: .immediate)
+            let label = try XCTUnwrap(container.subviews.first { !before.contains($0) }).frame.insetBy(dx: 2, dy: 3)
+            let caret = inField(input.textView.caretRect(at: 0))
+            XCTAssertEqual(rightToLeft ? caret.maxX : caret.minX, rightToLeft ? label.maxX : label.minX)
+            input.textView.insertText("M", replacementRange: input.selectedRange)
+            XCTAssertEqual(input.textView.surface.frame.minX, 0)
+            if !rightToLeft { XCTAssertEqual(inField(input.textView.layout.rect(of: NSRange(location: 0, length: 1))).minX, label.minX) }
+            input.textView.insertText("", replacementRange: NSRange(location: 0, length: 1))
+            XCTAssertEqual(inField(input.textView.caretRect(at: 0)), caret)
+        }
+    }
+
+    #if os(macOS)
     func testInputUndoKeepsAtMostFiftyLevelsAndClears() {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40))
         guard let undo = input.textView.undoManager else { return XCTFail("no undo manager") }
@@ -54,4 +74,5 @@ class InputUndoLimitTests: XCTestCase {
         input.removeAllUndoActions()
         XCTAssertFalse(undo.canUndo)
     }
+    #endif
 }

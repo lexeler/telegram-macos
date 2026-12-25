@@ -4,27 +4,31 @@ import Foundation
 
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+let macPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+let macFrames: [Target.Dependency] = ["IsolatedBulk", "MacVideoPixels"].map { .product(name: $0, package: "PlatformMac") }
 #else
 let portableOnly = true
+let macPackages: [Package.Dependency] = []
+let macFrames: [Target.Dependency] = []
 #endif
 
 let package: Package
 if portableOnly {
-let ffmpeg = ["arm64", "x64"].map { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/ffmpeg/build/" + $0).standardized.path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }
+let ffmpeg = !macFrames.isEmpty ? nil : ["arm64", "x64"].map { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/ffmpeg/build/" + $0).standardized.path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
-let macSources = ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]
+let macSources = ["MacMediaDecoder.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift"]
 let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")],
-    exclude: macSources + ["Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
+    exclude: macSources + ["H264Units.swift", "MediaDecodeHelperCore.swift", "MediaDecodeHelperStream.swift", "MediaDecodeTimingProbe.swift", "MediaEncodeHelperStream.swift", "Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
 package = Package(
     name: "MediaDecodeXPC",
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
-    dependencies: ["BoundedInflate", "PlatformServices"].map { .package(name: $0, path: "../" + $0) },
+    dependencies: ["BoundedInflate", "PlatformServices"].map { .package(name: $0, path: "../" + $0) } + macPackages,
     targets: [
         .target(name: "MediaDecodeValidation"),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform]),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform] + macFrames),
         server,
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
-        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", platform], exclude: [
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", platform] + macFrames, exclude: [
             "MediaDecodeAdmissionTests.swift", "MediaDecodeAudioTests.swift", "MediaDecodeClientTests.swift", "MediaDecodeHelperTests.swift",
             "MediaDecodePixelTests.swift", "MediaDecodeThumbnailTests.swift", "MediaDecodeValidationTests.swift", "MediaDecodeVideoColorTests.swift", "Support.swift", "PortableMediaTests.swift"
         ])
@@ -78,9 +82,9 @@ package = Package(
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
         .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeSession", "MediaDecodeTransport"], cSettings: ffmpegCSettings),
-        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "AssetBytes", package: "PlatformMac"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Portable"]),
+        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeFFmpeg", "MediaDecodeSession", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "AssetBytes", package: "PlatformMac"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Portable"]),
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
-        .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", .product(name: "BoundedMemory", package: "BoundedInflate")], exclude: ["media", "MediaDecodeEditingTests.swift", "MediaDecodeFilesTests.swift", "MediaDecodeFilmTests.swift", "MediaDecodeHelperTestCase.swift", "MediaDecodeProcessTests.swift", "PortableMediaThumbnailTests.swift"]),
+        .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", .product(name: "BoundedMemory", package: "BoundedInflate")], exclude: ["media", "MediaDecodeEditingTests.swift", "MediaDecodeFilesTests.swift", "MediaDecodeFilmTests.swift", "MediaDecodeHelperTestCase.swift", "MediaDecodeProcessTests.swift", "MediaEncodeTests.swift", "PortableMediaThumbnailTests.swift"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")])
     ]
 )

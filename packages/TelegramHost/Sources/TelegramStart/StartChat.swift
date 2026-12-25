@@ -1,0 +1,34 @@
+import AppWiring
+import Foundation
+import ChatCore
+import ChatHistoryModel
+import ChatInputPanel
+import ChatModeTypes
+import ChatUI
+import EntertainmentUI
+import InAppSettings
+import InputDataUI
+import LoomUI
+import MediaRecorder
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import TelegramMedia
+
+enum StartChat {
+    static func install() {
+        ChatInputUIHooks.install(ChatInputUIHooks(bindEntertainment: { EntertainmentPanel.binding($0.context.bindings.entertainment())?.update(with: $0) }, wallet: ChatInputWalletHooks(), highlightRichTextSyntax: { $3(nil) },
+                                                  isEntertainmentSidebarAvailable: { _ in StartContext.current?.panes?.offersEmoji == true },
+                                                  updateEntertainmentSidebar: { StartContext.current?.panes?.focusEmoji(FastSettings.sidebarShown, animated: $0) },
+                                                  isEntertainmentSidebarVisible: { _ in StartContext.current?.panes?.showsEmoji == true }))
+        installEntertainment { _, _, _, _, _ in }
+        ChatNavigationHooks.install(AppHooks.navigation)
+        ChatHistoryModelHooks.installChat()
+        MediaRecorderHooks.installChat()
+        var chat = AppHooks.chat
+        chat.updateForumSidebarPane = { StartContext.current?.panes?.setTopics(owner: $1, page: $2, open: $3) }
+        ChatUIHooks.install(chat)
+        AppHooks.installProfile(StartContext.self)
+        ChatLoomScreens.register()
+    }
+}

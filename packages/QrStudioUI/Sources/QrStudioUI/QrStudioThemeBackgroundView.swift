@@ -2,6 +2,7 @@ import Foundation; import LoomCore
 import LoomUI; import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
+import TelegramMedia
 import TelegramTheme
 import ThemeSettings
 import ColorPalette
@@ -33,7 +34,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         case .image, .file, .custom:
             let fallback: TableBackgroundMode = theme.colors.count > 1 ? .gradient(colors: theme.colors.map { $0.platformColor.cgColor }, rotation: nil) : .color(color: self.baseColor.cgColor)
             self.setMode(fallback, animated: false)
-            self.wallpaperDisposable.set(((AppActions.perform(.qrStudioMoveWallpaperToCache, context, wallpaper) ?? .single(wallpaper))
+            self.wallpaperDisposable.set((moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper)
             |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
             |> map { wallpaper in generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes) }
             |> deliverOnMainQueue).start(next: { [weak self] mode in
@@ -127,10 +128,8 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         (gradient.colors, gradient.locations) = (nil, nil)
         let cgColors = self.gradientEndpoints
         if let first = cgColors.first, let last = cgColors.last {
-            let space = qrStudioSRGB
             let stopCount = 9
-            if let from = first.converted(to: space, intent: .defaultIntent, options: nil)?.components, from.count == 4,
-               let to = last.converted(to: space, intent: .defaultIntent, options: nil)?.components, to.count == 4 {
+            if let from = LoomTheme.srgbComponents(first), let to = LoomTheme.srgbComponents(last) {
                 var stops: [LoomColor] = []
                 var locations: [NSNumber] = []
                 for index in 0 ..< stopCount {

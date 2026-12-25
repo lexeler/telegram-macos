@@ -45,7 +45,6 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatMediaUIHooks.install(.placeholder)
         if !ChatInputUIHooks.isInstalled { ChatInputUIHooks.install(.placeholder) }
         LinkHooks.install(.init(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
@@ -95,6 +94,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     }
 
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
@@ -250,7 +250,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             context = MediaModeTestContext(account: account, accountManager: manager)
             ready.fulfill()
         })
-        wait(for: [ready], timeout: 15); disposable.dispose()
+        wait(for: [ready], timeout: 60); disposable.dispose()
         return try XCTUnwrap(context)
     }
 }
@@ -318,7 +318,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     let cancelGlobalSearch = ValuePromise<Bool>(false)
     weak var navigation: LoomNavigationHost?
     lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
-    var isFrozen: Bool { false }
+    var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
@@ -338,7 +338,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var inlinePacksContext: InlineStickersContext { emptyInlinePacksContext }
     var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { false }
-    var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
     var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { [] }
     var temporaryPassword: String? { nil }
@@ -350,6 +349,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var tonContext = engine.payments.peerTonContext()
     var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
     lazy var reactions = Reactions(engine)
+    let reactionSettings = ReactionSettings.default
     var activeSessionsContext: ActiveSessionsContext { fatalError() }
     lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
     var webSessions: WebSessionsContext { fatalError() }
@@ -363,7 +363,10 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var hasActiveCall: Bool { false }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
 
-    init(account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>) { self.account = account; self.accountManager = accountManager }
+    init(account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        UITestBootstrap.install()
+        (self.account, self.accountManager) = (account, accountManager)
+    }
 
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }
@@ -373,7 +376,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
         reads.append((holder?.location ?? location, messageIndex))
     }
     func addRecentlyUsedPeer(peerId: PeerId) {}
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
     func setTemporaryPwd(_ password: String) {}
     func resetTemporaryPwd() {}

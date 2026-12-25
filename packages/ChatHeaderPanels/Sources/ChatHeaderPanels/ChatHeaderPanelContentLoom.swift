@@ -114,7 +114,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
             "previous": .record(motion), "tasks": .bool(tasks), "total": .int(message.totalCount), "index": .int(message.index),
             "latest": .bool(message.isLatest), "previousLatest": old.map { .bool($0.isLatest) } ?? .null,
             "animated": .bool(animated), "changedMessage": .bool(old?.messageId != message.messageId), "sameTranslation": .bool(sameLanguage),
-            "newer": .bool(old.map { message.messageId > $0.messageId } ?? false), "now": .double(CACurrentMediaTime()),
+            "newer": .bool(old.map { message.messageId > $0.messageId } ?? false), "now": .double(PlatformClock.now),
             "capture": animated && button == nil && call == nil ? capture("button", relativeTo: "open") : .null
         ])), let key = next["key"]?.asInt else { return }
         motion = next
@@ -194,7 +194,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
             LoomSpinnerBinding.during(progress("dismiss")) { [chatInteraction] in chatInteraction.updatePinned(current.messageId, true, false, false) }
         case .activatePinnedButton:
             if let call {
-                AppActions.perform(.chatExecuteInAppLink, chatInteraction.interactionContext, (call.url.nsstring, chatInteraction.openInfo))
+                chatInteraction.interactionContext.openLink(call.url, openPeer: chatInteraction.openInfo)
             } else if let message = current.message, let button {
                 chatInteraction.processBotKeyboard(with: message).proccess(button, { _ in })
             }
@@ -215,7 +215,7 @@ final class ChatTopicTabs: ChatMediaPanel {
         return .record(data.records(chatInteraction) { item, id in
             if let info = item.threadData?.info {
                 let icon = info.icon ?? 0
-                let file = icon == 0 ? TelegramUtilsHooks.shared.topicFile?(info.title, info.iconColor, id == 1) : nil
+                let file = icon == 0 ? TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: id == 1) : nil
                 return images.topic(id: id, file: file, icon: icon, context: context)
             }
             guard let peer = item.renderedPeer.chatMainPeer else { return nil }
@@ -257,7 +257,7 @@ final class ChatBotAdContent: ChatMediaPanel {
         switch action {
         case .openBotAd:
             guard let ad = message.adAttribute else { return }
-            AppActions.perform(.chatExecuteInAppLink, context, (ad.url.nsstring, chatInteraction.openInfo))
+            context.openLink(ad.url, openPeer: chatInteraction.openInfo)
             chatInteraction.markAdAction(ad.opaqueId, ad.hasContentMedia)
         case .botAdMenu:
             guard let event = menuEvent() else { return }

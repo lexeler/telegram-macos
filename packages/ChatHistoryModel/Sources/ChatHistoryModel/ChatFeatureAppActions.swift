@@ -1,3 +1,4 @@
+import AppAnalytics
 import Foundation
 import ChatModeTypes
 import Postbox
@@ -8,9 +9,6 @@ import TelegramCore
 import TelegramUtils
 
 public extension AppAction {
-    static var chatExecuteInAppLink: AppAction<(NSString, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Void> { .init("chat.executeInAppLink") }
-    static var chatShowStories: AppAction<(Bool, StoryInitialIndex?, Bool), Void> { .init("chat.showStories") }
-    static var chatNavigateToChatWithFocus: AppAction<(ChatLocation, ChatFocusTarget?, ChatInitialAction?), Void> { .init("chat.navigateToChatWithFocus") }
     static var chatRemoveThreadInteractively: AppAction<(PeerId, Int64?, PeerId?), Signal<Bool, NoError>> { .init("chat.removeThreadInteractively") }
     static var chatCloseDeletedSavedChat: AppAction<Int64, Void> { .init("chat.closeDeletedSavedChat") }
     static var chatConfirmDiscardRecording: AppAction<() -> Void, Bool> { .init("chat.confirmDiscardRecording") }
@@ -19,7 +17,6 @@ public extension AppAction {
     static var chatShowHashtagSearchMessages: AppAction<(String, Bool, (SearchMessagesResult, SearchMessagesState)?), Void> { .init("chat.showHashtagSearchMessages") }
     static var chatFocusMessage: AppAction<(PeerId, ChatFocusTarget, Bool, Bool), Bool> { .init("chat.focusMessage") }
     static var chatFocusOrInvokeTopic: AppAction<(PeerId, Int64, Bool, MessageId?, ChatInitialAction?, (() -> Void)?), Bool> { .init("chat.focusOrInvokeTopic") }
-    static var chatResolveUsername: AppAction<String, Signal<Peer?, NoError>> { .init("chat.resolveUsername") }
     static var chatListTakeInteractiveStatus: AppAction<Void, (fileId: Int64?, rect: NSRect?)?> { .init("chatList.takeInteractiveStatus") }
     static var chatListSetReactionStatus: AppAction<(TelegramMediaFile, TelegramUser, Int32, Int32?, NSRect?, StarGift.UniqueGift?), Void> { .init("chatList.setReactionStatus") }
     static func chatMakeEventLogHistory<Configuration>() -> AppAction<Peer, ChatEventLogHistoryHandle<Configuration>> { .init("chat.makeEventLogHistory") }

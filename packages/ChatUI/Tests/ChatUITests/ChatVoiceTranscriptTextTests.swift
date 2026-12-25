@@ -1,9 +1,9 @@
-import InlineStickerLayer; import AppKit
+import InlineStickerLayer; import Foundation
 import ChatCompactRows; import ChatCore; import ChatHistoryModel; import ChatModeTypes
 import LoomUI
 import Postbox; import TelegramCore; import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
-import InputView
+import LoomSignalBridge; import PlatformServices; import FoundationUtils; import Colors
+import InputDataUI; import InputView
 import XCTest
 @testable import ChatUI
 
@@ -68,20 +68,17 @@ final class ChatVoiceTranscriptTextTests: XCTestCase {
 extension ChatHistoryMediaModeTests {
     func testTranscriptCopyProtectionColorsAndFailedErrorStyling() throws {
         applyMacEnglishStrings()
-        installChatCompactRowsHooksIfNeeded()
-        let restrict = ChatCompactRowsHooks.shared.restrictCopyingWhen
-        try cardContext { _, peer, interaction in
+        try cardContext { context, peer, interaction in
             do {
-                defer { ChatCompactRowsHooks.shared.restrictCopyingWhen = restrict }
+                let present = LoomToast.presentProvider
+                var toasts = 0
+                LoomToast.presentProvider = { _, _ in toasts += 1; return nil }
+                context.playbackWindow = UITestBootstrap.window()
+                defer { (LoomToast.presentProvider, context.playbackWindow) = (present, nil) }
                 for protected in [false, true] {
                     let message = bubbleMessage(flags: protected ? [.Incoming, .CopyProtected] : [.Incoming], peer: peer, author: peer, media: [])
-                    var isBlocked: (() -> Bool)?, restricted: TextViewInteractions?
-                    ChatCompactRowsHooks.shared.restrictCopyingWhen = { interactions, limited, chat, blocked in
-                        XCTAssertTrue(limited.id == message.id && chat === interaction)
-                        restricted = interactions; isBlocked = blocked
-                    }
                     let label = try transcriptLabel(ChatCompactAttachmentItem.transcript("Some words", color: .black, message: message, interaction: interaction, presentation: theme, incoming: true, bubbled: true), width: 300)
-                    XCTAssertTrue(isBlocked?() == protected && restricted === label.interactions && label.mayItems == !protected && label.alwaysStaticItems)
+                    XCTAssertTrue(label.interactions.copy?() == protected && toasts == (protected ? 1 : 0) && label.mayItems == !protected && label.alwaysStaticItems)
                 }
             }
 
@@ -90,9 +87,7 @@ extension ChatHistoryMediaModeTests {
             for (incoming, bubbled) in [(true, true), (false, true), (true, false)] {
                 let bubble = theme.chat.bubble(incoming, bubbled)
                 let label = try transcriptLabel(ChatCompactAttachmentItem.transcript(text, color: bubble.text, message: plainMsg, interaction: interaction, presentation: theme, incoming: incoming, bubbled: bubbled), width: 400)
-                var range = NSRange()
-                let attrs = label.attributedString.attributes(at: 0, longestEffectiveRange: &range, in: NSRange(location: 0, length: label.attributedString.length))
-                XCTAssertTrue(label.attributedString.string == text && range == NSRange(location: 0, length: label.attributedString.length) && (attrs[.foregroundColor] as? NSColor)?.cgColor == bubble.text.cgColor && (attrs[.font] as? NSFont) == LoomFont.normal(theme.fontSize) as NSFont && attrs[.link] == nil && label.selectText == bubble.selectText && label.strokeLinks == bubble.strokeLinks)
+                XCTAssertTrue(label.attributedString.string == text && label.attributedString.isDrawn(in: bubble.text, font: .normal(theme.fontSize)) && label.attributedString.attribute(.link, at: 0, effectiveRange: nil) == nil && label.selectText == bubble.selectText && label.strokeLinks == bubble.strokeLinks)
             }
         }
 
@@ -106,7 +101,7 @@ extension ChatHistoryMediaModeTests {
         for state in [MessageEntryAdditionalData(transribeState: .revealed(false)), MessageEntryAdditionalData(usesLocalVoiceTranscription: true, localVoiceTranscription: .failed("voice"))] {
             let item = try XCTUnwrap(ChatCompactAttachmentItem.make(CGSize(width: 460, height: 0), entry: .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, state)), interaction: interaction, presentation: theme))
             let data = try XCTUnwrap(item.parameters.voice?.transcription), label = try XCTUnwrap(data.text), gray = item.parameters.presentation.grayText
-            XCTAssertTrue(label.value.string == error && (label.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == gray.nsColor && data.fontColor == gray && !data.isPending)
+            XCTAssertTrue(label.value.string == error && label.attributedString.isDrawn(in: gray) && data.fontColor == gray && !data.isPending)
         }
     }
 }

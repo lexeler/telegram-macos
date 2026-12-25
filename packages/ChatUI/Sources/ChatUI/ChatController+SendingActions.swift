@@ -7,6 +7,7 @@ import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
 import FeatureNavigation
+import InAppSettings
 import InputDataUI
 import InstantPageRendering
 import TelegramContext
@@ -21,6 +22,14 @@ import LoomCore
 private extension AnalyticsMessageSend {
     func complete(expectedCount: Int, ids: [MessageId?]) {
         complete(expectedCount: expectedCount, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
+    }
+}
+
+private extension ChatTextInputState {
+    func typed(after sent: String?) -> ChatTextInputState {
+        guard let sent, inputText.hasPrefix(sent) else { return ChatTextInputState() }
+        let typed = textInputState().fragment(in: sent.length ..< max(sent.length, inputText.length)).textInputState()
+        return typed.withUpdatedRange(typed.inputText.length ..< typed.inputText.length)
     }
 }
 
@@ -65,7 +74,7 @@ extension ChatController {
             self.context.cancelGlobalSearch.set(true)
         }
 
-        let _afterSentTransition:(Bool, Bool)->Void = { [weak self] flushInput, sentOffer in
+        let _afterSentTransition: (Bool, Bool, String?) -> Void = { [weak self] flushInput, sentOffer, sentText in
             self?.chatInteraction.update({ presentation in
                 let suggestsEdit = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
                 let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
@@ -74,25 +83,16 @@ extension ChatController {
                 return presentation.updatedInputQueryResult { current in
                     return keepsInput ? current : nil
                 }.updatedInterfaceState { current in
-                
                     var value: ChatInterfaceState = current
                     if !keepsInput {
                         value = value
-                            .withUpdatedInputState(ChatTextInputState())
+                            .withUpdatedInputState(current.inputState.typed(after: sentText))
                             .withUpdatedEffectiveComposeDisableUrlPreview(nil)
                     }
-                    if flushInput {
-                        value = value.withUpdatedForwardMessageIds([])
-                    }
-                    value = value.withUpdatedReplyMessageId(nil)
-                        .withUpdatedMessageEffect(nil)
-                    if !keepsOffer {
-                        value = value.withUpdatedSuggestPost(nil)
-                    }
-                    if !keepsEdit {
-                        value = value.withoutEditMessage()
-                    }
-                
+                    if flushInput { value = value.withUpdatedForwardMessageIds([]) }
+                    value = value.withUpdatedReplyMessageId(nil).withUpdatedMessageEffect(nil)
+                    if !keepsOffer { value = value.withUpdatedSuggestPost(nil) }
+                    if !keepsEdit { value = value.withoutEditMessage() }
                     if let message = presentation.keyboardButtonsMessage, let replyMarkup = message.replyMarkup {
                         if replyMarkup.flags.contains(.setupReply) {
                             value = value.withUpdatedDismissedForceReplyId(message.id)
@@ -107,9 +107,7 @@ extension ChatController {
             }
         }
 
-        let afterSentTransition:()->Void = {
-            _afterSentTransition(true, true)
-        }
+        let afterSentTransition: (String?) -> Void = { _afterSentTransition(true, true, $0) }
 
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
             guard let `self` = self else {return}
@@ -185,6 +183,7 @@ extension ChatController {
             let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
+                let submitted = RefusedEdits.shared.submit(state, in: self.refusedEditPlace, over: presentation.interfaceState)
                 self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
                     mediaEditSubmission?.complete {
                         switch result {
@@ -196,6 +195,15 @@ extension ChatController {
                         }
                     }
                     pendingEditPresentation.end()
+                    guard case .failed = result else { return }
+                    Queue.mainQueue().async {
+                        guard let isOpen = RefusedEdits.shared.refuse(submitted) else { return }
+                        if isOpen {
+                            ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
+                        } else {
+                            LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
+                        }
+                    }
                 })
                 
                 self.chatInteraction.beginEditingMessage(nil)
@@ -271,7 +279,7 @@ extension ChatController {
                 let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
                 if command == "/grams_modal" {
                     self.chatInteraction.updateInput(with: "")
-                    ChatNavigationHooks.shared.showFirstGramsModal(self.context)
+                    self.context.openFeaturePage("grams")
                     return
                 }
                 if command == "/unsupported_message" || command == "/unsupported_message2" {
@@ -460,9 +468,9 @@ extension ChatController {
                                     startedSending = true
                                     if setNextToTransaction {
                                         if atDate != nil {
-                                            afterSentTransition()
+                                            afterSentTransition(nil)
                                         } else {
-                                            _ = controller.nextTransaction.swap(afterSentTransition)
+                                            _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState.inputState.inputText) }
                                         }
                                     }
                                 }
@@ -766,7 +774,7 @@ extension ChatController {
                 }
             }
 
-            let reactions:Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.diceCache.availableMessageEffects |> map { view in
+            let reactions:Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.engine.stickers.availableMessageEffects() |> map { view in
                 return view?.messageEffects ?? []
             } |> deliverOnMainQueue |> take(1)
                         
@@ -780,7 +788,7 @@ extension ChatController {
                     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: chatInteraction.peerId, inherited: origin)
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
-                    AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .messageEffects, true, nil, origin))
+                    context.showPremium(.message_effects, features: true, analyticsContext: origin)
                 })
 
                 let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
@@ -918,7 +926,7 @@ extension ChatController {
                             sendObservation?.complete(expectedCount: 1, ids: ids)
                         })
                         controller.chatInteraction.clearInput()
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -978,7 +986,7 @@ extension ChatController {
                         resultGroup?.end()
                         scrollAfterSend()
                     })
-                    _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
+                    _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                 }
                 switch strongSelf.mode {
                 case .scheduled:
@@ -1084,7 +1092,7 @@ extension ChatController {
                                     resultContext.withChatPresentation { self?.chatInteraction.sendMessage(false, nil, self?.chatInteraction.presentation.messageEffect) }
                                 }
                             } else {
-                                _afterSentTransition(false, false)
+                                _afterSentTransition(false, false, nil)
                             }
                         }
                         if atDate != nil {
@@ -1141,7 +1149,7 @@ extension ChatController {
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
                     stickerRequest?.fail(.paymentRequired)
-                    AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, price, origin))
+                    context.showStars(.buy(amount: price), analyticsContext: origin)
                 }, send: invoke)
             } else {
                 stickerRequest?.fail(.chatPermission)
@@ -1199,7 +1207,7 @@ extension ChatController {
                             resultGroup?.end()
                             scrollAfterSend()
                         })
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, true) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, true, nil) } }
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -1279,7 +1287,7 @@ extension ChatController {
                         if controller.chatInteraction.presentation.effectiveInput.inputText.hasPrefix("/") {
                             controller.chatInteraction.updateInput(with: "")
                         }
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                     })
                 }
                 switch strongSelf.mode {

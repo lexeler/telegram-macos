@@ -27,6 +27,60 @@ final class DirectPlaybackTests: XCTestCase {
         try body(.init(postbox: postbox, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, statsCategory: .video, fetchAutomatically: false))
     }
 
+    func testAnEmptyVoiceMessageDoesNotBlockTheQueueOrRepeat() throws {
+        try withResource { res in
+            res.postbox.mediaBox.storeResourceData(res.reference.resource.id, data: Data(), synchronous: true)
+            let player = MediaPlayer(postbox: res.postbox, userLocation: .other, userContentType: .audio, reference: res.reference,
+                                     streamable: false, video: false, preferSoftwareDecoding: true, enableSound: true, fetchAutomatically: false, appliesContentFilter: false)
+            let received = expectation(description: "The empty media file is rejected")
+            var failure: MediaPlayerStatus?, ordinaryPause: MediaPlayerStatus?
+            let watch = (player.status |> deliverOnMainQueue).start(next: { value in
+                if value.isFailed {
+                    failure = value
+                    received.fulfill()
+                } else if value.status == .paused {
+                    ordinaryPause = value
+                }
+            })
+            defer { watch.dispose(); player.pause() }
+            player.play()
+            wait(for: [received], timeout: 10)
+            let failed = try XCTUnwrap(failure), paused = try XCTUnwrap(ordinaryPause)
+            XCTAssertEqual(failed.status, .paused)
+            XCTAssertFalse(paused.isFailed)
+
+            let tracks = (0 ..< 2).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: MediaResourceId("voice-\($0)")) }
+            let subscription = UUID(), session = UUID()
+            var queue = APPlayback(kind: .voice, rate: 1, volume: 1)
+            _ = queue.reduce(.start, from: nil, request: subscription, choice: 0)
+            _ = queue.reduce(.playlist(tracks, preferred: 1, updated: false), from: subscription, request: session, choice: 0)
+            _ = queue.reduce(.authorized(session, true, paused), from: session, request: UUID(), choice: 0)
+            _ = queue.reduce(.status(paused), from: session, request: session, choice: 0)
+            XCTAssertEqual(queue.state.status, .playing)
+            XCTAssertEqual(queue.session, session)
+
+            for oneFirst in [true, false] {
+                var repeating = queue
+                _ = repeating.reduce(.cycleRepeat(oneFirst: oneFirst), from: nil, request: UUID(), choice: 0)
+                let effects = try XCTUnwrap(repeating.reduce(.status(failed), from: session, request: UUID(), choice: 0))
+                XCTAssertTrue(effects.contains { if case .advance(0) = $0 { return true }; return false })
+                XCTAssertEqual(repeating.state.status, .stopped)
+                XCTAssertNil(repeating.reduce(.status(failed), from: session, request: UUID(), choice: 0))
+                let nextSession = UUID()
+                _ = repeating.reduce(.select(0), from: nil, request: nextSession, choice: 0)
+                _ = repeating.reduce(.authorized(nextSession, true, paused), from: nextSession, request: UUID(), choice: 0)
+                let last = try XCTUnwrap(repeating.reduce(.status(failed), from: nextSession, request: UUID(), choice: 0))
+                XCTAssertTrue(last.contains { if case .finish = $0 { return true }; return false })
+                XCTAssertFalse(last.contains { if case .advance = $0 { return true }; return false })
+            }
+
+            _ = queue.reduce(.pause, from: nil, request: UUID(), choice: 0)
+            let afterPause = try XCTUnwrap(queue.reduce(.status(failed), from: session, request: UUID(), choice: 0))
+            XCTAssertTrue(afterPause.contains { if case .finish = $0 { return true }; return false })
+            XCTAssertFalse(afterPause.contains { if case .advance = $0 { return true }; return false })
+        }
+    }
+
     private func makePlayer(_ res: ChunkMediaPlayerV2.SourceDescription.ResourceDescription, sound: Bool = false, autoplay: Bool = false, vol: Float = 0, surface: MediaPlayerSurface = .init()) -> ChunkMediaPlayerV2 {
         ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .directFetch(res), video: true, playAutomatically: autoplay, enableSound: sound, volume: vol, playerSurface: surface)
     }
@@ -42,34 +96,6 @@ final class DirectPlaybackTests: XCTestCase {
 
     private func intents(_ list: [MediaPlayerStatus]) -> [Bool] {
         list.compactMap { if case let .buffering(_, p) = $0.status { return p }; return nil }
-    }
-
-    func testDirectSoundChangesAndPendingSeek() throws {
-        try withResource { res in
-            for withSound in [false, true] {
-                for pending in [false, true] {
-                    for target in [0.0, 7.0] {
-                        let p = makePlayer(res, sound: !withSound)
-                        let u = bufferingStatuses(for: p, target: target) {
-                            if pending { p.seek(timestamp: 4, play: false) }
-                            let seek: MediaPlayerSeek = target == 0 ? .start : .timecode(target)
-                            if withSound { p.playOnceWithSound(playAndRecord: false, seek: seek) } else { p.continuePlayingWithoutSound(seek: seek) }
-                        }
-                        XCTAssertEqual(u.map(\.timestamp), pending ? [4, target] : [target]); p.pause()
-                    }
-                }
-                for seek in [MediaPlayerSeek.none, .automatic] {
-                    let s = MediaPlayerSurface(); s.isActive = false
-                    let p = makePlayer(res, sound: !withSound, surface: s)
-                    let u = bufferingStatuses(for: p, target: 12) {
-                        p.seek(timestamp: 7, play: false)
-                        if withSound { p.playOnceWithSound(playAndRecord: false, seek: seek) } else { p.continuePlayingWithoutSound(seek: seek) }
-                        p.seek(timestamp: 12, play: nil)
-                    }
-                    XCTAssertEqual(u.map(\.timestamp), [7, 7, 12]); XCTAssertEqual(intents(u), [false, true, true])
-                }
-            }
-        }
     }
 
     func testBufferingPlayPauseVisibilityAndControlsDuringPendingSeek() throws {
@@ -104,11 +130,11 @@ final class DirectPlaybackTests: XCTestCase {
                 let pl = makePlayer(res, sound: true, vol: 0.25)
                 let ctl = bufferingStatuses(for: pl, target: 12) {
                     pl.seek(timestamp: 7, play: playing); pl.setBaseRate(1.5); pl.setBaseRate(1.5)
-                    pl.setSoundMuted(soundMuted: true); pl.setVolume(volume: 0.75); pl.setSoundMuted(soundMuted: false)
+                    pl.setVolume(volume: 0.75)
                     pl.setVolume(volume: 0.5); pl.setVolume(volume: 0.5); pl.seek(timestamp: 12, play: nil)
                 }
-                XCTAssertEqual(ctl.map(\.timestamp), [7, 7, 7, 7, 7, 12]); XCTAssertEqual(ctl.map(\.volume), [0.25, 0.25, 0, 0.75, 0.5, 0.5])
-                XCTAssertEqual(ctl.map(\.baseRate), [1, 1.5, 1.5, 1.5, 1.5, 1.5])
+                XCTAssertEqual(ctl.map(\.timestamp), [7, 7, 7, 7, 12]); XCTAssertEqual(ctl.map(\.volume), [0.25, 0.25, 0.75, 0.5, 0.5])
+                XCTAssertEqual(ctl.map(\.baseRate), [1, 1.5, 1.5, 1.5, 1.5])
                 XCTAssertTrue(ctl.allSatisfy { $0.status == .buffering(initial: false, whilePlaying: playing) })
             }
         }

@@ -31,6 +31,13 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 }
 
+extension LoomCurve {
+    var motion: Value {
+        let name = if case let .timing(name) = kind { name == "easeInEaseOut" ? "easeInOut" : name } else { "spring" }
+        return ["duration": .double(duration), "curve": .string(name)]
+    }
+}
+
 private let installChatHeaderPanelsHooksOnce: Void = {
     ChatHeaderPanelsHooks.shared = ChatHeaderPanelsHooks(
         chatMenuItems: { message, chatInteraction in
@@ -40,7 +47,6 @@ private let installChatHeaderPanelsHooksOnce: Void = {
             ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: size, scale: scale, textColor: color)
         },
         fieldMotionDuration: ChatInputSendModel.fieldMotionDuration,
-        scrambleSymbols: ChatDictationTextEffect.allSymbols,
         makeSearchInputContextHelper: { interaction in
             ChatSearchInputContextHelperAdapter(chatInteraction: interaction)
         },

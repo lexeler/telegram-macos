@@ -1,3 +1,5 @@
+import ChatCompactRows
+import ChatModeTypes
 import Foundation
 import InputDataUI
 import TelegramUtils
@@ -742,14 +744,18 @@ final class NewsFeedRows {
         }
         if case let .record(fields) = menu, fields["linkTarget"] == nil, item.isReader, item.swipes || item.feedback == nil {
             let reactions = reactionAccess.contextReactions(message: item.post.message, peerId: item.post.peer.id)
-            if !reactions.isEmpty, let panel = AppActions.perform(.newsReactionsPanel, item.context, (reactions, { [weak self, weak item] reaction, rect in
-                LoomMenuPresenter.closeAll()
-                guard let self, let item else { return }
-                if item.chosenReactions.contains(reaction) { self.pulseReaction(key, NewsPostReactionChip.id(reaction)) }
-                else { self.expectLanding(key, reaction: reaction, from: rect) }
-                item.toggleReaction(reaction)
-            })) ?? nil {
-                options.topPanel = panel
+            if !reactions.isEmpty {
+                let rect = CGRect(x: 0, y: 0, width: ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: false) + 40, height: 60)
+                let panel = ContextAddReactionsListView.make(frame: rect, context: item.context, list: reactions, add: { [weak self, weak item] reaction, _, rect in
+                    LoomMenuPresenter.closeAll()
+                    guard let self, let item else { return }
+                    if item.chosenReactions.contains(reaction) { self.pulseReaction(key, NewsPostReactionChip.id(reaction)) }
+                    else { self.expectLanding(key, reaction: reaction, from: rect) }
+                    item.toggleReaction(reaction)
+                })
+                let appearance = ContextAddReactionsListView.owner(of: panel).flatMap { $0.canAppearFromCursor ? $0 : nil }
+                options.topPanel = .init(view: panel, size: rect.size, extra: appearance == nil ? 0 : LoomMenuPresenter.topPanelOverlap,
+                                         appear: appearance.map { appearance in { [weak appearance] in appearance?.appearFromCursor($0) } })
             }
         }
         view.withMenu(options) { _ = view.handle("postMenuShow", [menu]) }
@@ -793,7 +799,7 @@ final class NewsFeedRows {
             let icon = NSRect(x: frame.minX + NewsPostReactionsLayout.insetLeading, y: frame.midY - side / 2, width: side, height: side)
             let chip = landing.chip
             let flies = landing.from != nil
-            AppActions.perform(.newsReactionEffect, item.context, NewsReactionLanding(window: window, reaction: landing.reaction, icon: view.convert(icon, to: nil), from: landing.from, conceal: { [weak self] hidden in
+            NewsReactionEffects.play(context: item.context, landing: NewsReactionLanding(window: window, reaction: landing.reaction, icon: view.convert(icon, to: nil), from: landing.from, conceal: { [weak self] hidden in
                 self?.conceal(key, chip: chip, hidden)
             }, landed: { [weak self] in
                 if flies { self?.pulseReaction(key, chip) }
@@ -840,7 +846,7 @@ final class NewsFeedRows {
             guard let self else { return }
             if case .Local = current {
                 NewsFeedTrace.log("file \(id) open")
-                AppActions.perform(.newsQuickLook, context, (file.file, file.message))
+                context.openGallery(.file(file.file, file.message))
                 return
             }
             guard self.fileFetches[id] == nil else { return }
@@ -858,7 +864,7 @@ final class NewsFeedRows {
                     fetches.dispose()
                     self.showFileProgress(key, index, nil)
                     NewsFeedTrace.log("file \(id) downloaded, open")
-                    AppActions.perform(.newsQuickLook, context, (file.file, file.message))
+                    context.openGallery(.file(file.file, file.message))
                 case .Remote, .Paused: break
                 }
             }))

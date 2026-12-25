@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 private func hexString(_ data: Data) -> String {
     return data.map { String(format: "%02x", $0) }.joined()
@@ -143,8 +144,8 @@ public final class MTSocksProxySettings: NSObject {
     public init(ip: String, port: UInt16, username: String?, password: String?, secret: Data?, webProxy: Bool = false) {
         self.ip = ip
         self.port = port
-        self.username = username
-        self.password = password
+        self.username = username.flatMap { $0.isEmpty ? nil : $0 }
+        self.password = password.flatMap { $0.isEmpty ? nil : $0 }
         self.secret = secret
         self.webProxy = webProxy
     }
@@ -165,6 +166,23 @@ public final class MTSocksProxySettings: NSObject {
 
     public override var description: String {
         return "\(self.ip):\(self.port)+\(self.webProxy ? "web" : self.secret == nil ? "socks5" : "mtp")"
+    }
+}
+
+public enum MTSystemProxy: Equatable {
+    case waiting
+    case direct
+    case socks5(host: String, port: UInt16)
+
+    fileprivate var settings: MTSocksProxySettings? {
+        switch self {
+        case .waiting:
+            return MTSocksProxySettings(ip: "127.0.0.1", port: 0, username: nil, password: nil, secret: nil)
+        case .direct:
+            return nil
+        case let .socks5(host, port):
+            return MTSocksProxySettings(ip: host, port: port, username: nil, password: nil, secret: nil)
+        }
     }
 }
 
@@ -198,8 +216,17 @@ public final class MTApiEnvironment: NSObject {
     public var disableUpdates = false
     public var datacenterAddressOverrides: [AnyHashable: Any]?
     public var accessHostOverride: String?
-    public private(set) var socksProxySettings: MTSocksProxySettings?
+    public private(set) var chosenProxySettings: MTSocksProxySettings?
+    public private(set) var systemProxy: MTSystemProxy?
     public private(set) var networkSettings: MTNetworkSettings?
+
+    public var socksProxySettings: MTSocksProxySettings? {
+        return self.chosenProxySettings ?? self.systemProxy?.settings
+    }
+
+    public var isBehindSystemProxy: Bool {
+        return self.chosenProxySettings == nil && self.systemProxy?.settings != nil
+    }
 
     public init(deviceModelName: String?) {
         #if os(Windows)
@@ -215,7 +242,7 @@ public final class MTApiEnvironment: NSObject {
         self.deviceModel = deviceModelName ?? model ?? "Desktop"
         self.systemVersion = "\(system) \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
         self.appVersion = "1.0"
-        self.systemLangCode = Locale.preferredLanguages.first ?? "en"
+        self.systemLangCode = SystemLanguage.current.regionalIdentifier
         self.langPack = "macos"
         self.langPackCode = ""
         super.init()
@@ -246,7 +273,8 @@ public final class MTApiEnvironment: NSObject {
         result.disableUpdates = self.disableUpdates
         result.datacenterAddressOverrides = self.datacenterAddressOverrides
         result.accessHostOverride = self.accessHostOverride
-        result.socksProxySettings = self.socksProxySettings
+        result.chosenProxySettings = self.chosenProxySettings
+        result.systemProxy = self.systemProxy
         result.networkSettings = self.networkSettings
         change(result)
         return result
@@ -256,8 +284,24 @@ public final class MTApiEnvironment: NSObject {
         return self.updated { $0.langPackCode = langPackCode }
     }
 
+    public func withUpdatedDeviceModelName(_ name: String) -> MTApiEnvironment {
+        return self.updated {
+            $0.deviceModelName = name
+            $0.deviceModel = name
+        }
+    }
+
     public func withUpdatedSocksProxySettings(_ settings: MTSocksProxySettings?) -> MTApiEnvironment {
-        return self.updated { $0.socksProxySettings = settings }
+        return self.updated {
+            $0.chosenProxySettings = settings
+            if settings != nil && $0.systemProxy != nil {
+                $0.systemProxy = .waiting
+            }
+        }
+    }
+
+    public func withUpdatedSystemProxy(_ systemProxy: MTSystemProxy?) -> MTApiEnvironment {
+        return self.updated { $0.systemProxy = systemProxy }
     }
 
     public func withUpdatedNetworkSettings(_ settings: MTNetworkSettings?) -> MTApiEnvironment {

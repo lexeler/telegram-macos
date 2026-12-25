@@ -3,6 +3,7 @@ import Foundation
 import InputDataUI
 import LoomCompiler
 import LoomCore
+import LoomNavigation
 import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
@@ -13,6 +14,31 @@ import XCTest
 @testable import ChatUI
 
 extension TestWindow {
+    func showChanges() {
+        #if canImport(AppKit)
+        displayIfNeeded()
+        #else
+        LoomHostMotion.advance(to: LoomHostMotion.now())
+        advanceScrolling(in: root)
+        root.layoutSubtreeIfNeeded()
+        #endif
+    }
+
+    #if !canImport(AppKit)
+    private func advanceScrolling(in host: LoomHostView) {
+        (host as? LoomView)?.advanceScrolling()
+        host.subviews.forEach(advanceScrolling)
+    }
+    #endif
+
+    func resize(to size: CGSize) {
+        #if canImport(AppKit)
+        setContentSize(size)
+        #else
+        setFrame(CGRect(origin: frame.origin, size: size), display: true)
+        #endif
+    }
+
     func mount(_ host: LoomHost) {
         #if canImport(AppKit)
         host.appKitView.map { contentView?.addSubview($0) }
@@ -26,6 +52,8 @@ final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false
+    var tokenize: ((String) -> String?)?
+    func pasteToken(for text: String) -> String? { tokenize?(text) }
     init(_ kind: ChatCustomContentsKind) { self.kind = kind }
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
     func isStreaming(_ message: Message) -> Bool { streaming }
@@ -64,6 +92,10 @@ enum ChatDecorationProbe {
 
     static func pixels(_ view: LoomView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
         let image = try XCTUnwrap(view.snapshotImage(scale: scale))
+        return (pixels(image), image.width)
+    }
+
+    static func pixels(_ image: LoomPixelImage) -> [UInt8] {
         var drawing = LoomPictureDrawing(size: CGSize(width: image.width, height: image.height), space: LoomColorSpace(name: LoomColorSpace.sRGB))
         drawing.draw(image, in: drawing.bounds)
         var bytes: [UInt8] = []
@@ -72,6 +104,6 @@ enum ChatDecorationProbe {
                 for start in stride(from: row * bytesPerRow, to: row * bytesPerRow + width * 4, by: 4) { bytes += [pixels[start + 2], pixels[start + 1], pixels[start], pixels[start + 3]] }
             }
         }
-        return (bytes, image.width)
+        return bytes
     }
 }

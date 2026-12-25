@@ -26,11 +26,25 @@ final class IsolatedServiceTests: XCTestCase {
         return outcomes.all.first
     }
 
+    func testAHelperFindsItsFilesUnderTheNamesOfBothBuildSystems() throws {
+        let files = FileManager.default, folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: folder) }
+        for name in ["Old.resources", "New.bundle", "Both.resources", "Both.bundle", "Fixed.bundle"] {
+            try files.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        let helper = IsolatedHelper(name: "files", operations: [], files: ["Old.resources", "New.resources", "Both.resources", "Absent.resources", "Fixed.dat"])
+        XCTAssertEqual(helper.files(in: folder).map(\.lastPathComponent), ["Old.resources", "New.bundle", "Both.resources", "Absent.resources", "Fixed.dat"])
+    }
+
     func testAPlatformWithoutHelpersFailsClosed() {
         let platforms = [Platform.current, Platform.headless()]
-        for platform in platforms { XCTAssertEqual(outcome(platform.isolatedService(.fixture)), .failure(.unavailable)) }
+        for platform in platforms {
+            XCTAssertEqual(outcome(platform.isolatedService(.fixture)), .failure(.unavailable))
+            XCTAssertFalse(platform.isolatedService(.fixture).isInstalled)
+        }
         XCTAssertEqual(outcome(UnavailableIsolatedService()), .failure(.unavailable))
         let refusing = IsolatedTransport(helper: .fixture, backend: Refusing())
+        XCTAssertTrue(refusing.isInstalled)
         XCTAssertEqual(outcome(refusing), .failure(.unavailable))
         XCTAssertTrue(refusing.usage == (0, 0))
     }
@@ -39,8 +53,13 @@ final class IsolatedServiceTests: XCTestCase {
         let previous = Platform.current, helpers = HeadlessIsolatedHelpers()
         defer { Platform.install(previous) }
         Platform.install(Platform.headless(isolatedHelpers: helpers))
-        helpers.handle("fixture") { request, answer in answer(.reply(request.payload)) }
         let service = Platform.current.isolatedService(.fixture)
+        XCTAssertFalse(service.isInstalled)
+        helpers.handle("fixture") { request, answer in answer(.reply(request.payload)) }
+        XCTAssertTrue(service.isInstalled)
+        XCTAssertFalse(helpers.has(IsolatedHelper(name: "channels", operations: [])))
+        helpers.handleChannels("channels") { IsolatedChannelHost(limits: .channels(maximumMessageBytes: 1), maximumChannels: 1) { _, _, _ in nil } }
+        XCTAssertTrue(helpers.has(IsolatedHelper(name: "channels", operations: [])))
         XCTAssertTrue(service === Platform.current.isolatedService(.fixture))
         XCTAssertEqual(outcome(service, .echo, Data([0, 1, 2, 3])[2...]), .success(Data([2, 3])))
         XCTAssertEqual(outcome(service), .success(Data([1])))

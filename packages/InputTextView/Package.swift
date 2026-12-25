@@ -19,8 +19,16 @@ let layoutTargets: [Target] = [
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
 ]
 
+let standalone = portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false
+let macPackages: [Package.Dependency] = portableOnly ? ["ColorPalette", "InAppSettings"].map { .package(name: $0, path: "../" + $0) } : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
+
+let macEditorTests = [
+    "CaptionBlocksInkTests.swift", "EditingSessionTextEffectTests.swift", "LoomInputControlLimitTests.swift", "LoomInputControlLinesTests.swift", "LoomInputControlPlaceholderTests.swift",
+    "LoomInputFieldScrollTests.swift", "LoomSecretInputAgentScreenTests.swift", "RichTextPasteParityTests.swift", "Strings+InputTextViewTests.swift",
+]
+
 let package: Package
-if !portableOnly {
+if !standalone {
 package = Package(
     name: "InputTextView",
     platforms: [.macOS(.v10_13)],
@@ -42,8 +50,8 @@ package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
-    ],
+        .package(name: "InputView", path: "../InputView"),
+    ] + macPackages,
     targets: layoutTargets + [
         .target(
             name: "InputTextView",
@@ -69,7 +77,7 @@ package = Package(
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
-            name: "InputTextViewTests",
+            name: "InputTextViewModelTests",
             dependencies: [
                 "InputTextView",
                 "RichTextPasteCore",
@@ -78,9 +86,26 @@ package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-            ]),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
+            ] + (portableOnly ? [
+                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
+                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"),
+            ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
+        .testTarget(
+            name: "InputTextViewTests",
+            dependencies: [
+                "InputTextView",
+                "RichTextPasteCore",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"),
+            ] + (portableOnly ? [
+                .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"),
+                .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"),
+            ] : [.product(name: "LoomAppKit", package: "LoomAppKit")]), exclude: portableOnly ? macEditorTests : []),
     ]
 )
 } else {

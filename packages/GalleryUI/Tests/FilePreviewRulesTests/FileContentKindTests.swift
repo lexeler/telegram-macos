@@ -16,7 +16,7 @@ final class FileContentKindTests: XCTestCase {
     }
 
     func testANameThatHidesTheContentIsReported() throws {
-        XCTAssertEqual(try mismatch(program, named: "photo.jpg"), .executable)
+        for content in [program, Array("\u{7F}ELF\u{2}\u{1}\u{1}\0".utf8)] { XCTAssertEqual(try mismatch(content, named: "photo.jpg"), .executable) }
         for name in ["report.docx", "map.xmind"] { XCTAssertEqual(try mismatch(Array("MZ\0\0".utf8), named: name), .executable, name) }
         XCTAssertEqual(try mismatch(Array("#!/bin/sh".utf8), named: "notes.TXT"), .script)
         for name in ["photo.jpg", "map.xmind.jpg", "invoice.pdf", "macros.dotm"] { XCTAssertEqual(try mismatch(archive, named: name), .archive, name) }
@@ -37,5 +37,13 @@ final class FileContentKindTests: XCTestCase {
         XCTAssertNil(try mismatch(document, named: nil, saved: "telegram-cloud-document-1.pdf"))
         XCTAssertEqual(try mismatch(program, named: "Scan"), .executable)
         XCTAssertEqual(try mismatch(program, named: "Scan", saved: "Scan.pdf"), .executable)
+    }
+
+    func testANameWithRepeatedBackslashesIsJudgedLikeAnyOther() throws {
+        for name in ["a\\\\é", "\\\\é", "/\\\\é", "\\\\é/", "🦋\\\\🦋"] {
+            XCTAssertNil(try mismatch(document, named: name, saved: "report.pdf"), name)
+            XCTAssertEqual(try mismatch(program, named: name, saved: "Scan"), .executable, name)
+        }
+        XCTAssertNil(try mismatch(document, named: "a\\\\Отчёт.pdf", saved: "report"))
     }
 }

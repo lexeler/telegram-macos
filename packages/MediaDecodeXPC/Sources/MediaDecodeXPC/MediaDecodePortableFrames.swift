@@ -1,8 +1,6 @@
-#if !canImport(MacVideoPixels)
+#if !canImport(MacVideoPixels) || LOOM_PORTABLE
 import Foundation
 import PlatformServices
-
-typealias MediaDecodeSurface = MediaPlaneBuffer
 
 public final class MediaDecodeSampleBuffer: PlatformMediaSample {
     public enum Content {
@@ -31,6 +29,9 @@ extension PlatformVideoPixels {
 extension MediaDecodeAudioFrame {
     public func playbackSample() -> MediaDecodeSampleBuffer? { MediaDecodeSampleBuffer(.audio(data, sampleCount: sampleCount), position: pts, duration: duration) }
 }
+
+#if !canImport(MacVideoPixels)
+public typealias MediaDecodeSurface = MediaPlaneBuffer
 
 public struct MediaDecodeFrames {
     let reply: MediaDecodeReply
@@ -100,7 +101,10 @@ public struct MediaDecodeFrames {
         guard surface.width <= Int(maximumSize.width), surface.height <= Int(maximumSize.height), surface.format == .bgra else { return nil }
         return surface.image
     }
+}
+#endif
 
+extension MediaDecodeFrames {
     static func image(_ pixels: PlatformVideoPixels, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool) -> PlatformImage? {
         guard let source = (pixels as? MediaPlaneBuffer)?.image, let image = preparedImage(Platform.current.pictures.picture(source), info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling) else { return nil }
         return renderer.image(image, in: image.extent)
@@ -109,8 +113,7 @@ public struct MediaDecodeFrames {
     private static let renderer = Platform.current.pictures.renderer(managesColor: false, keepsIntermediates: false)
 
     private static func preparedImage(_ source: PlatformPicture, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool) -> PlatformPicture? {
-        let shown = info.displayMatrix.map { AffineTransform(m11: $0.a, m12: $0.b, m21: $0.c, m22: $0.d, tX: $0.tx, tY: $0.ty) } ?? AffineTransform(rotationByRadians: info.rotationRadians)
-        var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(info.sampleAspectRatio), byY: 1)).transformed(by: shown)
+        var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(info.sampleAspectRatio), byY: 1)).transformed(by: info.turn)
         let extent = image.extent
         guard [extent.size.width, extent.size.height].allSatisfy({ $0 > 0 && $0 < .greatestFiniteMagnitude }) else { return nil }
         image = image.transformed(by: AffineTransform(translationByX: -extent.origin.x, byY: -extent.origin.y))

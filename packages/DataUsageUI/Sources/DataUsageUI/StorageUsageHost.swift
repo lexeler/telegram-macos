@@ -180,6 +180,7 @@ private final class LowDiskWarningOwner {}
 private weak var openLowDiskWarning: LowDiskWarningOwner?
 
 public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
+    guard openLowDiskWarning == nil else { return }
     showLowDiskWarning(L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace))), context: context)
 }
 
@@ -187,8 +188,12 @@ public func showVoiceNotStoredWarning<Context: AccountContextProtocol>(sentDurat
     showLowDiskWarning(sentDuration.map { L.system.memoryWarningVoiceCut(.durationTransformed(elapsed: Int($0))) } ?? L.system.memoryWarningVoiceLost, context: context)
 }
 
+public func showVideoNotStoredWarning<Context: AccountContextProtocol>(duration: Double?, isSent: Bool, context: Context) {
+    let length = duration.map { String.durationTransformed(elapsed: Int($0.rounded(.up))) }
+    showLowDiskWarning(length.map { isSent ? L.system.memoryWarningVideoCut($0) : L.system.memoryWarningVideoKept($0) } ?? L.system.memoryWarningVideoLost, context: context)
+}
+
 private func showLowDiskWarning<Context: AccountContextProtocol>(_ info: String, context: Context) {
-    guard openLowDiskWarning == nil else { return }
     let owner = LowDiskWarningOwner()
     openLowDiskWarning = owner
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
@@ -202,15 +207,15 @@ public enum StorageUsageLoomImages {
         (.photos, "photos"), (.videos, "videos"), (.files, "files"), (.music, "music"),
         (.other, "other"), (.stickers, "stickers"), (.avatars, "avatars"), (.misc, "misc"), (.stories, "stories"),
     ]
-    public static func named(flipRows: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
+    public static func named() -> [String: () -> LoomPixelImage?] {
         var images: [String: () -> LoomPixelImage?] = [:]
         for (category, id) in loomIds {
             images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
             images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
         }
-        images["icon.storageUsage.privateChats"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.groups"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.channels"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredChannel).precomposed(flipVertical: true))) }
+        images["icon.storageUsage.privateChats"] = { TelegramLoomImages.flipped(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true))) }
+        images["icon.storageUsage.groups"] = { TelegramLoomImages.flipped(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }
+        images["icon.storageUsage.channels"] = { TelegramLoomImages.flipped(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredChannel).precomposed(flipVertical: true))) }
         images["icon.storageUsage.stories"] = { StorageUsageResources.storiesIcon }
         return images.mapValues { make in var image: LoomPixelImage?; return { if image == nil { image = make() }; return image } }
     }

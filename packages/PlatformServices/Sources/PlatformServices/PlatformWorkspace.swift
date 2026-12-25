@@ -27,14 +27,15 @@ public extension PlatformRunningApplication {
     @discardableResult func terminate() -> Bool { false }
 }
 
+public enum PlatformSettingsPage: CaseIterable { case notifications, microphone, camera }
+
 public protocol PlatformWorkspace: AnyObject {
     var defaultDownloadDirectory: String { get }
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication?
     var frontmostApplication: PlatformRunningApplication? { get }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication]
-    func observeRunningApplications(withBundleIdentifier bundleIdentifier: String, _ handler: @escaping () -> Void) -> PlatformObservation
     @discardableResult func open(_ url: URL) -> Bool
-    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool
+    @discardableResult func openSettingsPage(_ page: PlatformSettingsPage) -> Bool
     func open(_ urls: [URL], withApplicationAt application: URL)
     @discardableResult func openFile(_ path: String) -> Bool
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
@@ -56,10 +57,9 @@ public protocol PlatformWorkspace: AnyObject {
 }
 
 public extension PlatformWorkspace {
-    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool { false }
+    @discardableResult func openSettingsPage(_ page: PlatformSettingsPage) -> Bool { false }
     var isScreenLocked: Bool? { nil }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] { [] }
-    func observeRunningApplications(withBundleIdentifier bundleIdentifier: String, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
     func urlsForApplications(withBundleIdentifier bundleIdentifier: String) -> [URL] { urlForApplication(withBundleIdentifier: bundleIdentifier).map { [$0] } ?? [] }
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {}
     func trash(_ item: URL) throws -> URL? { throw CocoaError(.featureUnsupported) }

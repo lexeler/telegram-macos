@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
-import PlatformServices; import FoundationUtils; import Colors
+import PlatformServices; import Colors
 import TelegramTheme
 import ColorPalette
 import Localization
@@ -65,6 +65,8 @@ public final class LoomMenuHost: ContextMenuSource {
     private struct Key: Hashable { let id: String, bundle: ObjectIdentifier }
 
     private final class Strings: LoomEnvironment {
+        var loomLocale: Locale { SystemLanguage.formats }
+
         func localized(_ key: String) -> String { translate(key: key, []) }
 
         func formatted(_ key: String, _ args: [Value]) -> String? {

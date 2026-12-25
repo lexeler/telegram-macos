@@ -12,11 +12,6 @@ import InputDataUI
 import InputView
 import LoomUI
 import TelegramUtils
-import TgVoipWebrtc
-
-public extension AppAction where Input == (LoomNavigationHost, PeerId), Output == Void {
-    static var groupCallPushPeerInfo: Self { .init("groupCall.pushPeerInfo") }
-}
 
 public extension AppAction where Input == Void, Output == Bool {
     static var groupCallIsExternalChatOpen: Self { .init("groupCall.isExternalChatOpen") }
@@ -24,10 +19,6 @@ public extension AppAction where Input == Void, Output == Bool {
 
 public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, PlatformWindow?, StickerFrameSource), Output == Void {
     static var groupCallShowReactionsWindow: Self { .init("groupCall.showReactionsWindow") }
-}
-
-public extension AppAction where Input == (String, [MessageTextEntity], Int), Output == Any? {
-    static var groupCallMessageLink: Self { .init("groupCall.messageLink") }
 }
 
 public protocol GroupCallRichInput: AnyObject {
@@ -47,29 +38,20 @@ public protocol GroupCallDesktopCapturerPicker: AnyObject {
 public struct GroupCallScreenUIHooks {
     public var callRoom: ((any AccountContextProtocol) -> GroupCallRoom.Register?)?
     public var settingsSession: ((any AccountContextProtocol, GroupCallSettingsInput) -> (key: String, close: () -> Void)?)?
-    public let forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void
-    public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext?
-    public let updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void
-    public let showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void
-    public let groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>
+    public var forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void = { _ in }
+    public var getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext? = { _ in nil }
+    public var updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void = { _, _ in }
+    public var showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
+    public var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { _ in .single(nil) }
     public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
+    public var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { _ in nil }
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
     public var isCallActionBlockedByPasscodeLock: (PlatformWindow) -> Bool = { _ in true }
-    public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (VideoSourceMac, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
+    public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (DesktopCaptureSelection, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
     public var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 
-    public init(forceUpdateStatusBarIconByDockTile: @escaping (any SharedAccountContextProtocol) -> Void,
-                getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> GroupCallContext?,
-                updateCurrentGroupCallValue: @escaping (any SharedAccountContextProtocol, GroupCallContext?) -> Void,
-                showGroupCall: @escaping (any SharedAccountContextProtocol, GroupCallContext) -> Void,
-                groupCallContext: @escaping (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>) {
-        self.forceUpdateStatusBarIconByDockTile = forceUpdateStatusBarIconByDockTile
-        self.getCrossAccountGroupCall = getCrossAccountGroupCall
-        self.updateCurrentGroupCallValue = updateCurrentGroupCallValue
-        self.showGroupCall = showGroupCall
-        self.groupCallContext = groupCallContext
-    }
+    public init() {}
 
     private static var _shared: GroupCallScreenUIHooks?
 

@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import LoomUI
 import TelegramCore
@@ -65,10 +66,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         let additionTopItem: PeerPickerTopAction?
         if !accountHasBirthday {
             additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
-                LoomScreens.open("calendar.picker", context: context, state: ["height": 310, "lowYear": 1900, "canBeNoYear": true]) { result in
-                    guard let seconds = result.asDouble else { return }
-                    DispatchQueue.main.async { AppActions.perform(.featureUpdateAccountBirthday, context, Date(timeIntervalSince1970: seconds)) }
-                }
+                context.addBirthday(height: 310)
             })
         } else {
             additionTopItem = nil
@@ -102,9 +100,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             case .stars:
                 let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerIds[0])) |> deliverOnMainQueue
                 _ = signal.start(next: { peer in
-                    if let peer, let controller = LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.gift(peer)]) {
-                        LoomScreens.present(controller, for: context.hostWindow)
-                    }
+                    if let peer { context.showStars(.gift(peer)) }
                 })
             case .both:
                 let birthday = birthdays.contains { $0.peer.id == peerIds[0] }

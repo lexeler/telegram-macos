@@ -1,4 +1,5 @@
 import Foundation
+import MediaDecodeXPC
 import PlatformServices
 
 struct EditVideoStreamingConfiguration {
@@ -26,6 +27,7 @@ final class EditVideoStreamingWriter {
     private static let heldAudioPacketCount = 3
 
     private let expectedDuration: Double
+    private let makeEncoder: (PlatformH264EncoderConfiguration) -> PlatformH264Encoder?
 
     var onFileGrowth: ((Int64, Int64) -> Void)?
 
@@ -65,8 +67,9 @@ final class EditVideoStreamingWriter {
     private var audioInputSampleRate: Double = 0
     private var heldAudioPackets: [Packet] = []
 
-    init(expectedDuration: Double) {
+    init(expectedDuration: Double, makeEncoder: @escaping (PlatformH264EncoderConfiguration) -> PlatformH264Encoder? = MediaEncoders.h264) {
         self.expectedDuration = expectedDuration
+        self.makeEncoder = makeEncoder
     }
 
     func setup(configuration: EditVideoStreamingConfiguration, outputPath: String) {
@@ -80,7 +83,7 @@ final class EditVideoStreamingWriter {
         self.dimensions = configuration.dimensions
         self.audioChannels = configuration.audioChannels
         self.audioBitrate = configuration.audioBitRate
-        self.audioEncoder = Platform.current.makeAACEncoder(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
+        self.audioEncoder = MediaEncoders.aac(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
     }
 
     func setupVideoInput(configuration: EditVideoStreamingConfiguration) {
@@ -89,7 +92,7 @@ final class EditVideoStreamingWriter {
         let reservationFrameRate = configuration.frameRate.isFinite ? max(configuration.frameRate, 240.0) : 240.0
         self.reservedHeaderSize = VideoExportTimeline.reservedHeaderSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
 
-        self.videoEncoder = Platform.current.makeH264Encoder(PlatformH264EncoderConfiguration(
+        self.videoEncoder = self.makeEncoder(PlatformH264EncoderConfiguration(
             width: Int(self.dimensions.width), height: Int(self.dimensions.height), frameRate: configuration.frameRate,
             keyFrameInterval: EditVideoStreamingWriter.maxKeyFrameInterval, bitRate: configuration.videoBitRate, timescale: EditVideoStreamingWriter.videoTimescale
         ))
@@ -428,6 +431,13 @@ final class EditVideoStreamingWriter {
     }
 
     func cancelWriting() {
+        defer {
+            self.muxQueue.async {
+                guard self.status != .completed else { return }
+                self.file = nil
+                try? FileManager.default.removeItem(atPath: self.outputPath)
+            }
+        }
         self.lock.lock()
         if self.statusValue == .completed || self.statusValue == .failed {
             self.lock.unlock()

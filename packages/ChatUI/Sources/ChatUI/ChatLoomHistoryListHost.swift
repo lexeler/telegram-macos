@@ -20,6 +20,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     private var refreshingDrawnRows = false
     private var scheduledDrawnRefresh = false
     private var scrollGeneration = 0
+    private var glideTarget: CGFloat?
     private let motion = LoomRowMotion(policy: .chatHistory)
     private var quiet = 0
     private var documentFrame: NSRect = .zero
@@ -74,15 +75,17 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     var surfaceSyncsWidthLayout: Bool { true }
 
+    var surfaceKeepsGliding: Bool { glideTarget == nil || hasActiveScrollGlide }
+
     func surfaceDidEndLiveResize() {
         scheduleDrawnRefresh()
     }
 
-    func holdContent(_ transition: ContainedViewLayoutTransition, while resize: () -> Void) {
+    func holdContent(_ motion: Value?, while resize: () -> Void) {
         let top = surfaceContentTop, height = list.view.frame.height
         resize()
-        guard case let .animated(duration, curve) = transition, list.view.frame.height != height, let top, let next = surfaceContentTop else { return }
-        list.view.slideViewport(by: top - next, duration: duration, timing: .curve(curve == .spring ? .easeOut : PlatformCurve(curve)))
+        guard case let .record(slide)? = motion, let duration = slide["duration"]?.asFiniteDouble, list.view.frame.height != height, let top, let next = surfaceContentTop else { return }
+        list.view.slideViewport(by: top - next, duration: duration, timing: .curve(slide["curve"]?.asString.flatMap(PlatformCurve.init) ?? .easeOut))
     }
 
     private var mountedScrollDocument: PlatformHost? {
@@ -101,7 +104,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     var surfaceDistance: CGFloat? {
         guard let scroll = list.scrollElement else { return nil }
-        return scroll.maxScrollOffset - scroll.scrollOffset.y
+        return scroll.maxScrollOffset - targetOffset(of: scroll)
+    }
+
+    func targetOffset(of scroll: Element) -> CGFloat {
+        guard let glideTarget, hasActiveScrollGlide else { return scroll.scrollOffset.y }
+        return glideTarget
     }
 
     private var isMerging: Bool {
@@ -178,10 +186,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             completion(true)
             return
         }
+        glideTarget = target
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
         loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
         }
+        if abs(scroll.scrollOffset.y - target) <= 0.5 { glideTarget = nil }
     }
 
     var hasActiveScrollGlide: Bool {

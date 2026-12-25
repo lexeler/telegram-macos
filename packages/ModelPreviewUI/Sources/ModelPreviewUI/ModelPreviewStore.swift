@@ -53,12 +53,12 @@ public struct ModelPreviewSource: Equatable {
 public final class ModelPreviewStore {
     public static let shared = ModelPreviewStore()
 
-    private let remote: ModelPreviewRemote
+    private let remote: ModelPreviewLoader
     private let limits: ModelPreviewLimits
     private let decodeQueue = DispatchQueue(label: "org.telegram.modelpreview.decode", qos: .userInitiated)
     private let renderQueue = DispatchQueue(label: "org.telegram.modelpreview.render", qos: .userInitiated)
-    private let models = NSCache<NSString, ModelPreviewModel>()
-    private let images = NSCache<NSString, ModelPreviewSnapshot>()
+    private let models = PlatformCache<NSString, ModelPreviewModel>()
+    private let images = PlatformCache<NSString, ModelPreviewSnapshot>()
     private struct Loading {
         let source: ModelPreviewSource
         var deadline: DispatchTime
@@ -76,7 +76,7 @@ public final class ModelPreviewStore {
     private var failed = Set<String>()
     private let renderSnapshot: (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot?
 
-    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot? = ModelPreviewSnapshotRenderer().render) {
+    init(remote: ModelPreviewLoader = ModelPreviewLoaders.system, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot? = ModelPreviewSnapshotRenderer().render) {
         self.remote = remote
         self.limits = limits
         self.renderSnapshot = renderSnapshot
@@ -97,7 +97,7 @@ public final class ModelPreviewStore {
     }
 
     public func canPreview(fileName: String?, mimeType: String?, fileSize: Int64?) -> Bool {
-        guard isAvailable, ModelPreviewFormat.canPreview(fileName: fileName, mimeType: mimeType) else {
+        guard ModelPreviewFormat.canPreview(fileName: fileName, mimeType: mimeType), isAvailable else {
             return false
         }
         if let fileSize = fileSize, fileSize > limits.maxFileSize {

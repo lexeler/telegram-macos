@@ -9,33 +9,6 @@ import PlatformServices
 import XCTest
 
 final class PortableLayerHostsTests: XCTestCase {
-    private final class Event: LoomInputEvent {
-        let eventKind: LoomEventKind
-        let eventWindow: LoomHostWindow?
-        let locationInWindow: CGPoint
-        var eventPhase: LoomEventPhase { [] }
-        var eventMomentum: LoomEventPhase { [] }
-        var eventModifiers: LoomModifierFlags { [] }
-        var rawScrollDelta: (x: Double, y: Double, count: Int) { (0, 0, 0) }
-        var timestamp: TimeInterval { 0 }
-        var eventNumber: Int { 0 }
-        var clickCount: Int { 0 }
-        var deltaX: CGFloat { 0 }
-        var deltaY: CGFloat { 0 }
-        var scrollingDeltaX: CGFloat { 0 }
-        var scrollingDeltaY: CGFloat { 0 }
-        var hasPreciseScrollingDeltas: Bool { false }
-        var isDirectionInvertedFromDevice: Bool { false }
-        var magnification: CGFloat { 0 }
-        var rotation: Float { 0 }
-        var keyCode: UInt16 { 0 }
-        var isARepeat: Bool { false }
-        var characters: String? { nil }
-        var charactersIgnoringModifiers: String? { nil }
-
-        init(_ kind: LoomEventKind, _ x: CGFloat, _ y: CGFloat, in window: LoomViewWindow) { (eventKind, locationInWindow, eventWindow) = (kind, CGPoint(x: x, y: y), window) }
-    }
-
     private func makeWindow() -> PortableWindow {
         let window = PortableWindow(size: CGSize(width: 200, height: 100))
         window.origin = CGPoint(x: 30, y: 40)
@@ -84,6 +57,126 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertNil(Hosts.current.frameOnScreen(layer, in: other))
     }
 
+    private final class ForeignLayer: LoomHostLayer {
+        var frame = CGRect.zero
+        var bounds = CGRect.zero
+        var isHidden = false
+        func removeFromSuperlayer() {}
+    }
+
+    private final class Owned {}
+
+    func testAFlightThatCannotStartStillCompletes() {
+        var finished = 0
+        XCTAssertNil(makeWindow().fly(ForeignLayer(), from: .zero, to: CGPoint(x: 50, y: 50)) { _ in finished += 1 })
+        XCTAssertEqual(finished, 1)
+    }
+
+    func testAnAccessoryGoesWithItsHost() throws {
+        weak var released: Owned?
+        do {
+            let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 9, height: 9)"), frame: CGRect(x: 0, y: 0, width: 9, height: 9), trust: .app), accessory = Owned()
+            released = accessory
+            Hosts.current.attach(accessory, to: view)
+            XCTAssertTrue(Hosts.current.accessory(of: view) === accessory)
+        }
+        XCTAssertNil(released)
+    }
+
+    func testAnOverlayKeepsItsMarginAroundTheHost() throws {
+        let host = makeWindow(), overlay = try XCTUnwrap(Hosts.current.overlayWindow(over: host, margin: 20))
+        XCTAssertEqual(overlay.frame, CGRect(x: 10, y: 20, width: 240, height: 140))
+        host.setFrame(CGRect(x: 60, y: 70, width: 300, height: 200), display: false)
+        overlay.followHost()
+        XCTAssertEqual(overlay.frame, CGRect(x: 40, y: 50, width: 340, height: 240))
+    }
+
+    func testTheVisibleShareFollowsTheViewsThatClip() {
+        let window = makeWindow(), outer = LoomHostView(frame: CGRect(x: 0, y: 0, width: 100, height: 50)), inner = LoomHostView(frame: CGRect(x: 80, y: 0, width: 40, height: 40)), cell = LoomHostView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        inner.addSubview(cell)
+        outer.addSubview(inner)
+        XCTAssertEqual(cell.visibleFraction, 0)
+        window.root.addSubview(outer)
+        XCTAssertEqual(cell.visibleFraction, 0.5, accuracy: 1e-6)
+        outer.masksToBounds = false
+        XCTAssertEqual(cell.visibleFraction, 1, accuracy: 1e-6)
+        cell.frame.origin.y = 30
+        XCTAssertEqual(cell.visibleFraction, 0.25, accuracy: 1e-6)
+        inner.frame.origin.x = 190
+        XCTAssertEqual(cell.visibleFraction, 0.0625, accuracy: 1e-6)
+    }
+
+    func testAPictureKeepsItsProportions() throws {
+        let surface = ImageSurface { _ in }, layer = try XCTUnwrap(surface.mountLayer as? SimpleLayer)
+        surface.setImage(image(20, 10), scale: 1)
+        layer.bounds.size = CGSize(width: 40, height: 40)
+        XCTAssertEqual(layer.pictureFrame, CGRect(x: 0, y: 10, width: 40, height: 20))
+    }
+
+    func testAMorphTakesTheLayerAndThePictureOfItsHost() throws {
+        let host = LoomHostView(frame: CGRect(x: 0, y: 0, width: 40, height: 20)), layer = try XCTUnwrap(host.layer), control = LoomInteractionView(frame: host.frame)
+        layer.cornerRadius = 7
+        XCTAssertEqual(host.morphLayer?.appKitLayer?.cornerRadius, 7)
+        XCTAssertNil(host.morphImage)
+        layer.contents = "text"
+        XCTAssertNil(host.morphImage)
+        for view in [host, control] { view.layer?.contents = image(6, 4) }
+        XCTAssertEqual(host.morphImage?.width, 6)
+        XCTAssertNil(control.morphImage)
+    }
+
+    func testAScreenKnowsWhenItsOpeningEndsAndCanSkipIt() throws {
+        let host = LoomHostView(frame: CGRect(x: 0, y: 0, width: 90, height: 90)), view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 9, height: 9).id(\"pins\")"), frame: host.bounds, trust: .app), now = LoomHostMotion.now()
+        host.addSubview(view)
+        XCTAssertEqual(Hosts.current.transitionEnd(of: view, from: now), now)
+        view.layer?.animateAlpha(from: 0, to: 1, duration: 3)
+        host.layer?.animateAlpha(from: 0, to: 1, duration: 5)
+        XCTAssertEqual(Hosts.current.transitionEnd(of: view, from: now), now + 5, accuracy: 0.5)
+        host.layer?.removeAllAnimations()
+        XCTAssertEqual(Hosts.current.transitionEnd(of: view, from: now), now + 3, accuracy: 0.5)
+        Hosts.current.dropAppearAnimations(view)
+        XCTAssertEqual(Hosts.current.transitionEnd(of: view, from: now), now)
+        for isProtected in [true, false] {
+            Hosts.current.protectFromCapture(view, element: "pins", isProtected)
+            XCTAssertEqual(view.element(id: "pins")?.style.preventsCapture, isProtected)
+        }
+    }
+
+    func testAFrameIsObservedUntilItIsStopped() {
+        let view = LoomHostView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        var changes = 0
+        let stop = Hosts.current.observeFrame(of: view) { changes += 1 }
+        view.setFrameSize(CGSize(width: 20, height: 10))
+        stop()
+        view.setFrameSize(CGSize(width: 30, height: 10))
+        XCTAssertEqual(changes, 1)
+    }
+
+    func testAPointCrossesWindows() {
+        let window = makeWindow(), other = makeWindow()
+        other.origin = CGPoint(x: 50, y: 10)
+        XCTAssertEqual(window.point(CGPoint(x: 7, y: 8), from: window), CGPoint(x: 7, y: 8))
+        XCTAssertEqual(window.point(CGPoint(x: 7, y: 8), from: other), CGPoint(x: 27, y: -22))
+    }
+
+    private final class Icons: LoomPictureBackend {
+        let icon: LoomPixelImage
+        init(_ icon: LoomPixelImage) { self.icon = icon }
+        func image(of picture: LoomVectorPicture) -> LoomPixelImage? { nil }
+        func image(of symbol: LoomSymbolPicture) -> LoomImage? { symbol.name == "xmark" && symbol.weight == .bold ? LoomImage(icon, size: CGSize(width: symbol.size, height: symbol.size)) : nil }
+    }
+
+    func testAnIconIsFoundByItsNameAndTinted() throws {
+        let previous = LoomPictureBackends.current
+        defer { LoomPictureBackends.current = previous }
+        LoomPictureBackends.current = Icons(image(4, 4))
+        let icon = try XCTUnwrap(Hosts.current.symbol("xmark", color: PlatformColor(red: 1, green: 0, blue: 0, alpha: 1), size: 9, weight: .bold))
+        XCTAssertEqual(icon.width, Int(9 * System.backingScale))
+        let middle = icon.pixels[(icon.height / 2 * icon.bytesPerRow + icon.width / 2 * 4)...].prefix(4)
+        XCTAssertTrue(middle.elementsEqual([255, 0, 0, 255]) || middle.elementsEqual([0, 0, 255, 255]))
+        XCTAssertNil(Hosts.current.symbol("nothing", color: .black, size: 9, weight: .bold))
+    }
+
     func testAPictureKeepsItsPixelsAndItsSize() throws {
         let pixels = image(6, 4), picture = PlatformImage(LoomImage(pixels, size: CGSize(width: 3, height: 2)))
         XCTAssertTrue(picture.width == 6 && picture.height == 4 && picture.scale == 2)
@@ -100,7 +193,7 @@ final class PortableLayerHostsTests: XCTestCase {
         let menu = LoomMenuPresenter(entries: [LoomMenuEntry(title: "One")], style: .init(backdrop: .veil, dark: false, fill: .white)) { _ in
             LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), trust: .app, rendersInitially: false)
         }
-        menu.show(event: Event(.secondaryDown, 10, 10, in: window), from: owner)
+        menu.show(event: try XCTUnwrap(event(.rightMouseDown, at: CGPoint(x: 10, y: 10), in: window).loomEvent), from: owner)
         let frames = window.openMenuFrames
         XCTAssertEqual(frames.count, 1)
         let hosts = window.root.subviews.flatMap(\.subviews).filter { $0.subviews.first is LoomMenuPanel }
@@ -115,6 +208,25 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertEqual((popup as? PortableWindow)?.name, "picker")
         XCTAssertEqual(panel.frame, CGRect(x: 0, y: 0, width: 160, height: 120))
         XCTAssertTrue(panel.superview === popup.contentHost as AnyObject?)
+    }
+
+    func testPageClipMasksBelowTheHeaderAndClearsWithoutTouchingOtherMasks() throws {
+        let host = LoomHostView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        Hosts.current.clip(host, below: (top: 20, cornerRadius: 12))
+        let first = try XCTUnwrap(host.layer?.mask)
+        XCTAssertEqual(first.frame, CGRect(x: 0, y: 20, width: 200, height: 80))
+        XCTAssertEqual(first.cornerRadius, 12)
+        XCTAssertEqual(first.maskedCorners, [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+        Hosts.current.clip(host, below: (top: 30, cornerRadius: 8))
+        XCTAssertTrue(host.layer?.mask === first)
+        XCTAssertEqual(first.frame, CGRect(x: 0, y: 30, width: 200, height: 70))
+        XCTAssertEqual(first.cornerRadius, 8)
+        Hosts.current.clip(host, below: nil)
+        XCTAssertNil(host.layer?.mask)
+        let other = SimpleLayer()
+        host.layer?.mask = other
+        Hosts.current.clip(host, below: nil)
+        XCTAssertTrue(host.layer?.mask === other)
     }
 }
 #endif

@@ -5,6 +5,7 @@ import UniqueGiftBackground
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
@@ -14,7 +15,6 @@ import InputDataUI
 import TelegramMedia
 import FoundationUtils
 import InputView
-import InputTextView
 import AppAnalytics
 import LoomCore
 import LoomTelegram
@@ -41,7 +41,7 @@ extension StarGiftNftSource {
     }
 }
 
-public final class GiftPresentation: LoomBoundLibrary {
+public final class GiftPresentation: LoomBoundLibrary, LoomGiftDetails {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["detailWidth"] = .int(LoomSkinHost.token("giftDetailWidth", screen: "stars.gift.nft") ?? 0)
         screen.layers = { [weak self] in self?.makeHostedLayer($0.style.image) }
@@ -583,7 +583,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     }
 
     public func prepaidDone() {
-        if case let .giftUpgrade(peer, _, _) = state.source { AppActions.perform(.starsOpenChat, context, (peer.id, nil)) }
+        if case let .giftUpgrade(peer, _, _) = state.source { context.pushChat(peer.id) }
     }
 
     public func applyUpgrade(_ converted: ProfileGiftsContext.State.StarGift, reference: StarGiftReference) {
@@ -871,7 +871,7 @@ public final class GiftPresentation: LoomBoundLibrary {
                 } else {
                     self.closeModal()
                 }
-                AppActions.perform(.starsOpenChat, self.context, (peerId, nil))
+                self.context.pushChat(peerId)
             }))
         })
     }
@@ -902,9 +902,9 @@ public final class GiftPresentation: LoomBoundLibrary {
     private func openPeer(_ peer: EnginePeer, toChat: Bool) {
         closeModal(noMorph: true)
         if toChat {
-            AppActions.perform(.starsOpenChat, context, (peer.id, nil))
+            context.pushChat(peer.id)
         } else {
-            AppActions.perform(.starsOpenPeerInfo, context, peer.id)
+            context.openProfile(peer.id)
         }
     }
 
@@ -974,7 +974,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     public var isWorn: Bool { state.weared }
     public var ownerCreatedGroup: Bool { state.owner?._asPeer().groupAccess.isCreator == true }
     public var restrictsResale: Bool { StarsHooks.shared.restrictGiftResaleToStars }
-    public var liquidGlass: Bool { System.liquidGlass }
+    public var liquidGlass: Bool { Platform.current.glass.enabled }
     public var hasGiftPurpose: Bool {
         if case .starGift = state.purpose { return true }
         return false

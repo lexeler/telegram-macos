@@ -1,3 +1,4 @@
+import AppWiring
 import ImageDecodeXPC
 import FFMpegBinding
 import SwiftSignalKit
@@ -7,6 +8,7 @@ import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
 import AppAnalytics
+import AppWiring
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
@@ -48,19 +50,13 @@ var mainWindow: Window {
 final class SharedApplicationContext {
     let sharedContext: SharedAccountContext
     let notificationManager: SharedNotificationManager
-    let sharedWakeupManager: SharedWakeupManager
-    init(sharedContext: SharedAccountContext, notificationManager: SharedNotificationManager, sharedWakeupManager: SharedWakeupManager) {
+    let presence: AccountPresence
+    private let incomingCalls: IncomingCalls
+    init(sharedContext: SharedAccountContext, notificationManager: SharedNotificationManager, presence: AccountPresence) {
         self.sharedContext = sharedContext
         self.notificationManager = notificationManager
-        self.sharedWakeupManager = sharedWakeupManager
-    }
-}
-
-extension LocalizationEntryFingerprint {
-    init(_ entry: PreferencesEntry) {
-        var hasher = Hasher()
-        hasher.combine(entry.data)
-        self.init(count: entry.data.count, hash: hasher.finalize())
+        self.presence = presence
+        incomingCalls = IncomingCalls(sharedContext)
     }
 }
 
@@ -91,7 +87,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    let presentAccountStatus = Promise(false)
     var containerUrl:String!
 
     private let sharedContextPromise = Promise<SharedApplicationContext>()
@@ -101,15 +96,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private(set) var sharedApplicationContextValue: SharedApplicationContext?
     private(set) var supportAccountContextValue: SupportAccountContext?
 
-    var passlock: Signal<Bool, NoError> {
-        return sharedContextPromise.get() |> mapToSignal {
-            return $0.notificationManager.passlocked
-        }
-    }
+    var lock: AppLock? { sharedApplicationContextValue?.sharedContext.lock }
 
     var isPasscodeLocked: Signal<Bool, NoError> {
         return sharedContextPromise.get() |> mapToSignal {
-            return $0.notificationManager.isPasscodeLocked
+            return $0.sharedContext.isPasscodeLocked
         }
     }
 
@@ -156,10 +147,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         #endif
     }
 
-    var allowedDomains: [String] {
-        currentApplicationContext?.context.appConfiguration.data?["whitelisted_domains"] as? [String] ?? []
-    }
-
     private(set) weak var currentContext: AccountContext?
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
@@ -189,7 +176,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         ApiEnvironment.migrate()
         self.containerUrl = containerUrl.path
         setupLogger(containerPath: containerUrl.path)
-        applyColdStartStrings(rootPath: containerUrl.path)
+        language = AppLanguage(in: containerUrl) { UNUserNotifications.current?.registerCategories() }
         if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {
             Logger.shared.log("ProfileFormat", "data format \(recorded) is newer than \(ProfileDataFormat.current); not opening it")
             refuseNewerProfile()
@@ -207,9 +194,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
         makeLottieRenderer = { data, color, fitzModifier in
-            return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
+            return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
         }
-        menuIconFrames.prepare(color: theme.colors.text, scale: Int(System.backingScale))
+        AppHooks.prepareMenuIcons()
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }
@@ -343,7 +330,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 Platform.current.application.terminate()
                 return
             }
-            localWipe = performPendingLocalWipe(rootPath: rootPath, holdingLock: true)
+            localWipe = performPendingLocalWipe(rootPath: rootPath, deleteDeviceKey: deleteDatabaseDeviceKeyIfSupported)
             releaseLocalWipeLock(lock)
             if localWipe == .failed {
                 Logger.shared.log("LocalWipe", "pending wipe at launch failed")
@@ -367,7 +354,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         configureDatabasePasscodeTransactions()
         configureDatabaseDeviceKey()
-        MediaBox.encryptsNewMediaByDefault = true
+        prepareAccountMedia()
         #if DEBUG
         if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_MEDIA_ENCRYPTION_OFF"] == "1" {
             MediaBox.encryptsNewMediaByDefault = false
@@ -376,9 +363,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             MediaBox.migrationDelay = delay
         }
         #endif
-        Queue.concurrentBackgroundQueue().async {
-            MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
-        }
         let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
             #if DEBUG
             LaunchTimeline.mark("coldStart.begin")
@@ -457,7 +441,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
             _ = data.startStandalone(next: { themeSettings, localization in
                 if openedAccountManager != nil {
-                    self.applyLaunchLocalization(localization.map(PreparedUILocalization.init), rootPath: rootPath)
+                    self.language.apply(localization.map(PreparedUILocalization.init))
                 }
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
                 self.window.makeKeyAndOrderFront(self)
@@ -465,18 +449,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 self.currentApplicationContext = nil
                 let session = ColdStartLock(status: status, passcode: passcode, checkNextValue: coldStart.check, retry: coldStart.retry, passcodeState: coldStart.passcodeState, logoutImpl: {
                     return Signal<Bool, NoError> { subscriber in
-                        let lock = acquireLocalWipeLock(rootPath: rootPath)
-                        guard writeLocalWipeMarker(rootPath: rootPath) else {
-                            releaseLocalWipeLock(lock)
-                            Logger.shared.log("LocalWipe", "cold start logout: marker could not be written, logout aborted")
+                        if eraseProfile(rootPath: rootPath) {
+                            DispatchQueue.main.async { AppLock.startOver() }
+                        } else {
                             subscriber.putNext(false)
                             subscriber.putCompletion()
-                            return EmptyDisposable
-                        }
-                        let shredded = shredLocalDatabaseKey(rootPath: rootPath)
-                        Logger.shared.log("LocalWipe", "cold start logout: marker written, key shredded: \(shredded)")
-                        DispatchQueue.main.async {
-                            SharedNotificationManager.relaunchAfterLocalWipe()
                         }
                         return EmptyDisposable
                     } |> runOn(prepareQueue)
@@ -581,7 +558,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
         } |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil)) |> take(1) |> deliverOnMainQueue
         _ = localization.startStandalone(next: { localization in
-            self.applyLaunchLocalization(localization.map(PreparedUILocalization.init), rootPath: rootPath)
+            self.language.apply(localization.map(PreparedUILocalization.init))
             self.coldStartLock?.close()
             let progressView = DatabaseUpgradeOverlay(size: self.window.bounds.size)
             progressView?.setProgress(0)
@@ -632,28 +609,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         finisher.start(retryingOn: AIAssistantEncryptedStorage.previousKeyMigrationDidFinish)
     }
 
-    private var coldStartStringsApplied = false
+    private(set) var language: AppLanguage!
     private weak var coldStartLock: ModalPresentable?
-    private let coldStartStringsQueue = Queue(name: "AppDelegate.coldStartStrings", qos: .utility)
-
-    private func applyColdStartStrings(rootPath: String) {
-        coldStartStringsApplied = ColdStartStrings.applyStored(in: URL(fileURLWithPath: rootPath))
-    }
-
-    func applyLaunchLocalization(_ prepared: PreparedUILocalization?, rootPath: String) {
-        if let prepared {
-            prepared.apply()
-            UNUserNotifications.current?.registerCategories()
-        } else if coldStartStringsApplied {
-            applyUILocalization(ColdStartStrings.englishLocalizationSettings)
-        }
-        coldStartStringsApplied = false
-        let directory = URL(fileURLWithPath: rootPath)
-        let settings = prepared?.settings
-        coldStartStringsQueue.async {
-            ColdStartStrings.store(settings.flatMap(ColdStartStrings.init(settings:)), in: directory)
-        }
-    }
 
     private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         currentApplicationContext = nil
@@ -672,7 +629,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             self?.offerToRemoveOlderCopies()
         })
         if let rootPath = containerUrl {
-            HiddenChatsCoordinator.shared.install(rootPath: rootPath, accountManager: accountManager, isPasscodeLocked: self.isPasscodeLocked)
+            HiddenChatsCoordinator.shared.install(rootPath: rootPath, accountManager: accountManager, isPasscodeLocked: self.isPasscodeLocked, context: { [weak self] in self?.currentApplicationContext?.context },
+                                                  showEmptyPage: { [weak self] in self?.currentApplicationContext?.updateHiddenChatsMode($0) },
+                                                  closeWindows: { [weak self] in self?.supportAccountContextValue?.close(peerIds: $0, accountId: $1) })
         }
         clearUserDefaultsObject(forKeyPrefix: "dice_")
         self.appEncryption = appEncryption
@@ -738,18 +697,18 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 }
             }.start()
         }
-        self.applyLaunchLocalization(preparedLocalization, rootPath: rootPath)
+        self.language.apply(preparedLocalization)
         let themeSettings = TelegramSkins.shared.resolve(launchTheme.settings)
         telegramUpdateTheme(updateTheme(with: themeSettings.settings, resolvedSystemPalette: themeSettings.skinned ? themeSettings.settings.palette : nil), window: window, animated: false)
         #if DEBUG
         LaunchTimeline.mark("launchApp.themeApplied")
         #endif
-        services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, rootPath: rootPath, window: window)
+        services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
-        let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings)
-        let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, inForeground: self.presentAccountStatus.get())
-        let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, sharedWakeupManager: sharedWakeupManager)
+        let presence = AccountPresence(sharedContext.openAccounts, isLocked: { [unowned sharedContext] in sharedContext.lock.state.isLocked }, isSupport: { appDelegate?.supportAccountContextValue?.find($0) != nil })
+        let sharedNotificationManager = SharedNotificationManager(sharedContext, bindings: notificationsBindings, presence: presence)
+        let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, presence: presence)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
         self.sharedContextPromise.set(accountManager.transaction { transaction -> (SharedApplicationContext, LoggingSettings) in
@@ -772,9 +731,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func makeSharedContext(_ accountManager: AccountManager<TelegramAccountManagerTypes>, _ encryptionParameters: ValueBoxEncryptionParameters,
                                    _ appEncryption: AppEncryptionParameters, _ rootPath: String) -> SharedAccountContext {
-        let voipVersions = OngoingCallContext.versions(includeExperimental: true, includeReference: false).map { version, supportsVideo -> CallSessionManagerImplementationVersion in
-            CallSessionManagerImplementationVersion(version: version, supportsVideo: supportsVideo)
-        }
         _ = Configuration.value(for: .source)
         let application = Platform.current.application
         let appData: Signal<Data?, NoError> = Signal { subscriber in
@@ -784,20 +740,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         } |> runOn(.concurrentBackgroundQueue())
         let systemDeviceModel = Platform.current.application.deviceModelName
         ApiEnvironment.systemDeviceModel = systemDeviceModel
-        let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: voipVersions, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
+        let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: .supported, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
         let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption) { [weak self] progress in
             guard let self else { return }
-            let existing = DatabaseUpgradeOverlay.existing(in: self.window)
-            let overlay = existing.flatMap { $0.isDismissing ? nil : $0 } ?? DatabaseUpgradeOverlay(size: self.window.bounds.size)
-            overlay?.setProgress(progress)
-            overlay?.show(in: self.window, behindContent: true)
+            DatabaseUpgradeOverlay.show(progress, in: self.window, behindContent: true)
             self.window.makeKeyAndOrderFront(self)
             self.revealLaunchWindow()
         }
         #if DEBUG
         LaunchTimeline.mark("sharedContext.created")
         #endif
-        services.observeSharedAccounts(sharedContext, systemDeviceModel: systemDeviceModel, rootPath: rootPath)
+        services.observeSharedAccounts(sharedContext, rootPath: rootPath)
         return sharedContext
     }
 
@@ -810,40 +763,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 window.deminiaturize(nil)
                 return
             }
-            switch action {
-            case let .chat(peerId, _):
-                let navigation = context.bindings.rootNavigation()
-                if let chat = ChatController.binding(navigation.controller), chat.chatInteraction.peerId == peerId {
-                    chat.scrollup()
-                } else {
-                    confirmLockdownChat(context: context, peerId: peerId) {
-                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .push, navigation: navigation)
-                    }
-                }
-            case let .thread(threadId, fromId, threadData, _):
-                if let chat = ChatController.binding(context.bindings.rootNavigation().controller),
-                   chat.chatLocation.peerId == threadId.peerId, chat.chatLocation.threadMsgId == threadId {
-                    chat.scrollup()
-                } else if threadData != nil {
-                    _ = (ForumUI.openTopic(Int64(threadId.id), peerId: threadId.peerId, context: context) |> take(1)).start()
-                } else if let fromId {
-                    let signal = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(threadId))
-                    _ = pendingToast(signal |> take(1), for: context.window).start(next: { result in
-                        confirmLockdownChatNavigation(context: context, peerId: ChatLocation.thread(result.message).peerId) {
-                            context.pushReplyThread(result, fromId: fromId)
-                        }
-                    })
-                }
-            case let .story(peerId):
-                LoomModals.closeAll(in: context.window)
-                context.window.makeKeyAndOrderFront(nil)
-                Platform.current.application.activate(ignoringOtherApps: true)
-                context.window.deminiaturize(nil)
-                StoryModalController.ShowStories(context: context, isHidden: false, initialId: StoryInitialIndex(peerId: peerId, id: nil, messageId: nil), singlePeer: true)
-                return
-            case .settings, .profile:
-                return
-            }
+            guard NotificationNavigation.perform(action, in: context) else { return }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
         })
@@ -851,16 +771,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func observePresence(_ application: SharedApplicationContext, window: Window) {
         let sharedContext = application.sharedContext
-        let notifications = application.notificationManager
         services.observeSystemAppearance(sharedContext)
         (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { [weak services] in services?.appearanceChanged() }
         window.contentView?.wantsLayer = true
-        sharedContext.updateStatusBarLock(notifications.isLocked)
-        notifications.didUpdateLocked = { [weak self, weak sharedContext] value in
-            self?.updatePeerPresence()
-            sharedContext?.updateStatusBarLock(value.isLocked)
-        }
-        services.observePresence(application) { [weak self] in self?.updatePeerPresence() }
     }
 
     private enum PrimarySession { case active(AuthorizedApplicationContext), restricted(AccountContext) }
@@ -1059,15 +972,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func updatePeerPresence() {
-        if let sharedApplicationContextValue = sharedApplicationContextValue {
-            let isOnline = Platform.current.application.isActive && Platform.current.application.isRunning && !Platform.current.application.isHidden
-                && !sharedApplicationContextValue.sharedWakeupManager.isSleeping
-                && !sharedApplicationContextValue.notificationManager.isLocked && Platform.current.input.idleTime < 30
-            presentAccountStatus.set(.single(isOnline) |> then(.single(isOnline) |> delay(50, queue: Queue.concurrentBackgroundQueue())) |> restart)
-        }
-    }
-
     func playSound(_ path: String) {
         if let context = self.currentApplicationContext?.context {
             SoundEffectPlay.play(postbox: context.account.postbox, path: path, volume: 0.7)
@@ -1193,7 +1097,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
-        return self.sharedApplicationContextValue?.notificationManager.deferUntilPasscodeUnlock(action) ?? false
+        return lock?.deferUntilUnlock(action) ?? false
     }
 
     private func processURL(_ url: String?, receivedWhileLocked: Bool = false) {
@@ -1227,35 +1131,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     }
                     return
                 }
-                let link = inApp(for: url as NSString, context: context, openInfo: { (peerId, isChat, postId, action) in
-                    var action = action
-                    if receivedWhileLocked, case let .start(parameter, _)? = action {
-                        action = .start(parameter: parameter, behavior: .interactive)
-                    }
-                    let initialAction = action
-                    confirmLockdownChat(context: context, peerId: peerId) {
-                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": initialAction as Any], presentation: .push)
-                    }
-                }, applyProxy: { proxy in
-                    applyExternalProxy(proxy, accountManager: context.sharedContext.accountManager)
-                })
-                execute(inapp: link, isExternal: true)
-            } else if let authContext = self.authContextValue {
-                let settings = proxySettings(from: url)
-                if settings.1 {
-                    pendingURL = nil
-                    if let proxy = settings.0 {
-                        applyExternalProxy(proxy, accountManager: authContext.sharedContext.accountManager)
-                    } else {
-                        _ = updateProxySettingsInteractively(accountManager: authContext.sharedContext.accountManager, { current -> ProxySettings in
-                            return current.withUpdatedActiveServer(nil)
-                        }).start()
-                    }
-                }
-                if let route = passportUnavailableRoute(url) {
-                    pendingURL = nil
-                    showPassportUnavailable(for: mainWindow, cancellationURL: route.cancellationURL)
-                }
+                AppLinks.open(url, startsInteractively: receivedWhileLocked, in: context)
+            } else if let authContext = self.authContextValue, AppLinks.openSignedOut(url, accountManager: authContext.sharedContext.accountManager) {
+                pendingURL = nil
             }
         }
     }
@@ -1267,32 +1145,12 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        updatePeerPresence()
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
         Analytics.shared.send(AnalyticsEvents.appForeground())
     }
 
-    func tryApplyAutologinToken(_ url: String) -> String? {
-        var result: String?
-        self.enumerateAccountContexts { context in
-            if context.window == NSApp.keyWindow {
-                let hiddenChats = HiddenChatsContext.context(for: context.account)
-                result = HiddenChatsAutologinGuard.apply(to: url, isProtected: {
-                    return HiddenChatsAutologinGuard.isProtected(hiddenChats.currentIfLoaded)
-                }, token: {
-                    return context.autologinToken
-                }, inject: { link, token in
-                    guard let domains = context.appConfiguration.data?["autologin_domains"] as? [String] else { return nil }
-                    return autologinLink(link, token: token, domains: domains, isTestServer: currentApplicationContext?.context.account.testingEnvironment ?? false)
-                })
-            }
-        }
-        return result
-    }
-
     func applicationDidHide(_ notification: Notification) {
-        updatePeerPresence()
         updateRenderingVisibility()
     }
 
@@ -1375,7 +1233,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
-        updatePeerPresence()
         if let start = analyticsForegroundStart {
             analyticsForegroundStart = nil
             Analytics.shared.send(AnalyticsEvents.appBackground(durationMs: Int(((Analytics.shared.now - start) * 1000).rounded())))
@@ -1514,7 +1371,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let context = currentApplicationContext?.context {
             pendingSpotlight = nil
             if context.account.id == identifier.recordId {
-                navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(identifier.peerId))
+                context.openChat(.peer(identifier.peerId))
             } else {
                 context.sharedContext.switchToAccount(id: identifier.recordId, action: .chat(identifier.peerId, necessary: true))
             }
@@ -1528,7 +1385,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: event) == .invoked { return }
         guard authContextValue == nil else { return }
         _ = sharedContextOnce.start(next: { applicationContext in
-            guard !applicationContext.notificationManager.isLocked else { return }
+            guard !applicationContext.sharedContext.lock.state.isLocked else { return }
             self.enumerateApplicationContexts { applicationContext in
                 let window = applicationContext.context.window
                 guard window.isKeyWindow else { return }
@@ -1545,18 +1402,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     func applyExternalLoginCode(_ code: String) {
         authContextValue?.signIn.applyExternalLoginCode(code)
     }
-}
-
-extension ColdStartStrings {
-    static func applyStored(in directory: URL) -> Bool {
-        guard let snapshot = ColdStartStrings.load(from: directory) else {
-            return false
-        }
-        applyUILocalization(snapshot.localizationSettings)
-        return true
-    }
-
-    static let englishLocalizationSettings = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: Localization(version: 0, entries: []), customPluralizationCode: nil), secondaryComponent: nil)
 }
 
 private func authDissolveCover(_ window: Window) -> ThemeDissolveCover? {

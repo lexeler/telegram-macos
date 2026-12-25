@@ -1,5 +1,5 @@
+import AppWiring
 import ImageDecodeXPC
-import ImageCanvasUI
 import Cocoa
 import LoomAppKit; import Colors
 import TelegramCallsCore
@@ -33,7 +33,6 @@ import TelegramUtils
 import ChatHistoryModel
 import TelegramMedia
 import CallsUI
-import TelegramHelpers
 import TelegramLinks
 import ThemeSettings
 import TelegramTheme
@@ -88,7 +87,8 @@ private func withAgentHistoryChat(_ context: AccountContext, peerId: PeerId, foc
     if focusesWindowFirst { focusAgentWindow(context) }
     let navigation = context.bindings.rootNavigation()
     if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == peerId, chat.mode == .history { apply(chat) } else {
-        navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), focusTarget: focus, callback: { chat in
+        context.openChat(.peer(peerId), in: navigation, focus: focus, opened: { page in
+            guard let chat = ChatController.binding(page) else { return }
             DispatchQueue.main.async { apply(chat) }
         })
     }
@@ -101,7 +101,7 @@ private func focusAgentMessage(_ context: AccountContext, messageId: MessageId, 
     if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == messageId.peerId, historyOnly ? chat.mode == .history : chat.mode.customChatContents == nil {
         chat.chatInteraction.focusMessageId(nil, focus, .CenterEmpty)
     } else {
-        navigateToChat(navigation: navigation, context: context, chatLocation: .peer(messageId.peerId), focusTarget: focus)
+        context.openChat(.peer(messageId.peerId), in: navigation, focus: focus)
     }
     if focusWindow { focusAgentWindow(context) }
 }
@@ -262,14 +262,14 @@ private func localAgentOpenChat(_ context: AccountContext, _ input: (PeerId, Str
     if let current = ChatController.binding(navigation.controller), current.chatLocation.peerId == peerId {
         if let initialAction { current.chatInteraction.invokeInitialAction(action: initialAction) }
     } else {
-        navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), initialAction: initialAction)
+        context.openChat(.peer(peerId), in: navigation, action: initialAction)
     }
     focusAgentWindow(context)
 }
 
 private func localAgentOpenLink(_ context: AccountContext, _ link: String) {
     execute(inapp: inApp(for: link as NSString, context: context, openInfo: { peerId, _, postId, action in
-        openChatWithLockdown(context, peerId: peerId, focusTarget: .init(messageId: postId), initialAction: action)
+        context.pushChat(peerId, focus: .init(messageId: postId), action: action)
     }))
     focusAgentWindow(context)
 }
@@ -367,7 +367,7 @@ private func localAgentGlobalSearch(_ context: AccountContext, _ query: String) 
 
 private func localAgentShowFolder(_ context: AccountContext, _ id: Int32?) {
     context.cancelGlobalSearch.set(true)
-    context.selectChatFilter(id)
+    context.mainShell?.selectChatFilter(id)
     focusAgentWindow(context)
 }
 
@@ -408,7 +408,7 @@ private func localAgentOpenMedia(_ context: AccountContext, _ messageId: Message
     (agentLoadMessage(context, messageId) |> deliverOnMainQueue) |> map { message -> Bool in
         guard let message, message.effectiveMedia.contains(where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }) else { return false }
         focusAgentWindow(context)
-        showChatGallery(context: context, message: message, nil, nil, type: .alone, chatMode: nil, chatLocation: nil)
+        context.openGallery(.message(message))
         return true
     }
 }
@@ -1151,12 +1151,13 @@ func activateAIAssistant(context: AccountContext) {
                 AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: own.id)
                 return
             }
+            guard let receiver = AIAssistantChats.receiver(of: chat) else { return }
             guard let key, key.account != context.peerId.toInt64() else {
-                AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: key?.conversation ?? AIAssistantConversation.mainId)
+                AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: receiver)
                 return
             }
             deliverToActiveAccount(context, accountPeerId: key.account) { id, account in
-                AIAssistantChatContents.deliver(text, widget: widget, file: file, account: id, peer: key.account, basePath: account.basePath, conversation: key.conversation)
+                AIAssistantChatContents.deliver(text, widget: widget, file: file, account: id, peer: key.account, basePath: account.basePath, conversation: receiver)
             }
         }
     }
@@ -1186,19 +1187,20 @@ func activateAIAssistant(context: AccountContext) {
     }
     LocalAgentActionService.shared.onGoalProgress = { [weak context] params in
         routeConversation(context, chat: params["chat"] as? String) { context, key in
-            guard let key, key.account == context.peerId.toInt64() else { return }
-            AIAssistantChats.shared(context: context).goalProgress(params, conversation: key.conversation)
+            guard let key, key.account == context.peerId.toInt64(), let receiver = AIAssistantChats.receiver(of: params["chat"] as? String, isProgress: true) else { return }
+            AIAssistantChats.shared(context: context).goalProgress(params, conversation: receiver)
         }
     }
     LocalAgentActionService.shared.onTaskProgress = { [weak context] params in
         routeConversation(context, chat: params["chat"] as? String) { context, key in
+            guard let receiver = AIAssistantChats.receiver(of: params["chat"] as? String, isProgress: true) else { return }
             if let key, key.account != context.peerId.toInt64() {
                 if let owner = agentBackgroundContexts[key.account] {
-                    AIAssistantChats.taskProgress(params, account: owner.account.id, conversation: key.conversation)
+                    AIAssistantChats.taskProgress(params, account: owner.account.id, conversation: receiver)
                 }
                 return
             }
-            AIAssistantChats.shared(context: context).taskProgress(params, conversation: key?.conversation ?? AIAssistantConversation.mainId)
+            AIAssistantChats.shared(context: context).taskProgress(params, conversation: receiver)
         }
     }
     TeleharnessUpdater.shared.watch(context: context)
@@ -1820,15 +1822,7 @@ private func aiAssistantModalTarget(_ _: any AccountContextProtocol, _ window: P
 func installAIAssistantHooks() {
     let service = AIAssistantService.shared
     DictatorReleaseLink.open = { context, link in
-        guard let context = context as? AccountContext else { return }
-        execute(inapp: inApp(for: link.nsstring, context: context, openInfo: { peerId, toChat, messageId, initialAction in
-            if toChat || messageId != nil || initialAction != nil {
-                navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initialAction)
-            } else {
-                PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId)
-            }
-            context.window.makeKeyAndOrderFront(nil)
-        }))
+        (context as? AccountContext)?.openLink(link, focuses: true)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { _ = LocalAgentLanguages.keyboardLanguages() }
     AIAssistantChats.pickEmoji = { context, view, select in
@@ -1937,7 +1931,7 @@ func installAIAssistantHooks() {
     }
     AIAssistantChats.notify = { context, conversation, title, body in
         guard UNUserNotifications.current != nil, ApiEnvironment.legacyContainerURL?.path != nil else { return }
-        let isLocked = appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked ?? true
+        let isLocked = appDelegate?.lock?.state.isLocked ?? true
         UNUserNotifications.current?.add(PlatformNotificationRequest(identifier: "ai-assistant-\(context.account.id.int64)-\(conversation)", title: isLocked ? appName : title,
                                                                      body: isLocked ? L.notification.lockedPreview : body, soundName: PlatformNotificationRequest.defaultSoundName,
                                                                      userInfo: ["accountId": context.account.id.int64, "ai.conversation": Int(conversation)]))
@@ -1956,7 +1950,7 @@ func installAIAssistantHooks() {
         return markdownInstantPage(context: context, text: text, documentURL: documentURL, link: AIAssistantMarkdown.pageLink)
     }
     AIAssistantChats.updateSidebar = { _, animated in
-        appDelegate?.enumerateApplicationContexts { $0.updateEntertainmentSidebar(animated: animated) }
+        appDelegate?.enumerateApplicationContexts { $0.panes.updateTrailing(animated: animated) }
     }
     func whenAssistantEnabled<T, R: Equatable>(_ context: any AccountContextProtocol, _ source: @escaping (AIAssistantChats) -> Signal<T, NoError>, empty: R, transform: @escaping (T) -> R) -> Signal<R, NoError> {
         (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> mapToSignal { _ in
@@ -2212,7 +2206,7 @@ enum LocalAgentWidgetHooks {
             if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == peerId {
                 chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
             } else {
-                navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId, string: nil))
+                context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId, string: nil))
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {

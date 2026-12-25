@@ -348,7 +348,7 @@ final class MediaPlayerContext {
                 self.audioRenderer?.setRate(0.0)
                 self.videoRenderer.state = nil
                 self.videoRenderer.flush(removeImage: true)
-                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused, isFailed: true))
         }))
     }
     
@@ -449,25 +449,6 @@ final class MediaPlayerContext {
         }
     }
     
-    fileprivate func seekAndPlay(timestamp: Double?, enableSound: Bool, playAndRecord: Bool) {
-        assert(self.queue.isCurrent())
-        let soundChanged = self.enableSound != enableSound
-        self.enableSound = enableSound
-        self.playAndRecord = playAndRecord
-        if timestamp == nil && (!soundChanged || self.stoppedAtEnd) {
-            self.play()
-            return
-        }
-        switch self.state {
-        case .empty:
-            self.play(initialTimestamp: timestamp ?? 0)
-        case let .seeking(_, pending, _, _, _, _):
-            self.seek(timestamp: timestamp ?? pending, action: .play)
-        case let .paused(loaded), let .playing(loaded):
-            self.seek(timestamp: timestamp ?? loaded.controlTimebase.seconds, action: .play)
-        }
-    }
-
     func play(initialTimestamp: Double = 0.0) {
         assert(self.queue.isCurrent())
         self.pausedForVisibility = false
@@ -632,7 +613,7 @@ final class MediaPlayerContext {
         self.videoRenderer.state = nil
         self.videoRenderer.flush(removeImage: true)
         self.timebasePromise.set(.single(nil))
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused, isFailed: true))
     }
 
     private func scheduleTick(after delay: Double) {
@@ -828,7 +809,8 @@ public struct MediaPlayerStatus: Equatable {
     public let volume: Float
     public let seekId: Int
     public let status: MediaPlayerPlaybackStatus
-    public init(generationTimestamp: Double, duration: Double, dimensions: CGSize, timestamp: Double, baseRate: Double, volume: Float, seekId: Int, status: MediaPlayerPlaybackStatus) {
+    public let isFailed: Bool
+    public init(generationTimestamp: Double, duration: Double, dimensions: CGSize, timestamp: Double, baseRate: Double, volume: Float, seekId: Int, status: MediaPlayerPlaybackStatus, isFailed: Bool = false) {
         self.generationTimestamp = generationTimestamp
         self.duration = duration
         self.dimensions = dimensions
@@ -837,19 +819,20 @@ public struct MediaPlayerStatus: Equatable {
         self.volume = volume
         self.seekId = seekId
         self.status = status
+        self.isFailed = isFailed
     }
 }
 
 
 public extension MediaPlayerStatus {
     func withUpdatedVolume(_ volume: Float) -> MediaPlayerStatus {
-        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: volume, seekId: self.seekId, status: self.status)
+        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
     func withUpdatedTimestamp(_ timestamp: Double) -> MediaPlayerStatus {
-        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status)
+        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
     func withUpdatedDuration(_ duration: Double) -> MediaPlayerStatus {
-        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status)
+        return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
 }
 
@@ -918,18 +901,6 @@ public final class MediaPlayer {
         }
     }
 
-    public func play(enableSound: Bool, playAndRecord: Bool) {
-        contextRef.with {
-            $0.seekAndPlay(timestamp: nil, enableSound: enableSound, playAndRecord: playAndRecord)
-        }
-    }
-
-    public func seekAndPlay(timestamp: Double, enableSound: Bool, playAndRecord: Bool) {
-        contextRef.with {
-            $0.seekAndPlay(timestamp: timestamp, enableSound: enableSound, playAndRecord: playAndRecord)
-        }
-    }
-    
     public func playOnceWithSound(playAndRecord: Bool) {
         contextRef.with {
             $0.playOnceWithSound(playAndRecord: playAndRecord)

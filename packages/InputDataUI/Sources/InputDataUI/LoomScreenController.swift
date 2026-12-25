@@ -110,8 +110,8 @@ public enum LoomScreenSource {
         }
     }
     private final class CachedDocument<Key> { let document: Document; let version: Key; init(_ document: Document, version: Key) { self.document = document; self.version = version } }
-    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> NSCache<NSString, CachedDocument<Key>> {
-        let cache = NSCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
+    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> PlatformCache<NSString, CachedDocument<Key>> {
+        let cache = PlatformCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
     private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
@@ -167,7 +167,7 @@ public enum LoomScreenSource {
         if origin.isUserChange, resolver.refusesSensitive, !origin.isOfficialSkin { context.libraries = context.libraries.refusingSensitive() }
         return context
     }
-    private static func cache<Key>(_ document: Document, version: Key, in cache: NSCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
+    private static func cache<Key>(_ document: Document, version: Key, in cache: PlatformCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
         let cost = bytes * 8 + overhead
         guard cost <= cache.totalCostLimit else { return }
         cache.setObject(CachedDocument(document, version: version), forKey: key, cost: cost)
@@ -444,10 +444,14 @@ extension LoomView {
     }
 }
 public enum LoomScreenCatalog {
+    static func bundles(in root: URL) -> [URL] {
+        let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
+        return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
+    }
+
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
-        guard let root, let bundles = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
         var out: [(String, URL)] = []
-        for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
+        for bundle in root.map(bundles(in:)) ?? [] {
             let dir = bundle.appendingPathComponent(bundle.pathExtension == "bundle" ? "Contents/Resources/Loom" : "Loom")
             for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "loomb" {
                 let source = file.deletingPathExtension().appendingPathExtension("loom")
@@ -466,7 +470,7 @@ public protocol LoomPageSession: LoomPageContent, LoomPageFocusing {
     var pageTheme: PresentationTheme? { get }
     func pageThemeChanged()
     func pageResized(_ size: NSSize)
-    func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition)
+    func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?)
     func windowKeyChanged(_ active: Bool)
     func readyToDetach()
     func arrowKeyAction(forward: Bool) -> KeyHandlerResult
@@ -490,10 +494,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         super.windowDidResignKey()
         navigationSession?.windowKeyChanged(false)
     }
-    open override func updateFrame(_ frame: NSRect, inset: CGFloat, transition: ContainedViewLayoutTransition) {
+    open override func updateFrame(_ frame: NSRect, inset: CGFloat, curve: LoomCurve?) {
         let previous = navigationSession == nil ? nil : loomView?.frame
-        super.updateFrame(frame, inset: inset, transition: transition)
-        navigationSession?.pageLayout(frame, previous: previous, inset: inset, transition: transition)
+        super.updateFrame(frame, inset: inset, curve: curve)
+        navigationSession?.pageLayout(frame, previous: previous, inset: inset, curve: curve)
     }
     static let live = NSHashTable<LoomScreenController>.weakObjects()
     public static var front: LoomScreenController? {
@@ -1183,8 +1187,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public func notifyPageScrolled() { pageScrollObservers.values.forEach { $0() } }
     public var isEmbeddedPage = false { didSet { if isEmbeddedPage { barHeight = 0 } } }
-    open override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
-        super.updateContainerContentInsets(insets, transition: transition)
+    open override func updateContainerContentInsets(_ insets: NSEdgeInsets) {
+        super.updateContainerContentInsets(insets)
         sections?.updateInsets(sectionsContainerInsets)
         if contentSectionsBar != nil, isLoaded() {
             sections?.pager.view.frame = sectionsFrame(view.bounds.size)

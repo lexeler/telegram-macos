@@ -2,6 +2,14 @@
 
 import PackageDescription
 
+#if os(Windows)
+let linux: [Target.Dependency] = []
+let linuxOnly = ["LinuxSoundServerTests.swift"]
+#else
+let linux: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
+let linuxOnly: [String] = []
+#endif
+
 let audio: [Target] = [
     .target(
         name: "MediaPlayerAudio",
@@ -9,21 +17,23 @@ let audio: [Target] = [
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
-        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")]),
+        dependencies: ["MediaPlayerAudio"] + ["PlatformServices", "PlatformWindows"].map { .product(name: $0, package: "PlatformServices") } + linux,
+        exclude: linuxOnly),
 ]
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let isPortable = Context.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = isPortable && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
 let nativeTests: [String] = []
-let nativeExclusions = ["Portable"]
-let portableDependencies: [Target.Dependency] = []
+let nativeExclusions = isPortable ? [] : ["Portable"]
+let portableDependencies: [Target.Dependency] = isPortable ? [.product(name: "LoomCore", package: "Loom")] : []
 #else
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = []
 let native: [Target.Dependency] = []
-let nativeTests = ["DecodedMediaTrackFrameBufferTests.swift", "MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
+let nativeTests = ["MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
 let nativeExclusions: [String] = []
 let portableDependencies: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")]
 #endif

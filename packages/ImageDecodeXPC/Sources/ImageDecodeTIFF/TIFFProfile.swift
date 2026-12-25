@@ -1,17 +1,32 @@
 import Foundation
 
-struct TIFFProfile {
-    let channels: Int
+public struct TIFFProfile {
+    public let channels: Int
     private let reds: [SIMD3<Float>]
     private let greens: [SIMD3<Float>]
     private let blues: [SIMD3<Float>]
     private let encoded = Self.encoded
-    private static let encoded = (0 ... 16384).map { index -> UInt8 in
+    static let encoded = (0 ... 16384).map { index -> UInt8 in
         let value = Double(index) / 16384
         return UInt8((255 * (value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055)).rounded())
     }
 
-    init?(_ bytes: ArraySlice<UInt8>, levels: Int) {
+    public static let displayP3 = TIFFProfile(curve: (0 ... 255).map { level -> Float in
+        let value = Float(level) / 255
+        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    }, colors: [SIMD3(0.515121, 0.241196, -0.001053), SIMD3(0.291977, 0.692245, 0.041885), SIMD3(0.157104, 0.066574, 0.784073)])
+
+    private init(curve: [Float], colors: [SIMD3<Float>]) {
+        let lights = colors.map { color in Self.lights(curve, color) }
+        (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
+    }
+
+    private static func lights(_ curve: [Float], _ color: SIMD3<Float>) -> [SIMD3<Float>] {
+        let light = Self.light(color.x, color.y, color.z)
+        return curve.map { light * $0 }
+    }
+
+    public init?(_ bytes: ArraySlice<UInt8>, levels: Int, keepsStandard: Bool = false) {
         let reader = Reader(Array(bytes))
         guard reader.text(36) == "acsp", reader.text(20) == "XYZ ", let count = reader.integer(128, 4), count <= 256 else { return nil }
         var tags: [String: Int] = [:]
@@ -27,14 +42,9 @@ struct TIFFProfile {
             let curves = ["rTRC", "gTRC", "bTRC"].compactMap { tags[$0].flatMap { reader.curve($0, levels: levels) } }
             let colors = ["rXYZ", "gXYZ", "bXYZ"].compactMap { tags[$0].flatMap(reader.color) }
             guard curves.count == 3, colors.count == 3 else { return nil }
-            let lights = zip(curves, colors).map { curve, color -> [SIMD3<Float>] in
-                let light = SIMD3(3.1338561 * color.x - 1.6168667 * color.y - 0.4906146 * color.z,
-                                  -0.9787684 * color.x + 1.9161415 * color.y + 0.0334540 * color.z,
-                                  0.0719453 * color.x - 0.2289914 * color.y + 1.4052427 * color.z)
-                return curve.map { light * $0 }
-            }
+            let lights = zip(curves, colors).map { Self.lights($0, $1) }
             (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
-            if isStandard(levels: levels) { return nil }
+            if !keepsStandard, isStandard(levels: levels) { return nil }
         default: return nil
         }
     }
@@ -52,7 +62,7 @@ struct TIFFProfile {
     }
 
     @inline(__always)
-    func color(_ red: Int, _ green: Int, _ blue: Int) -> SIMD3<UInt8> {
+    public func color(_ red: Int, _ green: Int, _ blue: Int) -> SIMD3<UInt8> {
         let mixed = (reds[red] + greens[green] + blues[blue]) * 16384
         return SIMD3(level(mixed.x), level(mixed.y), level(mixed.z))
     }
@@ -64,7 +74,13 @@ struct TIFFProfile {
     @inline(__always)
     private func level(_ light: Float) -> UInt8 { encoded[Int(min(16384, max(0, light)) + 0.5)] }
 
-    private struct Reader {
+    static func light(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> {
+        SIMD3(3.1338561 * x - 1.6168667 * y - 0.4906146 * z,
+              -0.9787684 * x + 1.9161415 * y + 0.0334540 * z,
+              0.0719453 * x - 0.2289914 * y + 1.4052427 * z)
+    }
+
+    struct Reader {
         let bytes: [UInt8]
 
         init(_ bytes: [UInt8]) { self.bytes = bytes }
@@ -75,7 +91,7 @@ struct TIFFProfile {
         }
 
         func text(_ offset: Int) -> String? {
-            guard offset <= bytes.count - 4 else { return nil }
+            guard offset >= 0, offset <= bytes.count - 4 else { return nil }
             return String(decoding: bytes[offset ..< offset + 4], as: UTF8.self)
         }
 
@@ -89,27 +105,52 @@ struct TIFFProfile {
         }
 
         func curve(_ offset: Int, levels: Int) -> [Float]? {
-            let inputs = (0 ..< levels).lazy.map { Double($0) / Double(levels - 1) }
-            guard let kind = text(offset) else { return nil }
+            curveTable(offset, before: bytes.count, levels: levels)?.values
+        }
+
+        func curveTable(_ offset: Int, before end: Int, levels: Int?) -> (values: [Float], next: Int)? {
+            guard offset >= 0, end <= bytes.count, offset <= end - 12, (levels ?? 2) >= 2, let kind = text(offset) else { return nil }
+            let values: [Float]
+            let size: Int
             if kind == "para" {
                 guard let form = integer(offset + 8, 2), form < 5 else { return nil }
-                let values = (0 ..< [1, 3, 4, 5, 7][form]).compactMap { fixed(offset + 12 + $0 * 4) }
-                guard values.count == [1, 3, 4, 5, 7][form] else { return nil }
-                let gamma = values[0], a = form > 0 ? values[1] : 1, b = form > 0 ? values[2] : 0
+                let count = [1, 3, 4, 5, 7][form]
+                size = 12 + count * 4
+                guard size <= end - offset else { return nil }
+                let params = (0 ..< count).compactMap { fixed(offset + 12 + $0 * 4) }
+                guard params.count == count else { return nil }
+                let gamma = params[0], a = form > 0 ? params[1] : 1, b = form > 0 ? params[2] : 0
                 guard form == 0 || form > 2 || a != 0 else { return nil }
-                let limit = form > 2 ? values[4] : form > 0 ? -b / a : 0, slope = form > 2 ? values[3] : 0
-                let raised = form == 2 ? values[3] : form == 4 ? values[5] : 0, flat = form == 2 ? values[3] : form == 4 ? values[6] : 0
-                return inputs.map { Float($0 >= limit ? pow(max(0, a * $0 + b), gamma) + raised : slope * $0 + flat) }.map { $0.isFinite ? $0 : 0 }
+                let limit = form > 2 ? params[4] : form > 0 ? -b / a : 0, slope = form > 2 ? params[3] : 0
+                let raised = form == 2 ? params[3] : form == 4 ? params[5] : 0, flat = form == 2 ? params[3] : form == 4 ? params[6] : 0
+                let total = levels ?? 4096
+                let inputs = (0 ..< total).lazy.map { Double($0) / Double(total - 1) }
+                values = inputs.map { Float($0 >= limit ? pow(max(0, a * $0 + b), gamma) + raised : slope * $0 + flat) }.map { $0.isFinite ? $0 : 0 }
+            } else {
+                guard kind == "curv", let count = integer(offset + 8, 4), count <= 65536 else { return nil }
+                size = 12 + count * 2
+                guard size <= end - offset else { return nil }
+                if count == 0 {
+                    let total = levels ?? 2
+                    values = (0 ..< total).map { Float(Double($0) / Double(total - 1)) }
+                } else if count == 1 {
+                    guard let gamma = integer(offset + 12, 2) else { return nil }
+                    let total = levels ?? 4096
+                    values = (0 ..< total).map { Float(pow(Double($0) / Double(total - 1), Double(gamma) / 256)) }
+                } else {
+                    let points = (0 ..< count).map { Double(integer(offset + 12 + $0 * 2, 2) ?? 0) / 65535 }
+                    if let levels {
+                        let inputs = (0 ..< levels).lazy.map { Double($0) / Double(levels - 1) }
+                        values = inputs.map { input in
+                            let place = input * Double(count - 1), index = min(count - 2, Int(place))
+                            return Float(points[index] + (points[index + 1] - points[index]) * (place - Double(index)))
+                        }
+                    } else {
+                        values = points.map(Float.init)
+                    }
+                }
             }
-            guard kind == "curv", let count = integer(offset + 8, 4) else { return nil }
-            if count == 0 { return inputs.map { Float($0) } }
-            if count == 1 { return integer(offset + 12, 2).map { gamma in inputs.map { Float(pow($0, Double(gamma) / 256)) } } }
-            guard count <= 65536, integer(offset + 12 + count * 2 - 2, 2) != nil else { return nil }
-            let points = (0 ..< count).map { Double(integer(offset + 12 + $0 * 2, 2) ?? 0) / 65535 }
-            return inputs.map { input in
-                let place = input * Double(count - 1), index = min(count - 2, Int(place))
-                return Float(points[index] + (points[index + 1] - points[index]) * (place - Double(index)))
-            }
+            return (values, offset + ((size + 3) & ~3))
         }
     }
 }

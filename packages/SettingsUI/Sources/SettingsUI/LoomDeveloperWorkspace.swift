@@ -77,6 +77,10 @@ private final class LoomDeveloperFeedbackLocalization: LoomEnvironment {
     }
 }
 
+#if !canImport(Darwin)
+extension UndoManager: LoomUndoing {}
+#endif
+
 final class LoomDeveloperWorkspace {
     let context: any AccountContextProtocol
     let projects: LoomDeveloperProjects
@@ -608,7 +612,7 @@ final class LoomDeveloperWorkspace {
             "manifestName": .string(form?.name ?? ""), "version": .string(form?.version ?? ""), "manifestID": (form?.object["id"] as? String).map(Value.string) ?? .null,
             "author": .string(form?.object["author"] as? String ?? ""), "entries": .list(entries), "points": .list(StudioManifestForm.points.map(Value.string)),
             "recordNotice": .string(record?.notice ?? "")
-        ]) { _, value in value }
+        ] as [String: Value]) { _, value in value }
         do { fields["toolManaged"] = .bool(try projects.checkedRunSettings(key).toolManaged) }
         catch { root["notice"] = .string(describe(error)) }
         root["project"] = .record(LoomRecord(fields))
@@ -642,7 +646,7 @@ final class LoomDeveloperWorkspace {
         }
         return .record([
             "download": .string(download), "done": .int(done), "total": .int(total),
-            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(LoomDemoCatalog.repository),
+            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(type(of: demos.catalog).repository),
         ])
     }
 

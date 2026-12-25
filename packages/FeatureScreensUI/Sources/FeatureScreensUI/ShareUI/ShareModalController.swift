@@ -75,6 +75,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         guard let context = arguments.context else { return nil }
         let share: ShareObject
         if let object: ShareObject = arguments.native("share") { share = object }
+        else if let request: ShareRequest = arguments.native("request") { share = shareObject(request, context: context, origin: arguments.native("analyticsContext")) }
         else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
         else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: arguments.state["emptyOnClose"]?.isTruthy == true) }
         else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }
@@ -120,8 +121,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
             guard let self, element.style.image.hasPrefix("share:topic:"), let spec = self.topicIcons[String(element.style.image.dropFirst("share:topic:".count))] else { return nil }
             let layer: InlineStickerItemLayer
             if let fileId = spec.fileId { layer = InlineStickerItemLayer(account: self.context.account, inlinePacksContext: self.context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: element.frame.size, playPolicy: .framesCount(1)) }
-            else if let file = TelegramUtilsHooks.shared.topicFile?(spec.title, spec.iconColor, spec.isGeneral) { layer = InlineStickerItemLayer(account: self.context.account, file: file, size: element.frame.size, playPolicy: .playCount(2)) }
-            else { return nil }
+            else { layer = InlineStickerItemLayer(account: self.context.account, file: TelegramUtils.TopicIcon.file(title: spec.title, iconColor: spec.iconColor, isGeneral: spec.isGeneral), size: element.frame.size, playPolicy: .playCount(2)) }
             return LoomAnimatedEmoji(layer)
         }
     }
@@ -176,7 +176,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [PeerId(peerId)]), lifetime = actionOrigin.beginPresentation(), consumed = Atomic(value: false)
         analyticsShareJourney?.blocked(.premiumRequired); analyticsForwardJourney?.blocked(.premiumRequired)
         LoomAppUI.toast(text, button: button, for: context.window) { [weak self] _ in
-            withExtendedLifetime(lifetime) { if let self, !self.pickerClosed, !consumed.swap(true) { FeatureNavigationAppActions.showPremiumBoardingObserved(self.context, self.context.window, nil, false, nil, analyticsContext: actionOrigin) } }
+            withExtendedLifetime(lifetime) { if let self, !self.pickerClosed, !consumed.swap(true) { self.context.showPremium(analyticsContext: actionOrigin) } }
         }
     }
     func shareSendToAI(targetId: Int32, comment: String) -> Bool {
@@ -285,7 +285,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
                     guard confirmed else { return .single(cancelled) }
                     if let current = self.context.starsContext.currentState?.balance.value ?? balance, current < total {
                         self.analyticsShareJourney?.blocked(.insufficientBalance); self.analyticsShareJourney?.topUpOpened()
-                        AppActions.perform(.featureShowStarsPurchase, self.context, (self.context.window, .stars, nil, total, origin))
+                        self.context.showStars(.buy(amount: total), analyticsContext: origin)
                         return .single(cancelled)
                     }
                     return perform(prices)

@@ -70,10 +70,10 @@ public final class SVideoController {
     private let bufferingDisposable = MetaDisposable()
     private var isCursorHidden = false
     private var cursorFocusObservers: [NSObjectProtocol] = []
-    private let account: Account
+    private var account: Account { context.account }
     private let context: any AccountContextProtocol
     private var pictureInPicture = false
-    public var togglePictureInPictureImpl: ((Bool, SVideoController) -> Void)?
+    public var togglePictureInPictureImpl: ((PlatformAuxiliaryWindow?, SVideoController) -> Void)?
     private var isPaused = true
     private let mediaControls = GalleryHooks.shared.makeMediaPlaybackControl()
     private var mediaControlsActive = false
@@ -111,7 +111,6 @@ public final class SVideoController {
 
     public init(context: any AccountContextProtocol, reference: FileMediaReference, message: Message?, isProtected: Bool = false, isControlsLimited: Bool = false) {
         self.reference = reference
-        self.account = context.account
         self.isProtected = isProtected
         self.isControlsLimited = isControlsLimited
         self.message = message
@@ -378,16 +377,14 @@ public final class SVideoController {
                 }
                 LoomAppUI.toast(L.chat.disableAdTooltip, for: window)
             } else {
-                AppActions.perform(.featureShowPremiumBoarding, context, (window, .noAds, true, nil, nil))
+                context.showPremium(.no_ads, features: true, in: window)
             }
         }, maybeNext: { advance?($0) }, markAsSeen: { [weak self] current in
             if let adAttribute = current.adAttribute { self?.adContext?.markAsSeen(opaqueId: adAttribute.opaqueId) }
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
                 self?.adContext?.markAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
-                AppActions.perform(.galleryOpenAdUrl, context, (adAttribute.url, { peerId, toChat, messageId, initialAction in
-                    getGalleryViewer()?.openInfo(peerId, toChat, messageId, initialAction)
-                }))
+                context.openLink(adAttribute.url) { getGalleryViewer()?.openInfo($0, $1, $2, $3) }
             }
         })
         advance = { [weak self, weak arguments] current in
@@ -530,10 +527,12 @@ public final class SVideoController {
 
     public func togglePictureInPicture() {
         guard let function = togglePictureInPictureImpl else { return }
+        let panel = pictureInPicture ? nil : Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: "")
+        guard pictureInPicture || panel != nil else { return }
         if fullScreenRestoreState != nil { toggleFullScreen() }
         pictureInPicture.toggle()
         window?.removeAllHandlers(for: self)
-        function(pictureInPicture, self)
+        function(panel, self)
         let host = view.hostWindow
         if let window = floating.flatMap({ $0.panel === host ? $0.events : nil }) ?? host as? HandlerWindow { setHandlersOn(window: window) }
         if !pictureInPicture { floating = nil }
@@ -585,6 +584,10 @@ public final class SVideoController {
             fsWindow.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
                 self?.toggleFullScreen()
                 return .invoked
+            }
+            fsWindow.closeInterceptor = { [weak self] in
+                self?.toggleFullScreen()
+                return true
             }
             window?.removeAllHandlers(for: self)
             view.frame = view.bounds

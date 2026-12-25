@@ -79,8 +79,7 @@ public final class AIAssistantLiveTranscript {
     private static let languageKey = "ai_assistant_live_language"
     private var language = AIAssistantCallLanguage(initial: UserDefaults.standard.string(forKey: AIAssistantLiveTranscript.languageKey))
     private let candidateLanguages: [String]
-    private var deferred: [(chunk: AIAssistantCallChunk, speaker: String)] = []
-    private var stopped = false
+    private let chunks = AssistantLiveTranscript.Chunks<AIAssistantCallChunk>()
     private var unlockObserver: NSObjectProtocol?
 
     private init?(key: String, title: String, isGroup: Bool, contents: AIAssistantChatContents) {
@@ -99,7 +98,7 @@ public final class AIAssistantLiveTranscript {
                 return
             }
             self.queue.async {
-                self.resumeDeferred()
+                self.chunks.resume(process: self.process)
             }
         }
     }
@@ -110,26 +109,17 @@ public final class AIAssistantLiveTranscript {
         }
     }
 
-    private func resumeDeferred() {
-        let items = deferred
-        deferred = []
-        for (index, item) in items.enumerated() where !process(item.chunk, speaker: item.speaker) {
-            deferred = Array(items[index...]) + deferred
-            return
-        }
-    }
-
     private var heading: String {
         return isGroup ? title : L.aiAssistant.liveTranscriptCallWith(title)
     }
 
     private func start() -> Bool {
         recorder.usesExternalSpeakers = isGroup
-        recorder.micEnabled = AIAssistantCallListener.micStates[key] ?? false
+        recorder.micEnabled = AIAssistantCallListener.calls[key]?.micEnabled ?? false
         recorder.onChunk = { [weak self] chunk in
             self?.transcribe(chunk)
         }
-        speakingChanged(AIAssistantCallListener.speakerStates[key] ?? [])
+        speakingChanged(AIAssistantCallListener.calls[key]?.speakers ?? [])
         contents?.speakerPeers.merge(AIAssistantCallListener.speakerPeerStates[key] ?? [:]) { _, new in new }
         do {
             try recorder.start()
@@ -188,25 +178,19 @@ public final class AIAssistantLiveTranscript {
     }
 
     private func transcribe(_ chunk: AIAssistantCallChunk) {
-        let speaker = speakerName(chunk.speaker)
-        queue.async { [weak self] in
-            guard let self, !self.stopped else {
-                return
-            }
-            guard self.deferred.isEmpty, self.process(chunk, speaker: speaker) else {
-                self.deferred.append((chunk, speaker))
-                return
-            }
+        queue.async {
+            self.chunks.add(chunk, process: self.process)
         }
     }
 
-    private func process(_ chunk: AIAssistantCallChunk, speaker: String) -> Bool {
+    private func process(_ chunk: AIAssistantCallChunk) -> Bool {
         guard !LocalAgentPasscodeGate.shared.isLocked else {
             return false
         }
         guard let audio = try? Data(contentsOf: chunk.url) else {
             return true
         }
+        let speaker = speakerName(chunk.speaker)
         var kept = false
         defer {
             if !kept {
@@ -290,15 +274,9 @@ public final class AIAssistantLiveTranscript {
         recorder.stop()
         contents?.endSpeakerLines()
         let directory = self.directory
-        queue.async { [weak contents] in
-            self.stopped = true
-            let skipped = Int(self.deferred.reduce(0) { $0 + $1.chunk.seconds }.rounded())
-            self.deferred = []
-            AIAssistantCallAudio.release(directory)
-            if skipped > 0 {
-                DispatchQueue.main.async {
-                    contents?.receive(L.aiAssistant.liveTranscriptSkippedSeconds(skipped))
-                }
+        queue.async {
+            self.chunks.finish(process: self.process) {
+                AIAssistantCallAudio.release(directory)
             }
         }
         live.card.ended = Date()
@@ -309,8 +287,8 @@ public final class AIAssistantLiveTranscript {
         let heading = self.heading
         let key = self.key
         if contents.attachment?.key == key {
-            contents.attachment = AIAssistantAttachment(key: key, title: heading, context: { [live] in
-                let transcript = live.endedContext
+            contents.attachment = AIAssistantAttachment(key: key, title: heading, context: {
+                let transcript = self.live.endedContext
                 return L.aiAssistant.liveTranscriptEndedCallContext(heading, transcript.isEmpty ? L.aiAssistant.liveTranscriptNothingWasSaid : transcript)
             }, commands: [
                 AIAssistantAttachment.Command(text: "detach", description: L.aiAssistant.liveTranscriptDetachTranscript, run: { [weak contents] in

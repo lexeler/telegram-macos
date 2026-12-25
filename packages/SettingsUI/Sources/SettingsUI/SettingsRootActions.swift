@@ -1,5 +1,6 @@
 import AppAnalytics
 import Foundation; import PlatformServices
+import HiddenChats
 import LockdownDialogs
 import TelegramCore
 import Postbox
@@ -153,13 +154,13 @@ extension SettingsRootLoom {
             openSettingsTwoStep(configuration, context: context) { context.bindings.rootNavigation() }
         case let .account(info):
             if info.account.id == context.account.id {
-                AppActions.perform(.hiddenChatsLeave, context)
+                HiddenChatsEntry.shared.leave?(context.account)
             } else {
                 context.sharedContext.switchToAccount(id: info.account.id, action: nil)
             }
         case let .accountWindow(info):
             if info.account.id != context.account.id {
-                AppActions.perform(.settingsOpenAccount, context, info.account.id)
+                context.sharedContext.openAccount(id: info.account.id)
             }
         case let .accountLogout(info):
             if info.account.id != context.account.id {
@@ -172,7 +173,7 @@ extension SettingsRootLoom {
             AppActions.perform(.featureShowPremiumLimit, context, (.accounts(count), nil))
         case let .profile(inSettings):
             let navigation = inSettings ? modalNavigation : nil
-            AppActions.perform(.settingsPushPeerInfo, context, (navigation ?? context.bindings.rootNavigation(), context.peerId, navigation != nil))
+            context.openProfile(context.peerId, in: navigation, animated: navigation != nil)
         case let .bot(bot):
             SettingsAppActions.openWebBotObserved(context, bot, analyticsContext: capturedAnalyticsContext())
         case .proxy:
@@ -200,14 +201,14 @@ extension SettingsRootLoom {
                     LoomScreens.open(controller, in: navigation, animated: false)
                 }
             } else {
-                AppActions.perform(.settingsShowPremiumBoarding, context, (business ? .business : .settings, false, context.window, modalMorphSource(business ? "business" : "premium")))
+                context.showPremium(business ? .business : .settings, from: loomView.map { .element(business ? "business" : "premium", in: $0) } ?? .automatic)
             }
         case .gift:
             AppActions.perform(.featureShowMultigift, context, ([], { [source = modalMorphSource("gift")] in source()?.appKitView }))
         case .stars:
-            AppActions.perform(.settingsShowStarsList, context, (.stars, modalMorphSource("stars")))
+            context.showStars(from: loomView.map { .element("stars", in: $0) } ?? .automatic)
         case .ton:
-            AppActions.perform(.settingsShowStarsList, context, (.ton, modalMorphSource("ton")))
+            context.showStars(currency: .ton, from: loomView.map { .element("ton", in: $0) } ?? .automatic)
         case .dictator:
             AppActions.perform(.settingsDictatorOpen, context)
         }

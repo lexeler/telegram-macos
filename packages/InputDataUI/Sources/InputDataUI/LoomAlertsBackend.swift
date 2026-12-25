@@ -12,7 +12,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 
 enum LoomAlertsBackend {
     private static func toastLibraries(_ callback: ((String) -> Void)? = nil) -> LoomLibraries {
@@ -256,7 +255,7 @@ enum ModalAlertHostBackend {
                   let screen = LoomEmbeddedScreen(region.source, environment: env, account: region.account, frame: CGRect(origin: .zero, size: size), state: region.state, libraries: region.libraries, images: region.images, media: region.media, mediaMeasure: region.mediaMeasure, layers: region.layers, automaticallyUpdatesAppearance: session.fixedPresentation == nil, rendersInitially: false, hostTextRegistry: region.hostText) else { return nil }
             if let fixed = session.fixedPresentation { screen.presentationOverride = fixed }
             screen.view.backgroundToken = "clear"; screen.view.acceptsFocus = false; screen.onEvent = region.onEvent
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             screen.view.shapesOffMain = false
             #endif
             self.screen = screen; self.control = LoomDocumentModalView.HostedControl(view: screen.view)

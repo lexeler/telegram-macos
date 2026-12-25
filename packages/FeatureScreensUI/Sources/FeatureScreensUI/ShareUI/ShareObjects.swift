@@ -18,6 +18,26 @@ func shareAnalyticsContext(_ context: any AccountContextProtocol, inherited: Ana
     return origin
 }
 
+func shareObject(_ request: ShareRequest, context: any AccountContextProtocol, origin: AnalyticsContext?) -> ShareObject {
+    switch request {
+    case let .messages(message, group, copied):
+        let share = ShareMessageObject(context, message, group)
+        share.onCopyLink = copied
+        return share
+    case let .forward(messages, lookup): return ForwardMessagesObject(context, messages: messages, getMessages: lookup, analyticsContext: origin)
+    case let .reply(message, subject, reset):
+        let share = ReplyForwardMessageObject(context, message: message, subject: subject)
+        share.resetCurrent = reset
+        return share
+    case let .story(media, id, hasLink, repost):
+        let own = ShareAdditionItems(items: [.init(peer: TelegramStoryRepostPeerObject(), status: L.story.repostToMy)], topSeparator: "", bottomSeparator: "", selectable: false)
+        return ShareStoryObject(context, media: media, hasLink: hasLink, storyId: id, additionTopItems: own, repostAction: repost)
+    case let .recipients(chosen): return ShareCallbackObject(context) { chosen($0); return .complete() }
+    case let .chat(types, chosen): return ShareCallbackPeerTypesObject(context, peerTypes: types) { $0.first.map(chosen); return .complete() }
+    case let .topic(kinds, chosen): return SharefilterCallbackObject(context, limits: kinds) { chosen($0, $1); return .complete() }
+    }
+}
+
 private func restrictingAnalytics(_ base: AnalyticsContext, for messages: [Message]) -> AnalyticsContext {
     var origin = base
     for message in messages {

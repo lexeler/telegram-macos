@@ -72,7 +72,7 @@ extension ChatHistoryRowActions {
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: origin)
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
-            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .savedTags, true, nil, origin))
+            context.showPremium(.saved_tags, features: true, analyticsContext: origin)
         }
 
         let settings = peerReactionSettings(peerId: peerId, postbox: context.account.postbox)
@@ -130,7 +130,7 @@ extension ChatHistoryRowActions {
                 case .stickerPremium:
                     guard let text = reactionPalette.format(.string("premiumSticker"))?.asString else { return }
                     LoomAppUI.toast(text, for: context.window, callback: { _ in
-                        AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .premiumStickers, false, nil, nil))
+                        context.showPremium(.premium_stickers)
                     })
                 case .stars:
                     chatAnalyticsReact(reaction, message: message, isTags: isTags, via: .rightClick)
@@ -206,7 +206,7 @@ extension ChatHistoryRowActions {
     }
 
     private static func orderedReactionItems(context: any AccountContextProtocol, isTags: Bool, threadId: Int64?) -> Signal<[RecentReactionItem], NoError> {
-        let base: Signal<[RecentReactionItem], NoError> = context.diceCache.top_reactions |> map { view in
+        let base: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
             func items(for collectionId: Int32) -> [RecentReactionItem] {
                 view.orderedItemListsViews.first(where: { $0.collectionId == collectionId })?.items.compactMap { $0.contents.get(RecentReactionItem.self) } ?? []
             }

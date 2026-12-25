@@ -5,6 +5,7 @@ import TelegramCore
 import PlatformServices; import FoundationUtils; import TelegramTheme
 import ChatHistoryModel
 import ChatModeTypes
+import FeatureNavigation
 import TelegramMedia
 import InputDataUI
 import TelegramContext
@@ -178,7 +179,7 @@ final class PeerMediaPhotosHistory {
         case "dragSelection":
             if let selected = fields["selected"]?.isTruthy, let view { drag(selected: selected, in: view) }
         case "open": open(key)
-        case "downloads": PeerMediaUIHooks.shared.makeDownloadSearch(context)
+        case "downloads": context.mainShell?.makeDownloadSearch()
         default:
             guard let message = message(key) else { return }
             switch action {
@@ -368,19 +369,19 @@ final class PeerMediaPhotosHistory {
     }
 
     func open(_ key: String) {
-        guard let message = indexed[key], let anyMedia = message.anyMedia else { return }
+        guard let message = indexed[key], message.anyMedia != nil else { return }
         let chatInteraction = self.chatInteraction
         let supplyment = screen?.interactionContent { stableId in
             guard let entry = stableId.base as? ChatHistoryEntryId, case let .message(message) = entry else { return nil }
             return "art.\(LoomMediaImages.key(message.id))"
         }
         galleryContent = supplyment
-        let parameters = PeerMediaUIHooks.shared.makeGalleryParameters(anyMedia, { [weak chatInteraction] message in
+        let type: GalleryAppearType = message.richText != nil ? .messages(messages) : tags == .photo || tags == .video ? .directory(tags) : .history
+        let galleryLocation: ChatLocation = threadInfo.map { .thread($0.message) } ?? chatInteraction.chatLocation
+        context.openGallery(.message(message, type: type, reversed: true, mode: PeerMediaHistorySupport.chatMode(threadInfo: threadInfo), location: galleryLocation,
+                                     holder: threadInfo?.contextHolder, cachedData: chatInteraction.presentation.cachedData), from: supplyment, interactions: GalleryMessageInteractions { [weak chatInteraction] message in
             chatInteraction?.focusMessageId(message.id, state: .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         })
-        let type: PeerMediaGalleryAppearType = message.richText != nil ? .messages(messages) : tags == .photo || tags == .video ? .directory(tags) : .history
-        let galleryLocation: ChatLocation = threadInfo.map { .thread($0.message) } ?? chatInteraction.chatLocation
-        PeerMediaUIHooks.shared.showChatGallery(context, message, supplyment, parameters, type, true, PeerMediaHistorySupport.chatMode(threadInfo: threadInfo), galleryLocation, threadInfo?.contextHolder ?? .init(value: nil), chatInteraction.presentation.cachedData)
     }
 
     private func month(_ timestamp: Int32) -> Int32 {

@@ -83,7 +83,7 @@ final class HeadlessTextStyles: PlatformTextStyles {
 }
 
 public extension PlatformServicing {
-    var textStyles: PlatformTextStyles { HeadlessTextStyles() }
+    var textStyles: PlatformTextStyles { Platform.hostTextStyles ?? HeadlessTextStyles() }
 }
 
 public protocol PlatformTextLineRules: AnyObject {
@@ -160,6 +160,15 @@ public protocol PlatformTextEditingHost: AnyObject {
     func editorHistoryApplied()
 }
 
+public struct PlatformTextCommand {
+    public enum Kind: Equatable { case correction(String), ignoreSpelling, learnSpelling, cut, copy, paste, selectAll, checkSpelling(isOn: Bool) }
+
+    public let kind: Kind
+    public let perform: () -> Void
+
+    public init(_ kind: Kind, perform: @escaping () -> Void) { (self.kind, self.perform) = (kind, perform) }
+}
+
 public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLineRules {
     var acceptsPastedImages: Bool { get }
     var allowsInputContextChanges: Bool { get }
@@ -174,6 +183,7 @@ public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLin
     func readEditorSelection(from pasteboard: PlatformPasteboard) -> Bool?
     func editorMenu(_ items: [PlatformTextMenuItem]) -> PlatformTextMenu?
     func performEditorAction(_ action: String)
+    func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool
     func editorDidProcessEditing(_ range: NSRange)
     func editorLayoutInvalidated()
     func editorLayoutCompleted()
@@ -184,6 +194,9 @@ public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLin
 
 public extension PlatformTextEditorHost {
     var acceptsPastedImages: Bool { false }
+    func canPasteAttachment(from board: PlatformPasteboard) -> Bool {
+        acceptsPastedImages && (board.canReadImage || board.availableType(from: [.fileURL]) != nil)
+    }
     var allowsInputContextChanges: Bool { true }
     func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
     func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
@@ -203,6 +216,7 @@ public extension PlatformTextEditorHost {
     func readEditorSelection(from pasteboard: PlatformPasteboard) -> Bool? { nil }
     func editorMenu(_ items: [PlatformTextMenuItem]) -> PlatformTextMenu? { PlatformTextMenu() }
     func performEditorAction(_ action: String) {}
+    func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
     func editorDidProcessEditing(_ range: NSRange) {}
     func editorLayoutInvalidated() {}
     func editorLayoutCompleted() {}
@@ -271,12 +285,12 @@ public protocol PlatformTextEditors: AnyObject {
     func makeEditor(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) -> PlatformTextEditor
     func makeLayout(size: CGSize, rules: PlatformTextLineRules) -> PlatformTextLayout
     func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow?
-    func makeScroller() -> PlatformTextScroller
 }
 
 public extension Platform {
     static let textDidChange = Notification.Name("NSTextDidChangeNotification")
     static let textSelectionDidChange = Notification.Name("NSTextViewDidChangeSelectionNotification")
+    static var hostTextStyles: PlatformTextStyles?
     static var textEditors: PlatformTextEditors? = {
         #if canImport(ObjectiveC)
         return (NSClassFromString("TGPlatformTextEditors") as? PlatformTextEditors.Type)?.init()

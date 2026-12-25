@@ -1,11 +1,15 @@
 import Foundation
 import SvgPlayback
-#if os(macOS)
+#if canImport(PlatformRasterMac)
 import PlatformRasterMac
 
 typealias SvgCanvas = MacVectorCanvas
 public typealias SvgImage = MacVectorCanvas.Image
 public typealias SvgColor = MacVectorCanvas.Color
+#else
+typealias SvgCanvas = SvgRasterCanvas
+public typealias SvgImage = SvgRasterImage
+public typealias SvgColor = SvgRasterColor
 #endif
 
 public struct SvgSlotImage {

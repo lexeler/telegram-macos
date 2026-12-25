@@ -2,6 +2,7 @@ import Foundation
 import AppAnalytics
 import ChatModeTypes
 import InAppSettings
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import PlatformServices; import Colors
@@ -12,6 +13,7 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
@@ -143,7 +145,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
             self.preloadedVideos = true
             var delayValue: Double = 0
             for (_, video) in promo.videos {
-                self.disposables.add(((AppActions.perform(.premiumPreloadVideo, self.context, video) ?? .complete()) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
+                self.disposables.add((preloadVideoPrefix(postbox: self.context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
                 if self.openFeatures { delayValue += 1 }
             }
         }))
@@ -171,11 +173,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         case "openFeature":
             if args.count >= 3, let id = args[0].asString, let value = PremiumValue(rawValue: id) {
                 feature = (value, args[1].asInt, args[2].isTruthy, { call.send("featureBack", []) })
-            }
-            call.reply(.null)
-        case "openBusinessFeature":
-            if let id = args.first?.asString, let value = PremiumValue(rawValue: id) {
-                PremiumAppActions.openBusinessFeatureObserved(context, value, analyticsContext: analyticsContext)
             }
             call.reply(.null)
         case "closeFeature":
@@ -206,9 +203,9 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
 
     private func openLink(_ target: String) -> Bool {
         guard target.hasPrefix("status:"), let offset = Int(target.dropFirst(7)),
-              let link = AppActions.perform(.messageEntityLink, context, (premiumConfiguration.statusEntities, premiumConfiguration.status, offset, { [weak self] peerId, _, _, action in
+              let link = context.link(in: premiumConfiguration.status, premiumConfiguration.statusEntities.filter { $0.range.lowerBound == offset }, at: offset, openPeer: { [weak self] peerId, _, _, action in
                   self?.openInfo(peerId, action)
-              })) ?? nil else { return false }
+              }) else { return false }
         openedChat = false
         LinkHooks.shared.openLink(link)
         return openedChat

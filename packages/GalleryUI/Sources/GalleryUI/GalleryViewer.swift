@@ -71,10 +71,6 @@ private func tagsForMessage(_ message: Message) -> MessageTags? {
     return nil
 }
 
-public enum GalleryAppearType: Equatable {
-    case alone, history, directory(MessageTags), profile(PeerId), secret, recentDownloaded, messages([Message])
-}
-
 private func gallerySource(_ media: Media) -> GallerySource<Media> {
     switch media {
     case let invoice as TelegramMediaInvoice:
@@ -299,18 +295,12 @@ public class GalleryViewer {
             guard let self else { return }
             self.close()
             LoomModals.closeAll(in: self.window)
-            AppActions.perform(.galleryOpenAdUrl, context, (adAttribute.url, { [weak self] peerId, toChat, messageId, action in
-                self?.openInfo(peerId, toChat, messageId, action)
-            }))
+            context.openLink(adAttribute.url) { [weak self] in self?.openInfo($0, $1, $2, $3) }
             context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
         }
         interactions.openLink = { [weak self] url in
             guard let self else { return }
-            AppActions.perform(.galleryOpenRecognizedLink, context, (url, { peerId, toChat, messageId, action in
-                self.openInfo(peerId, toChat, messageId, action)
-            }, { [weak self] completed in
-                if completed { self?.close() }
-            }))
+            context.openLink(url, confirm: true, completed: { [weak self] in if $0 { self?.close() } }) { self.openInfo($0, $1, $2, $3) }
         }
         interactions.canShare = { [weak self] in
             guard self?.pager.selectedItem?.entry.message?.isCopyProtected(cachedData: self?.cachedPeerData) != true, let chatMode else { return false }
@@ -329,7 +319,7 @@ public class GalleryViewer {
         window.setGalleryKeyHandler(interactions.next, with: self, for: .RightArrow)
         window.setGalleryKeyHandler(interactions.previous, with: self, for: .LeftArrow)
         window.closeInterceptor = { [weak self] in
-            if let event = Platform.current.input.nativeEvent { _ = self?.interactions.dismiss(event) }
+            self?.interactions.close()
             return true
         }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
@@ -364,7 +354,10 @@ public class GalleryViewer {
         if let backdrop = chrome.backdrop { pager.view.layer?.insertSublayer(backdrop.layer, at: 0) }
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
-            self.window.contentHost?.attachSlot(controlsView, below: nil)
+            if let content = self.window.contentHost {
+                controlsView.frame = content.measuredFromBottom(controlsView.frame)
+                content.attachSlot(controlsView, below: nil)
+            }
             self.pager.controlsView = controlsView
         }
     }
@@ -391,8 +384,8 @@ public class GalleryViewer {
         pager.contentFrame.size
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil) {
-        self.init(context: context, delegate, contentInteractions, type: .profile(peerId), reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, cachedPeerData: cachedPeerData)
+    fileprivate convenience init(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+        self.init(context: context, delegate, contentInteractions, type: .profile(peerId), chatMode: nil, chatLocation: nil)
         let pagerSize = self.pagerSize
         let previous = Atomic<[GalleryEntry]>(value: [])
         let transaction: Signal<(EntryChanges<MGalleryItem>, Int), NoError> = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, _ in
@@ -411,8 +404,8 @@ public class GalleryViewer {
         observeMediaSelection()
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil) {
-        self.init(context: context, delegate, contentInteractions, type: .history, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, cachedPeerData: cachedPeerData)
+    fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+        self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil)
         self.firstStableId = firstStableId
         let size = pagerSize
         loadInitialMedia(at: firstIndex, of: instantMedias) { media in
@@ -421,9 +414,8 @@ public class GalleryViewer {
         observeMediaSelection()
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, cachedPeerData: CachedPeerData? = nil) {
-        self.init(context: context, delegate, contentInteractions, type: .history, reversed: false, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
-        self.firstStableId = firstStableId
+    fileprivate convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+        self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil)
         let size = pagerSize
         loadInitialMedia(at: firstIndex, of: Array(media.enumerated())) { index, media in
             GalleryMediaRoute.attachment.item(for: media, entry: .media(media, index, parent), context: context, size: size)
@@ -752,7 +744,7 @@ public class GalleryViewer {
             facts.showMessage = type == .history
             if type == .history, mode == .history, message.id.peerId != repliesPeerId {
                 facts.showGallery = location.threadId == nil
-                facts.sendHere = AppActions.perform(.galleryCanSendHere, context, message) == true && message.anyMedia is TelegramMediaImage
+                facts.sendHere = message.anyMedia is TelegramMediaImage && message.peers[message.id.peerId]?.canSendMessage(media: message.media.first) == true && context.openPage((any ChatPane).self) != nil
                 if facts.sendHere {
                     actions["sendHere"] = { [weak self] in
                         self?.close(false)
@@ -760,7 +752,8 @@ public class GalleryViewer {
                             MediaBoxContent.temporaryCopy(path: path, fileName: (path as NSString).lastPathComponent)
                         }
                         _ = (copy |> deliverOnMainQueue).start(next: { file in
-                            if let file { AppActions.perform(.gallerySendHere, context, file) }
+                            guard let file, let chat = context.openPage((any ChatPane).self)?.openChat else { return }
+                            LoomScreens.present("media.preview_sender", context: context, state: ["openEditor": true], native: ["urls": [URL(fileURLWithPath: file)], "interaction": chat])
                         })
                     }
                 }
@@ -802,14 +795,14 @@ public class GalleryViewer {
                 if status == .Local {
                     showInFinder(file, account: context.account)
                 } else {
-                    AppActions.perform(.galleryOpenDownloadSearch, context)
+                    context.mainShell?.makeDownloadSearch()
                 }
             })
         })
     }
 
     public func showControlsPopover(_ control: LoomPresentationHost) {
-        guard let window = control.window else { return }
+        guard let window = control.hostWindow else { return }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
         guard let event = Platform.current.input.pointerEvent(.mouseUp, at: point, in: window) else { return }
         let _savedGifsCount: Signal<[RecentMediaItem], NoError> = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentGifs], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: 100) |> take(1) |> map {
@@ -922,7 +915,7 @@ public class GalleryViewer {
                     let point = Platform.current.input.currentEvent?.locationInWindow
                     recognition.prewarmSubjectLifting()
                     actions["copySubject"] = { [weak recognition] in recognition?.copySubject(at: point) }
-                    if let message = item.entry.message, let send = AppActions.perform(.galleryStickerSender, context, message) ?? nil {
+                    if let message = item.entry.message, let chat = context.openPage((any ChatPane).self)?.openChat, chat.peerId == message.id.peerId, let send = chat.photoStickerSender {
                         actions["sendSticker"] = { [weak self, weak recognition] in
                             recognition?.sendSubjectAsSticker(at: point) { path in
                                 self?.close()
@@ -1015,7 +1008,7 @@ public class GalleryViewer {
     public func openInfo(_ peerId: PeerId, _ toChat: Bool = false, _ messageId: MessageId? = nil, _ initialAction: ChatInitialAction? = nil) {
         close()
         LoomModals.closeAll()
-        AppActions.perform(.galleryOpenInfo, context, (peerId, toChat, messageId, initialAction))
+        toChat ? context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction, additional: true, reuse: .focus(.CenterEmpty)) : context.openProfile(peerId)
     }
 
     public func share(_ control: LoomPresentationHost) {
@@ -1042,7 +1035,7 @@ public class GalleryViewer {
                 },
             ]
             let facts = Value.record(["current": mediaFacts(message), "members": .list(messages.map(mediaFacts))])
-            if let event = Platform.current.input.nativeEvent {
+            if let event = Platform.current.input.currentEvent {
                 controls.showMenu("prepareShareMenu", facts: facts, actions: actions, options: .init(event: event, anchor: control, betterInside: true))
             }
         } else {
@@ -1146,7 +1139,7 @@ public class GalleryViewer {
                 viewer = nil
                 playPipIfNeeded()
             }, addAccesoryOnCopiedView: { [weak self] stableId, view in
-                if let stableId, let native = view.appKitView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
+                if let stableId, let native = view as? LoomPlatformView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
             })
         } else {
             window.orderOut(nil)
@@ -1198,44 +1191,38 @@ public func closeGalleryViewer(_ animated: Bool) {
     viewer?.close(animated)
 }
 
-private func presentGalleryIfAllowed(context: any AccountContextProtocol, media: Media? = nil, stableId: ChatHistoryEntryId? = nil, delegate: InteractionContentViewProtocol? = nil, make: () -> GalleryViewer) -> GalleryViewer? {
-    if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
-        QuickLookPreview.current.show(context: context, with: file, stableId: stableId, delegate)
-        return nil
-    }
-    guard viewer == nil else { return nil }
-    let gallery = make()
-    gallery.show()
-    return gallery
-}
-
-public func showChatGallery(context: any AccountContextProtocol, message: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, type: GalleryAppearType = .history, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, contextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), cachedPeerData: CachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil) {
-    _ = presentGalleryIfAllowed(context: context, media: message.anyMedia ?? message.effectiveMedia.first, stableId: message.chatStableId, delegate: delegate) {
-        GalleryViewer(context: context, message: message, delegate, contentInteractions, type: type, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, cachedPeerData: cachedPeerData, analyticsContext: analyticsContext)
-    }
-}
-
 func showGalleryFromPip(item: MGalleryItem, gallery: GalleryViewer) {
     if viewer == nil { gallery.show(ignoreStableId: item.stableId) }
 }
 
-public func showPhotosGallery(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
-    _ = presentGalleryIfAllowed(context: context) {
-        GalleryViewer(context: context, peerId: peerId, firstStableId: firstStableId, delegate, contentInteractions, chatMode: nil, chatLocation: nil)
+func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
+    let media: Media?, parent: Message?
+    switch opening {
+    case let .message(message, _, _, _, _, _, _, _): (media, parent) = (message.anyMedia ?? message.effectiveMedia.first, message)
+    case let .media(items, index, message, _): (media, parent) = (items.indices.contains(index) ? items[index] : nil, message)
+    case let .instant(items, index, _, message): (media, parent) = (items.indices.contains(index) ? items[index].media : nil, message)
+    case .photos: (media, parent) = (nil, nil)
+    case let .file(file, message):
+        if !GalleryHooks.shared.previewLoomFile(context, file) { QuickLookPreview.current.show(context: context, with: file, stableId: message.chatStableId, source) }
+        return
     }
-}
-
-public func showInstantViewGallery(context: any AccountContextProtocol, medias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
-    _ = presentGalleryIfAllowed(context: context, media: medias.indices.contains(firstIndex) ? medias[firstIndex].media : nil, stableId: parent?.chatStableId, delegate: delegate) {
-        GalleryViewer(context: context, instantMedias: medias, firstIndex: firstIndex, firstStableId: firstStableId, parent: parent, delegate, contentInteractions, chatMode: nil, chatLocation: nil)
+    if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
+        return QuickLookPreview.current.show(context: context, with: file, stableId: parent?.chatStableId, source)
     }
-}
-
-public func showGalleryMedia(context: any AccountContextProtocol, medias: [Media], parent: Message, firstIndex: Int, firstStableId: AnyHashable? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, onViewingEnd: ((Int32) -> Void)? = nil) {
-    let gallery = presentGalleryIfAllowed(context: context, media: medias.indices.contains(firstIndex) ? medias[firstIndex] : nil, stableId: parent.chatStableId, delegate: delegate) {
-        GalleryViewer(context: context, media: medias, firstIndex: firstIndex, firstStableId: firstStableId, parent: parent, delegate, contentInteractions)
+    guard viewer == nil else { return }
+    let gallery: GalleryViewer
+    switch opening {
+    case let .message(message, type, reversed, mode, location, holder, cachedData, analyticsContext):
+        gallery = GalleryViewer(context: context, message: message, source, interactions, type: type, reversed: reversed, chatMode: mode, chatLocation: location,
+                                contextHolder: holder ?? Atomic(value: nil), cachedPeerData: cachedData, analyticsContext: analyticsContext)
+    case let .media(items, index, message, closed):
+        gallery = GalleryViewer(context: context, media: items, firstIndex: index, parent: message, source, interactions)
+        if let closed { gallery.feedViewingSession = (gallery.pager.currentIndex, ProcessInfo.processInfo.systemUptime, closed) }
+    case let .instant(items, index, stableId, message):
+        gallery = GalleryViewer(context: context, instantMedias: items, firstIndex: index, firstStableId: stableId, parent: message, source, interactions)
+    case let .photos(peerId, stableId):
+        gallery = GalleryViewer(context: context, peerId: peerId, firstStableId: stableId, source, interactions)
+    case .file: return
     }
-    if let gallery, let onViewingEnd {
-        gallery.feedViewingSession = (gallery.pager.currentIndex, ProcessInfo.processInfo.systemUptime, onViewingEnd)
-    }
+    gallery.show()
 }

@@ -14,7 +14,6 @@ import LockdownDialogs
 import LoomCore
 import LoomUI
 import Postbox
-import SceneEffects
 import SwiftSignalKit
 import FoundationUtils
 import TelegramContext
@@ -55,12 +54,6 @@ public enum ChatLoomScreens {
 
     public static func register() {
         installChatCoreHooksIfNeeded()
-        AppActions.register(.chatShowStories) { context, input in
-            ChatUIHooks.shared.showStories(context, input.0, input.1, input.2, nil)
-        }
-        AppActions.register(.chatNavigateToChatWithFocus) { context, input in
-            ChatUIHooks.shared.navigateToChatWithFocus(context, input.0, input.1, input.2)
-        }
         AppActions.register(.chatRemoveThreadInteractively) { context, input in
             removeChatInteractively(context: context, peerId: input.0, threadId: input.1, offerDeleteForAll: true)
         }
@@ -126,6 +119,18 @@ public enum ChatLoomScreens {
             }
             show(context)
         }
+        AppActions.register(.chatOpen) { context, chat in
+            func open<C: AccountContextProtocol>(_ ctx: C) { ChatController<C>.open(chat, in: ctx) }
+            open(context)
+        }
+        AppActions.register(.chatPush) { context, input in
+            func push<C: AccountContextProtocol>(_ ctx: C) { ChatController<C>.push(input.0, in: ctx, beforePush: input.1) }
+            push(context)
+        }
+        AppActions.register(.chatOpenComments) { context, input in
+            func open<C: AccountContextProtocol>(_ ctx: C) { ChatController<C>.openComments(input.0, while: input.1, in: ctx) }
+            open(context)
+        }
         AppActions.register(.chatFocusMessage) { context, input in
             func focus<C: AccountContextProtocol>(_ ctx: C) -> Bool {
                 let (peerId, focusTarget, requireHistory, animated) = input
@@ -160,9 +165,6 @@ public enum ChatLoomScreens {
                 return true
             }
             return handle(context)
-        }
-        AppActions.register(.chatResolveUsername) { context, username in
-            AppActions.perform(.chatInterfaceResolveUsername, context, username) ?? .single(nil)
         }
         AppActions.register(.chatListTakeInteractiveStatus) { context, _ in
             guard let interactive = context.reactions.interactiveStatus else {
@@ -201,9 +203,6 @@ public enum ChatLoomScreens {
         }
         FeatureHiddenChatsHooks.applyStories = { visibility, stories in
             Self.hiddenChatsVisibility(visibility).apply(to: stories)
-        }
-        FeatureSceneEffectsHooks.playConfettiProvider = { window, playEffect, stars in
-            PlayConfetti(for: window, playEffect: playEffect, stars: stars)
         }
         AppActions.register(.chatMakeEventLogHistory()) { context, peer -> ChatEventLogHistoryHandle<LoomScreenConfiguration> in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)
@@ -283,21 +282,4 @@ final class ChatPage: LoomBoundLibrary {
         open?(screen)
         open = nil
     }
-}
-
-func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, peer: Peer?, messageId: MessageId) {
-    var native: [String: Any] = [:]
-    if let peer {
-        native["peer"] = peer
-    }
-    LoomScreens.open(
-        "location.livepreview",
-        context: context,
-        state: [
-            "coordinate": .record(["latitude": .double(map.latitude), "longitude": .double(map.longitude)]),
-            "message": .string("\(messageId.peerId.toInt64())_\(messageId.namespace)_\(messageId.id)"),
-        ],
-        native: native,
-        presentation: .modal
-    )
 }

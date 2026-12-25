@@ -93,10 +93,8 @@ final class TextureEffectTests: XCTestCase {
         let layer = try XCTUnwrap(effect("matrixVertex", "matrixFragment", names))
         XCTAssertEqual((layer.mountLayer as? SimpleLayer)?.opacity, 0.6)
         XCTAssertTrue(layer.playsMedia)
-        XCTAssertNil(effect("matrixVertex", "other", names))
-        XCTAssertNil(effect("other", "matrixFragment", names))
-        XCTAssertNil(effect("matrixVertex", "matrixFragment", [names[0]]))
-        XCTAssertNil(effect("matrixVertex", "matrixFragment", names + ["missing"]))
+        for (vertex, fragment) in [("matrixVertex", "other"), ("other", "matrixFragment")] { XCTAssertNil(effect(vertex, fragment, names)) }
+        for images in [[names[0]], names + ["missing"]] { XCTAssertNil(effect("matrixVertex", "matrixFragment", images)) }
         try Data("damaged".utf8).write(to: folder.appendingPathComponent(names[1]))
         XCTAssertNil(effect("matrixVertex", "matrixFragment", names))
     }
@@ -111,7 +109,7 @@ final class TextureEffectTests: XCTestCase {
     }
 
     func testTheEffectPaintsWhileItIsSeen() throws {
-        let clock = Clock(), effect = PortableTextureEffect(try rain(), opacity: 0.6) { clock.frame($0, $1, $2, $3) }
+        let clock = Clock(), effect = TextureEffect(RainPainter(try rain()), opacity: 0.6) { clock.frame($0, $1, $2, $3) }
         let layer = try XCTUnwrap(effect.nativeContent as? SimpleLayer)
         let window = LoomViewWindow(size: CGSize(width: 100, height: 100))
         let view = LoomView(document: try LoomCompiler.compile("VStack { Media(\"rain\").frame(width: 12, height: 8) }"), frame: window.root.bounds, layers: { _ in effect }, trust: .app)
@@ -144,7 +142,7 @@ final class TextureEffectTests: XCTestCase {
     }
 
     func testAnEffectOutOfSightRests() throws {
-        let clock = Clock(), effect = PortableTextureEffect(try rain(), opacity: 1) { clock.frame($0, $1, $2, $3) }
+        let clock = Clock(), effect = TextureEffect(RainPainter(try rain()), opacity: 1) { clock.frame($0, $1, $2, $3) }
         let layer = try XCTUnwrap(effect.nativeContent as? SimpleLayer)
         let window = LoomViewWindow(size: CGSize(width: 100, height: 100))
         let view = LoomView(document: try LoomCompiler.compile("VStack { Media(\"rain\").frame(width: 12, height: 8) }"), frame: window.root.bounds, layers: { _ in effect }, trust: .app)
@@ -167,7 +165,7 @@ final class TextureEffectTests: XCTestCase {
 
     func testOnlyANewSizeRepaintsAStillPicture() throws {
         var asked = 0
-        let effect = PortableTextureEffect(try rain(), opacity: 1) { width, height, scale, _ in
+        let effect = TextureEffect(RainPainter(try rain()), opacity: 1) { width, height, scale, _ in
             asked += 1
             return (UInt32(width * scale), UInt32(height * scale), 0)
         }
@@ -186,8 +184,7 @@ final class TextureEffectTests: XCTestCase {
         XCTAssertTrue(layer.picture === first)
         update(CGSize(width: 6, height: 4), 2)
         XCTAssertTrue(wait { layer.picture !== first })
-        XCTAssertEqual(layer.picture?.width, 12)
-        XCTAssertEqual(layer.picture?.height, 8)
+        XCTAssertEqual([layer.picture?.width, layer.picture?.height], [12, 8])
         effect.setPlayable(false)
         update(CGSize(width: CGFloat.infinity, height: 8), 0)
         XCTAssertEqual(layer.bounds.size, CGSize(width: 6, height: 4))
@@ -197,22 +194,22 @@ final class TextureEffectTests: XCTestCase {
     }
 
     func testASlowFrameIsNotFollowedByAnother() throws {
-        let clock = Clock(), effect = PortableTextureEffect(try rain(), opacity: 1) { clock.frame($0, $1, $2, $3) }
+        let clock = Clock(), effect = TextureEffect(RainPainter(try rain()), opacity: 1) { clock.frame($0, $1, $2, $3) }
         let layer = try XCTUnwrap(effect.nativeContent as? SimpleLayer)
-        PortableTextureEffect.painting.suspend()
+        RainPainter.queue.suspend()
         effect.setPlayable(true)
         XCTAssertFalse(wait(0.3) { clock.asked.count > 1 })
         XCTAssertEqual(clock.asked.count, 1)
         XCTAssertNil(layer.picture)
-        PortableTextureEffect.painting.resume()
+        RainPainter.queue.resume()
         XCTAssertTrue(wait { layer.picture != nil && clock.asked.count > 1 })
     }
 
     func testAReleasedEffectStopsItsClock() throws {
         let clock = Clock(), running = LoomScreenFrames.shared.isRunning
-        weak var released: PortableTextureEffect?
+        weak var released: TextureEffect?
         do {
-            let effect = PortableTextureEffect(try rain(), opacity: 1) { clock.frame($0, $1, $2, $3) }
+            let effect = TextureEffect(RainPainter(try rain()), opacity: 1) { clock.frame($0, $1, $2, $3) }
             released = effect
             effect.setPlayable(true)
             XCTAssertTrue(LoomScreenFrames.shared.isRunning)

@@ -3,7 +3,7 @@ import Foundation
 public struct OpenTypeFace {
     public typealias Reader = (_ offset: Int, _ count: Int) -> [UInt8]?
 
-    private static let maximumTableBytes = 1 << 22, maximumFaces = 64, maximumTables = 256, maximumNameBytes = 1 << 14
+    private static let maximumTableBytes = 1 << 22, maximumFaces = 64, maximumTables = 256, maximumNameBytes = 1 << 14, maximumReadBytes = 1 << 24
     private let read: Reader
     private let tables: [String: (offset: Int, count: Int)]
 
@@ -24,9 +24,21 @@ public struct OpenTypeFace {
         (self.read, self.tables) = (read, tables)
     }
 
+    func has(_ tag: String) -> Bool { tables[tag] != nil }
+
+    func bytes(of tag: String, at start: Int, count: Int) -> [UInt8]? {
+        guard let (offset, length) = tables[tag], start >= 0, count > 0, count <= Self.maximumReadBytes, start <= length - count else { return nil }
+        return read(offset + start, count)
+    }
+
     func table(_ tag: String) -> FontBytes? {
         guard let (offset, count) = tables[tag], (1...Self.maximumTableBytes).contains(count) else { return nil }
         return read(offset, count).map(FontBytes.init)
+    }
+
+    func part(_ tag: String, at start: Int, count: Int) -> FontBytes? {
+        guard let table = tables[tag], start >= 0, count > 0, start <= table.count - count else { return nil }
+        return read(table.offset + start, count).map(FontBytes.init)
     }
 
     public var names: (family: [String], style: [String], postScript: [String]) {
@@ -126,6 +138,15 @@ public struct OpenTypeFont {
         }
         return names.joined(separator: "_") + (parts.count > 1 && last.tone > 0 ? ".\(first.tone)\(last.tone)" : first.tone > 0 ? ".\(first.tone)" : "")
     }
+
+    func glyph(of scalar: Unicode.Scalar) -> UInt16? { characters[scalar.value] }
+
+    static func coverage(of face: OpenTypeFace) -> [UInt32: UInt16] {
+        guard let count = face.table("maxp")?.uint(4, 2), count > 0, let cmap = face.table("cmap") else { return [:] }
+        return OpenTypeFormulaFont.characters(cmap, at: 0, glyphs: count) ?? characters(cmap, glyphs: count) ?? [:]
+    }
+
+    func advance(of glyph: UInt16) -> CGFloat { CGFloat(advances.uint(min(Int(glyph), metrics - 1) * 4, 2) ?? 0) / CGFloat(unitsPerEm) }
 
     public func shape(_ character: Character) -> (glyphs: [UInt16], width: CGFloat)? {
         var glyphs = character.unicodeScalars.map { ShapedGlyph(glyph: characters[$0.value] ?? 0, isHidden: $0.properties.isDefaultIgnorableCodePoint) }

@@ -1,12 +1,10 @@
-import Foundation
+import Foundation; import ChatModeTypes
 import LockdownMode
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InAppSettings
 import InputDataUI
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import LockdownDialogs
 import LoomCore
@@ -153,7 +151,7 @@ final class WebGameSession: BrowserPage {
 
     func chooseRecipients(_ callback: @escaping ([PeerId]) -> Void) {
         guard let window else { return }
-        AppActions.perform(.browserShareViaCallback, context, (window, callback))
+        LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.recipients(callback)], window: window)
     }
 
     func close() { browser.close(confirm: false) }

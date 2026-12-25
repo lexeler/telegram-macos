@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import InputDataUI
+import LockdownMode
 import LoomCore
 import LoomSignalBridge
 import LoomUI
@@ -13,6 +14,10 @@ public func presentLockdownActionConfirmation(for window: PlatformWindow, title:
           let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(LoomAsk.plainBounded(information, limit: LoomAsk.plainTextLimit)), "action": .string(action)],
                                              native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }
     LoomScreens.present(controller, for: window, style: .alert)
+}
+
+public func disableLockdownMode(for window: PlatformWindow, title: String, information: String, action: String) {
+    presentLockdownActionConfirmation(for: window, title: title, information: information, action: action) { if $0 { LockdownMode.isEnabled = false } }
 }
 
 final class LockdownConfirmationSession: LoomScreenLibrary {
@@ -97,7 +102,7 @@ final class ConfirmationSlider {
     private lazy var ashSurface = Hosts.current.spriteSurface(particleField.pipeline, framebufferOnly: true, hasBackdrop: false) { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var lockSurface = Hosts.current.imageSurface { [weak self] _ in
+    private lazy var lockSurface = ImageSurface { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
     private let ticker = DisplayTicker()
@@ -318,7 +323,7 @@ final class ConfirmationSlider {
 
     private func renderProgress(_ value: CGFloat, reports: Bool = false) {
         displayedProgress = min(max(value, 0), 1)
-        let scale = Int(backingScale)
+        let scale = Int(backingScale.rounded(.up))
         let lockImage = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
         let cgScale = CGFloat(scale)
         lockSurface.setImage(lockImage, scale: cgScale)

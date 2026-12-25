@@ -17,13 +17,8 @@ public protocol HTMLTwidgetRow: AnyObject {
 
 let pauseWhileScrollingKey = "HTMLBubbles.pauseWidgetsWhileScrolling"
 
-public enum HTMLTwidgetViewportSource {
-    case changes(Signal<Void, NoError>)
-    case control(PlatformBoundsSource)
-}
-
 public protocol HTMLTwidgetHistory: AnyObject {
-    var twidgetViewportSource: HTMLTwidgetViewportSource { get }
+    var twidgetViewportChanges: Signal<Void, NoError> { get }
     var twidgetViewport: CGRect { get }
     var twidgetWindow: PlatformWindow? { get }
     func twidgetRect(for view: PlatformHost) -> CGRect?
@@ -104,13 +99,7 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     private init(_ table: HTMLTwidgetHistory, engine: HTMLRenderEngine) {
         self.feed = Self.feed(for: engine)
         self.table = table
-        switch table.twidgetViewportSource {
-        case let .changes(changes):
-            observer = changes.start(next: { [feed] _ in feed.setNeedsUpdate() })
-        case let .control(control):
-            let observation = control.observeOwnBounds { [feed] in feed.setNeedsUpdate() }
-            observer = ActionDisposable { observation.cancel() }
-        }
+        observer = table.twidgetViewportChanges.start(next: { [feed] _ in feed.setNeedsUpdate() })
     }
 
     deinit { observer.dispose() }
@@ -183,7 +172,7 @@ final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, Twidget
         let frame = CGRect(x: 0, y: 0, width: max(width, 1), height: Self.height)
         let screen = HTMLBubbleView.makeScreen(frame: frame, placeholder: true)
         self.screen = screen
-        self.view = screen?.view ?? LoomHostView(frame: frame)
+        self.view = HTMLWidgetSystem.guest(screen, frame: frame)
     }
 
     func load() {

@@ -15,7 +15,7 @@ func txtRawGlyphs(text, font, color, m) {
     return ["width": built.x, "height": m.height[font] ?? 15, "glyphs": built.glyphs]
 }
 
-func txtPrefixCount(prefix) = prefix == nil ? nil : count(filter(txtChars(prefix), c => c != " " && c != "\t" && c != "\n" && c != "\u{00A0}"))
+func txtPrefixCount(prefix) = prefix == nil ? nil : count(filter(txtChars(prefix), c => c != " " && c != "\t" && c != "\n" && c != fromCodepoints([160])))
 
 func txtGroup(i, c, firstDigit, lastDigit, decIdx, prefixCount, groupSep) =
     firstDigit < 0 ? (prefixCount != nil && i >= prefixCount ? "suffix" : "prefix")
@@ -93,8 +93,8 @@ component AnimatedTextLine(plan, clock, frame, font, atlas, m, centered, boxWidt
         : map(plan.glyphs, g => txtIdleQuad(g, g.x + shiftX, cap45, cap17, cap18, limit, packed, frame))
     ZStack(alignment: .topLeading) {
         MetalView("walletAmountGlyph", [cap / 2], [0, 0, 0, 0], instances: instances, textures: [atlas])
-            .frame(width: canvasWidth, height: boxHeight + 64).offset(x: originX - 32, y: -32).accessibility(role: "none")
-    }.frame(width: boxWidth, height: boxHeight).scale(liveScale).accessibility(role: "none")
+            .frame(width: canvasWidth, height: boxHeight + 64).offset(x: originX - 32, y: -32).accessibility(role: "none").id("line." + font)
+    }.frame(width: boxWidth, height: boxHeight).layoutDirection(.leftToRight).scale(liveScale).accessibility(role: "none")
 }
 
 component SendButtonBody(titlePlan, titleClock, subPlan, subClock, hasSub, frame, titleAtlas, subAtlas, m, width, height, enabled, reduce) {

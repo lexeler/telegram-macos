@@ -28,17 +28,6 @@ public typealias StoryPlayback = (
     stealth: () -> Void, archive: (PeerId, Bool) -> Void, opened: (MessageId) -> Void
 )
 
-public protocol StoryCanvasEdits {
-    var hasAnimation: Bool { get }
-    var mediaAreas: [MediaArea] { get }
-    func forPosting() -> any StoryCanvasEdits
-    func archive() throws -> Data
-    func renderPhoto(_ image: LoomPixelImage) -> LoomPixelImage
-    func videoOverlay(size: CGSize) -> ((Double) -> LoomPixelImage?)?
-    func animatedPhotoFrames(_ image: LoomPixelImage) -> ((Double) -> LoomPixelImage?)?
-    func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError>
-}
-
 public struct StoryCameraInsetTransform {
     public let id: Int64
     public var center: CGPoint
@@ -245,33 +234,13 @@ private final class PlaceholderStoryChatSession: StoryChatSession {
     func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool) {}
 }
 
-public extension AppAction where Input == Void, Output == Void {
-    static var storiesPushMyStories: Self { .init("stories.pushMyStories") }
-}
-
-public extension AppAction where Input == (StoryListContext, PeerId, StoryInitialIndex?, AnalyticsContext?), Output == Void {
-    static var storiesShowListStory: Self { .init("stories.showListStory") }
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var storiesPushPeerInfoIfNeeded: Self { .init("stories.pushPeerInfoIfNeeded") }
-}
-
-public extension AppAction where Input == (TelegramMediaStory, Bool, StoryId, () -> Void, TelegramPresentationTheme), Output == Void {
-    static var storiesShowShareStory: Self { .init("stories.showShareStory") }
-}
-
-public extension AppAction where Input == (NSString, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Output == Any {
-    static var storiesMakeInAppLink: Self { .init("stories.makeInAppLink") }
-}
-
 enum StoriesAppActions {
     static func showListStoryObserved(_ context: any AccountContextProtocol, _ listContext: StoryListContext, _ peerId: PeerId, _ initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         if let initialId { origin = origin.restricting(peerId: initialId.peerId) }
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.storiesShowListStory, context, (listContext, peerId, initialId, origin))
+        StoryViewerLoomLibrary.showListStory(context: context, listContext: listContext, peerId: peerId, initialId: initialId, analyticsContext: origin)
     }
 }
 
@@ -294,10 +263,8 @@ public struct StoriesHooks {
     public var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
     public var animatedEmojies: (any AccountContextProtocol, [String]) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }
-    public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
     public var startStoryRecording: (any AccountContextProtocol, AnalyticsContext, AnalyticsRecordingJourney, Bool, Bool, @escaping ([MediaSenderContainer]) -> Void, (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?, @escaping () -> Void) -> (any StoryRecordingSession)? = { _, _, _, _, _, _, _, _ in nil }
     public var closeStoryVideoRecorder: () -> Void = {}
-    public var showStarsTopupPurchase: (any AccountContextProtocol, EnginePeer, Int64, PlatformWindow) -> Void = { _, _, _, _ in }
     public var makeStoryChatSession: (any AccountContextProtocol, AnalyticsContext) -> any StoryChatSession = { context, _ in PlaceholderStoryChatSession(context: context) }
     public var makeStoryCaptionSuggestions: (any AccountContextProtocol, @escaping () -> CGFloat, @escaping (Peer) -> Void) -> (any StoryCaptionSuggestionsHost)? = { _, _, _ in nil }
     public var makeStorySendAsView: (any StoryChatSession) -> StorySendAs? = { _ in nil }
@@ -308,11 +275,7 @@ public struct StoriesHooks {
     public var openStoryChat: (any AccountContextProtocol, PeerId, MessageId?, ChatInitialAction?) -> Void = { _, _, _, _ in }
     public var bindPreviewSendValidation: (ModalPresentable, @escaping () -> Bool) -> Bool = { _, _ in false }
     public var attachPreviewJourney: (ModalPresentable, AnalyticsMediaJourney) -> Void = { _, journey in journey.discard() }
-    public let executeInAppLink: (Any, @escaping (Bool) -> Void) -> Void
-
-    public init(executeInAppLink: @escaping (Any, @escaping (Bool) -> Void) -> Void) {
-        self.executeInAppLink = executeInAppLink
-    }
+    public init() {}
 
     private static var _shared: StoriesHooks?
 
@@ -329,5 +292,5 @@ public struct StoriesHooks {
         _shared = hooks
     }
 
-    public static let placeholder = StoriesHooks(executeInAppLink: { _, _ in })
+    public static let placeholder = StoriesHooks()
 }

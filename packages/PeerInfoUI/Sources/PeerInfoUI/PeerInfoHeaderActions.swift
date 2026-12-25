@@ -19,7 +19,7 @@ final class PeerInfoPageHeaderActions {
     private var analytics: AnalyticsScreen = .peerInfo
     private let works = PeerInfoWorks()
     private lazy var state = PeerInfoHeaderActionState(perform: works.perform, wait: works.wait, cancel: works.cancelAll, opened: { [weak self] in
-        let via: AnalyticsValues.Via = Platform.current.input.nativeEvent?.type == .rightMouseDown ? .rightClick : .click
+        let via: AnalyticsValues.Via = Platform.current.input.currentEvent?.kind == .rightMouseDown ? .rightClick : .click
         Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self?.analytics ?? .peerInfo, via: via))
     }, selected: { [weak self] name in
         if let event = AnalyticsMenuItems.PeerInfoMore(rawValue: name) { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self?.analytics ?? .peerInfo)) }
@@ -155,7 +155,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         case "sendMoney":
             guard let user, #available(macOS 10.15, *) else { return nil }
             return {
-                guard AppActions.perform(.peerInfoHasWallet, context) == true else { return }
+                guard AppActions.perform(.featureHasWallet, context) == true else { return }
                 PeerInfoAppActions.sendMoneyObserved(context, user, analyticsContext: arguments.captureAnalyticsContext())
             }
         case "enableSharing", "disableSharing":
@@ -204,6 +204,6 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
                                    accent: accent, folders: folders, sharing: { peer, enabled in
         guard let user, let userArguments, peer == String(user.id.toInt64()) else { return }
         if let enabled { userArguments.toggleCopyProtection(enabled) }
-        else { AppActions.perform(.peerInfoShowDisableSharingModal, context, (user.id, userArguments.toggleCopyProtection)) }
+        else { context.openFeaturePage("sharing") { userArguments.toggleCopyProtection(true) } }
     })
 }

@@ -1,4 +1,6 @@
 import ChatExport
+import ChatHistoryModel
+import ChatModeTypes
 import Colors; import Foundation
 import PlatformServices
 import Postbox
@@ -6,6 +8,7 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
+import TelegramMedia
 import FeatureNavigation
 import TelegramUtils
 
@@ -28,16 +31,21 @@ func currentExportThemeColors() -> ExportThemeColors {
 extension ChatExportContext {
     init(_ context: any AccountContextProtocol) {
         self.init(peerId: context.peerId, postbox: context.account.postbox, stagingRoot: exportStagingRoot, keepsCancelled: true, colors: currentExportThemeColors, title: { $0.displayTitle }, fileExtension: fileExt, serviceText: { message in
-            AppActions.perform(.chatExportServiceMessageText, context, message) ?? ("", [])
+            let (text, entities, _) = serviceMessageText(message, account: context.account)
+            return (text, entities)
         }, refresh: { peerId in
             context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId)
         }, find: { peerId, timestamp in
             context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: nil, timestamp: timestamp)
         }, history: { peerId, anchor, count in
             let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-            return AppActions.perform(.chatExportLoadHistoryPage, context, (peerId, anchor, count, holder, context.chatLocationInput(for: .peer(peerId), contextHolder: holder))) ?? .never()
+            return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, orderStatistics: [.combinedLocation], chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
+            |> mapToSignal { update -> Signal<MessageHistoryView, NoError> in
+                guard case let .HistoryView(view, _, _, _) = update, !view.isLoading else { return .never() }
+                return .single(view)
+            }
         }, status: { message, file in
-            AppActions.perform(.chatExportFileStatus, context, (message, file)) ?? .never()
+            chatMessageFileStatus(context: context, message: message, file: file)
         }, saved: { _ in })
     }
 }
@@ -187,7 +195,8 @@ private final class FullExportRun {
     private let emit: (ExportUpdate) -> Void
 
     private var baseURL: URL!
-    private var failedChats: [ExportFailedChat] = []
+    private var failures = ExportFailures()
+    private let files = ExportFileSaver()
 
     private struct PersonalInfo {
         public let user: TelegramUser?
@@ -491,19 +500,18 @@ private final class FullExportRun {
 
         jsonWriter?.beginChats(about: FullExportRun.chatsAbout)
         let chatsDirectory = baseURL.appendingPathComponent("chats", isDirectory: true)
-        let chatsLengthUnit = ChatExportName.LengthUnit.forVolume(containing: chatsDirectory)
         var paneItems: [ExportChatPaneItem] = []
         for (index, chat) in chats.enumerated() {
-            if isCancelled { break }
+            if isCancelled || files.error != nil || failures.fatal != nil { break }
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: ChatExportContext(context), peerId: chat.peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
                 if isRestricted == nil, !isCancelled {
-                    failedChats.append(ExportFailedChat(peerId: chat.peer.id.toInt64(), reason: ExportFailure(.unverified)))
+                    failures.add(ExportFailure(.unverified), peerId: chat.peer.id.toInt64())
                 }
                 continue
             }
-            let folder = ChatExportName(chat.title, prefix: String(format: "%04ld", index) + "_", isDirectory: true).component(lengthUnit: chatsLengthUnit)
-            let chatURL = chatsDirectory.appendingPathComponent(folder, isDirectory: true)
+            let chatURL = ChatExportName(chat.title, prefix: String(format: "%04ld", index) + "_", isDirectory: true).createdFolder(in: chatsDirectory)
+            let folder = chatURL.lastPathComponent
             let chatSettings = ChatExportSettings(mediaTypes: settings.mediaTypes, sizeLimit: settings.sizeLimit, path: settings.path)
             jsonWriter?.beginChat(name: chat.title, type: chat.jsonType, id: chat.bareId)
             let run = ChatExportRun(context: ChatExportContext(context), peerId: chat.peerId, peerTitle: chat.title, settings: chatSettings, cancelled: cancelled, outputURL: chatURL, format: settings.format, jsonSink: jsonWriter != nil ? { [weak jsonWriter] object in jsonWriter?.appendMessage(object) } : nil, jsonMediaPrefix: "chats/\(folder)/", emit: { [weak self] update in
@@ -544,26 +552,22 @@ private final class FullExportRun {
         if isCancelled {
             return
         }
-        if let error = overview?.writeError ?? jsonWriter?.writeError {
-            emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
-            return
-        }
         let indexURL = overview != nil ? baseURL.appendingPathComponent("export_results.html") : baseURL.appendingPathComponent("result.json")
-        emit(.completed(indexURL, failedChats: failedChats, encrypted: false))
+        emit(failures.result(indexURL, writeError: overview?.writeError ?? jsonWriter?.writeError ?? files.error))
     }
 
     private func emitStage(_ stage: ExportProgress.Stage, chatCount: Int) {
-        emit(.progress(ExportProgress(stage: stage, chatCount: chatCount, failedChats: failedChats)))
+        emit(.progress(ExportProgress(stage: stage, chatCount: chatCount, failedChats: failures.chats)))
     }
 
     private func forwardChatProgress(_ update: ExportUpdate, chatIndex: Int, chatCount: Int, chat: ChatEntry) {
         switch update {
         case let .progress(progress):
-            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, peerId: chat.peer.id.toInt64(), processed: progress.processed, total: progress.total, media: progress.media, failedChats: failedChats)))
+            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, peerId: chat.peer.id.toInt64(), processed: progress.processed, total: progress.total, media: progress.media, failedChats: failures.chats)))
         case let .failed(reason):
             if isCancelled { return }
-            failedChats.append(ExportFailedChat(peerId: chat.peer.id.toInt64(), reason: reason))
-            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, failedChats: failedChats)))
+            failures.add(reason, peerId: chat.peer.id.toInt64())
+            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, failedChats: failures.chats)))
         case .completed, .encrypting:
             break
         }
@@ -631,10 +635,8 @@ private final class FullExportRun {
             }
             let fileName = index == 0 ? "photo.jpg" : "photo_\(index).jpg"
             let destination = directory.appendingPathComponent(fileName)
-            if !FileManager.default.fileExists(atPath: destination.path) {
-                guard data.export(to: destination.path) else {
-                    continue
-                }
+            guard files.save(data, to: destination) else {
+                continue
             }
             result.append("profile_pictures/\(fileName)")
         }
@@ -675,10 +677,8 @@ private final class FullExportRun {
         let directory = baseURL.appendingPathComponent("avatars", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let destination = directory.appendingPathComponent(fileName)
-        if !FileManager.default.fileExists(atPath: destination.path) {
-            guard data.export(to: destination.path) else {
-                return nil
-            }
+        guard files.save(data, to: destination) else {
+            return nil
         }
         return "avatars/\(fileName)"
     }
@@ -807,10 +807,8 @@ private final class FullExportRun {
                 return nil
             }
             let destination = directory.appendingPathComponent(fileName)
-            if !FileManager.default.fileExists(atPath: destination.path) {
-                guard data.export(to: destination.path) else {
-                    return nil
-                }
+            guard files.save(data, to: destination) else {
+                return nil
             }
             return "stories/\(fileName)"
         }
@@ -881,14 +879,7 @@ private final class FullExportRun {
         let directory = baseURL.appendingPathComponent(subdir, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let baseName = file.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "media_\(index).\(defaultExtension)"
-        let safeName = ChatExportName(baseName, prefix: "\(index)_").component(lengthUnit: .forVolume(containing: directory))
-        let destination = directory.appendingPathComponent(safeName)
-        if !FileManager.default.fileExists(atPath: destination.path) {
-            guard data.export(to: destination.path) else {
-                return nil
-            }
-        }
-        return "\(subdir)/\(safeName)"
+        return files.save(data, as: ChatExportName(baseName, prefix: "\(index)_"), in: directory).map { "\(subdir)/\($0.lastPathComponent)" }
     }
 
     private func gatherFrequentContacts() -> [FrequentContact] {
@@ -944,11 +935,7 @@ private final class FullExportRun {
     }
 
     private func formatDate(_ timestamp: Int32) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = SystemLanguage.formats
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        SystemLanguage.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)), dateStyle: .medium, timeStyle: .short)
     }
 
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {

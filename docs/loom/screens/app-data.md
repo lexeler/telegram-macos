@@ -49,7 +49,6 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `await peers.setSlowMode(id, seconds)`, `await peers.setMemberRights(id, member, flags, until)` | Apply the interval or member ban, upgrading a basic group first. Returns the new chat id after conversion and nil otherwise. Fails with `tooManyChannels` or `failed` |
 | `peers.permissions(id)` | `{defaults, isForum, isGroup, isChannel, canBan}` gives the default ban mask, chat type and permission to ban members. An unknown peer returns nil. |
 | `peers.forum(id)` | Live group facts `{ready, legacy, migrationId, channel}`. A channel supplies `isForum`, `displayForumAsTabs` and `displayForumAsSidebar`. |
-| `peers.blocked(limit)` | Live `{ids, peers, loading, more}` in server order with hidden peers omitted. Raise the limit for another page, up to 5000. |
 | `peers.starRating(id)` | `{level, stars, currentLevelStars, nextLevelStars, pendingStars, pendingAt}`: a user's Stars rating (level -1 when negative, `nextLevelStars` nil at the top level, `pendingStars` the rating due at the Unix time `pendingAt`); nil until the profile loads or without a rating |
 | `messages.get(peerId, id)` | `{id, peerId, authorId, date, editDate, text, outgoing, media, replyTo, forwarded, views}` |
 | `chats.list(folder?, limit?)` | Up to `limit` (default 50, at most 200) chats in list order: `{id, peer, pinned, unread, markedUnread, muted, date, text}`. Folder 0 is the main list, 1 is the Archive, other ids come from `chats.folders()`. Hidden chats are left out |
@@ -101,7 +100,7 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `app.theme()` | `{dark, monochrome, name, accent, bubbles, plainBackground, fontSize, fontFamily, liquidGlassEnabled}` with the parent palette’s monochrome flag and accent as `#rrggbb` |
 | `app.locale()` | `{language, baseLanguage, rtl, region, uses24h, decimalSeparator, groupingSeparator}`; the separators are the Mac's number format, so a document formats amounts without a library sending them |
 | `app.info()` | `{name, version, build, channel, liquidGlass, arch}` including the running architecture. Use `info.liquidGlass` for platform support and `theme.liquidGlassEnabled` for the current setting. Works without an account |
-| `app.features()` | `{assistantTab, plugins, loomDeveloper}`: the AI assistant tab replaces Contacts (live), the plugin manager and the Loom Developer window are in this build. Works without an account |
+| `app.features()` | `{assistantTab, plugins, loomDeveloper, forceTouch}`: the AI assistant tab replaces Contacts (live), the plugin manager and the Loom Developer window are in this build, and a trackpad can report a Force Touch click (a Mac). Works without an account |
 | `app.shortcuts()` | `{overrides: [{id, key}], custom: [{command, key}], commands: [{id, title, section, scope}]}`: the user's changed actions and command shortcuts, sorted by id, and the commands that can take one (catalog and runtime). Keys are written `opt+cmd+J`. Live; works without an account |
 | `transcription.settings()` | `{ready, available, autoDetect, enabledLanguages, picked, liveText, localTranscriptionPremium, localTranscriptionFree, hasDownloads, languages: [{language, bytes, state, progress, modelDownloading, downloadGivenUp, variants}]}`: the on-device speech models of this Mac. Works without an account; the Premium state comes from `account.me()` (`settings.transcription` merges both) |
 | `app.update()` | The app updater: `{status, error, downloadedBytes, totalBytes, version, text}`, status `checking`, `failed`, `downloading`, `uptodate`, `unarchiving`, `ready` or `installing`; never delivers in App Store builds |
@@ -205,8 +204,6 @@ A write is `kind: "async"`: `await` it in a `try`, show the wait in the button t
 | `peers.setCommunityAdmin(id, member, rights)` | Set boolean `changeInfo`, `manageLinkedPeers`, `banUsers` and `addAdmins` or pass nil to dismiss. |
 | `peers.upgradeGroup(id)` | Returns the new supergroup id. The account limit fails with `tooManyChannels`. |
 | `peers.setForum(id, enabled, tabs, sidebar)` | Writes the topic flags. Sidebar requires tabs and tabs require topics. |
-| `peers.setBlocked(id, on)` | Waits for a block or unblock. Use `peers.block` for the standard confirmation flow. |
-| `peers.setDirectMessages(id, enabled, stars)` | Turns a channel's direct messages on or off with the price per message (0 free). Also declared as an action, for a page that closes without waiting |
 | `savedMessages.setTagTitle(reaction, title?)` | Sets or (nil, empty) removes a Saved Messages tag label; `reaction` is `{builtin}`, `{custom}` or `{stars: true}`. Also declared as an action, for a sheet that closes without waiting |
 | `stickers.remove(kind, id, archive?)` | Removes an installed pack, or archives it when `archive` is true. Also an action |
 | `stickers.reorder(kind, ids)` | Puts the installed packs in the order of `ids`; packs left out keep their order after them. Also an action |

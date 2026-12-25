@@ -11,7 +11,7 @@ public final class PortableSoundClock {
     private var isClosed = false
 
     public init(audio: PlatformAudio, queue: DispatchQueue = DispatchQueue(label: "media.sound-clock", qos: .userInteractive),
-                interval: Double? = 0.02, now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+                interval: Double? = 0.02, now: @escaping () -> Double = { PlatformClock.now }) {
         let clock = PortableMediaClock(now: now)
         (self.clock, self.now) = (clock, now)
         output = PortableSoundOutput(audio: audio, clock: clock, queue: queue, interval: interval, now: now)
@@ -110,14 +110,13 @@ final class PortableSoundOutput {
     private var rate = 1.0
     private var gain: Float = 1
     private var retryAt = 0.0
-    private var timer: DispatchSourceTimer?
+    private var timer: PlatformTimer?
 
     init(audio: PlatformAudio, clock: PortableMediaClock, queue: DispatchQueue, interval: Double?, now: @escaping () -> Double) {
         (self.audio, self.clock, self.queue, self.interval, self.now) = (audio, clock, queue, interval, now)
     }
 
     deinit {
-        timer?.cancel()
         output?.close()
     }
 
@@ -143,8 +142,8 @@ final class PortableSoundOutput {
 
     func reopen() {
         queue.async { [self] in
+            if output?.isRunning == true { retryAt = 0 }
             discard()
-            retryAt = 0
             sound?.forget()
             if clock.requestedRate > 0 { sound?.hold() }
             apply()
@@ -166,7 +165,6 @@ final class PortableSoundOutput {
     private func step() {
         if isRunning, output?.isRunning != true {
             discard()
-            retryAt = now() + Self.retryDelay
             sound?.playSilently()
         } else if output == nil, clock.requestedRate > 0, now() >= retryAt {
             apply()
@@ -190,7 +188,7 @@ final class PortableSoundOutput {
         if output == nil, now() >= retryAt {
             (rate, gain) = (wanted, sound.gain)
             output = audio.makeOutput(sound.format, speed: rate, gain: gain, source: sound)
-            if output == nil { retryAt = now() + Self.retryDelay }
+            retryAt = now() + Self.retryDelay
         }
         if let output {
             if rate != wanted {
@@ -220,15 +218,13 @@ final class PortableSoundOutput {
 
     private func run(_ active: Bool) {
         guard active else {
-            timer?.cancel()
             timer = nil
             return
         }
         guard timer == nil, let interval else { return }
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(2))
-        timer.setEventHandler { [weak self] in self?.step() }
+        let timer = PlatformTimer(queue: queue, leeway: .milliseconds(2))
+        timer.onFire = { [weak self] in self?.step() }
+        timer.schedule(after: interval, repeating: interval)
         self.timer = timer
-        timer.resume()
     }
 }

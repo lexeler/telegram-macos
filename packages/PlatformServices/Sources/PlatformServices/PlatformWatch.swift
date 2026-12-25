@@ -25,21 +25,47 @@ public final class PlatformWatch<Value: Equatable>: PlatformObservation {
     }
 
     public func refresh(_ read: (_ reply: @escaping (Value) -> Void) -> Void) {
-        let request: UInt64 = lock.withLock {
-            lastRequest += 1
-            return lastRequest
-        }
+        guard let request = beginRequest() else { return }
         read { [weak self, queue] value in
             queue.async { [weak self] in self?.deliver(value, for: request) }
         }
     }
 
-    public func cancel() {
-        let changes: PlatformObservation? = lock.withLock {
-            defer { (self.changes, handler) = (nil, nil) }
-            return self.changes
+    package func refreshOnQueue(_ read: @escaping () -> Value?) {
+        guard let request = beginRequest() else { return }
+        queue.async { [weak self] in
+            guard let self, self.lock.withLock({ self.handler != nil && self.lastRequest == request }),
+                  let value = read() else { return }
+            self.deliver(value, for: request)
         }
-        changes?.cancel()
+    }
+
+    package static func observeChanges(on queue: DispatchQueue, read: @escaping (@escaping (Value) -> Void) -> Void,
+                                       readFirst: Bool = false, follow: (@escaping () -> Void) -> PlatformObservation,
+                                       _ handler: @escaping () -> Void) -> PlatformObservation {
+        var isKnown = false
+        let watch = PlatformWatch(queue: queue) { _ in if isKnown { handler() }; isKnown = true }
+        let refresh: () -> Void = { [weak watch] in watch?.refresh(read) }
+        if readFirst { refresh() }
+        watch.follow(follow(refresh))
+        if !readFirst { refresh() }
+        return watch
+    }
+
+    private func beginRequest() -> UInt64? {
+        lock.withLock {
+            guard handler != nil else { return nil }
+            lastRequest += 1
+            return lastRequest
+        }
+    }
+
+    public func cancel() {
+        let stopped = lock.withLock {
+            defer { (changes, handler) = (nil, nil) }
+            return (changes: changes, handler: handler)
+        }
+        withExtendedLifetime(stopped.handler) { stopped.changes?.cancel() }
     }
 
     private func deliver(_ value: Value, for request: UInt64) {

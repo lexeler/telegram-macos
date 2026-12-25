@@ -7,7 +7,6 @@ import Postbox
 import SwiftSignalKit
 import InAppSettings
 import LockdownMode
-import PlatformServices
 import TelegramTheme
 
 private let downloadsCopyQueue = Queue(name: "org.telegram.DownloadsCopy", qos: .userInitiated)
@@ -38,10 +37,14 @@ private struct StagedDownload {
 
     init?(_ boxPath: String, name: String, for folder: String?, automatic: Bool) {
         let manager = FileManager.default
-        func volume(_ path: String) -> NSNumber? { (try? manager.attributesOfFileSystem(forPath: path))?[.systemNumber] as? NSNumber }
         let temporary = TempBox.shared.tempFile(fileName: name)
         let hidden = "." + (Bundle.main.bundleIdentifier ?? "Telegram") + (automatic ? ".automatic-download" : ".download")
+        #if canImport(Darwin)
+        func volume(_ path: String) -> NSNumber? { (try? manager.attributesOfFileSystem(forPath: path))?[.systemNumber] as? NSNumber }
         directory = folder.flatMap { volume($0) == volume(temporary.path.nsstring.deletingLastPathComponent) ? nil : $0.nsstring.appendingPathComponent(hidden) }
+        #else
+        directory = folder?.nsstring.appendingPathComponent(hidden + "." + UUID().uuidString)
+        #endif
         path = directory?.nsstring.appendingPathComponent(name) ?? temporary.path
         self.temporary = temporary
         do {
@@ -63,7 +66,30 @@ private struct StagedDownload {
     }
 }
 
-public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false) -> Signal<String?, NoError>  {
+private func pathNames(_ url: URL) -> [String] {
+    #if os(Windows)
+    return url.pathComponents.map { $0.lowercased() }
+    #else
+    return url.pathComponents
+    #endif
+}
+
+func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDownloadSettings.defaultSettings.downloadFolder, home: String) {
+    let manager = FileManager.default
+    guard !folder.isEmpty, !home.isEmpty, !manager.fileExists(atPath: folder) else { return }
+    let names = pathNames(URL(fileURLWithPath: folder))
+    guard !names.contains("..") else { return }
+    let isStandard = names == pathNames(URL(fileURLWithPath: standard))
+    let parents = sequence(first: folder.nsstring.deletingLastPathComponent) { path in
+        let parent = path.nsstring.deletingLastPathComponent
+        return isStandard && parent != path ? parent : nil
+    }
+    func components(_ path: String) -> [String] { pathNames(URL(fileURLWithPath: path).followingLinks) }
+    guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }), components(parent).starts(with: components(home)) else { return }
+    try? manager.createDirectory(atPath: folder, withIntermediateDirectories: isStandard)
+}
+
+public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
     let path = downloadFilePath(file, postbox)
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
@@ -78,7 +104,9 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
             return path
         }
         let staysTemporary = risky || lockdown && !saveAnyway
-        guard let staged = StagedDownload(boxPath, name: name.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
+        if !staysTemporary { restoreDownloadFolder(folder, home: home) }
+        let named = staysTemporary ? StagedDownload(boxPath, name: name.fileName, for: nil, automatic: automatic) : nil
+        guard let staged = named ?? StagedDownload(boxPath, name: name.neutral.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
             return nil
         }
         if staysTemporary {

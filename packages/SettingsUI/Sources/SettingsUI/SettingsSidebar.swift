@@ -1,3 +1,4 @@
+import ChatModeTypes
 import InlineStickerLayer
 import Foundation
 import PlatformServices
@@ -6,6 +7,7 @@ import InAppSettings
 import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import Postbox
 import TelegramTheme
 import TelegramContext
@@ -47,7 +49,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             data.start()
             root.start()
         case "prepare":
-            AppActions.perform(.settingsPrefetchQrStudio, context)
+            LoomShareArtwork.preload(context.engine)
         case "refresh": data.refresh()
         case "activate":
             screen.observeNavigation(context.bindings.rootNavigation()) {
@@ -201,7 +203,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             destination.set(.record(["ownProfile": .bool(true)]))
         } else if let screenId = (controller as? LoomScreenController)?.screenId {
             destination.set(.record(["screen": .string(screenId)]))
-        } else if let controller = (controller as? LoomScreenController)?.pageSession as? SettingsChatController {
+        } else if let controller = (controller as? LoomScreenController)?.pageSession as? any ChatPane {
             switch controller.mode {
             case .customChatContents, .customLink:
                 destination.set(.record(["businessChat": .bool(true)]))
@@ -447,7 +449,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         let id = info.account.id.int64
         var fields = peerFields(info.peer, account: info.account, big: false)
         if unreadDisposables[id] == nil {
-            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
+            unreadDisposables[id] = (AppActions.perform(.featureAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
                 self?.setUnreadCount(count, account: id)
             })
         }
@@ -508,7 +510,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func openHeaderPhoto() {
         guard let peer = source?.user, peer.largeProfileImage != nil else { return }
-        AppActions.perform(.settingsShowPhotosGallery, context, (peer.id, SettingsRootLoom.headerStableId, self))
+        context.openGallery(.photos(peer.id, stableId: SettingsRootLoom.headerStableId), from: self)
     }
 
     func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {

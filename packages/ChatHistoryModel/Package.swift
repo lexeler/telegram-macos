@@ -3,7 +3,7 @@
 import PackageDescription
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
 let portableOnly = true
 #endif
@@ -62,6 +62,7 @@ let package = Package(
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "InputView", path: "../InputView"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"),
     ] + macPackages,
     targets: [
         chatTranslation,
@@ -84,7 +85,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
-                .product(name: "ChatInputText", package: "InputView"),
+                .product(name: "ChatInputText", package: "InputView"), .product(name: "AppAnalytics", package: "AppAnalytics"),
             ] + macPlatform,
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],
@@ -93,7 +94,9 @@ let package = Package(
             name: "ChatHistoryModelTests",
             dependencies: [
                 "ChatHistoryModel",
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputView", package: "InputView"),
             ],

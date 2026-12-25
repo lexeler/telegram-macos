@@ -55,3 +55,26 @@ test "Resizing a profile keeps an explicit zero center and recenters after it cl
     expect(plan.items[0].frame[2] == 24)
     expect(plan.items[0].alpha == 1)
 }
+
+test "A second change fades from the visible values and drops the unused carrier" {
+    handle("fadeItems", args: [[[1, 0.2], [0.4, 0.7]], 0.3])
+    expect(element("fade.item.1").exists && fade.duration == 0.3)
+    handle("fadeItems", args: [[[0.5, 1]], 0.2])
+    expect(fade.n == 2 && fade.tracks[0] == [0.5, 1])
+    expect(element("fade.item.0").exists && !element("fade.item.1").exists)
+}
+
+test "The reveal keeps the delay of a flight and the full interval without one" {
+    handle("spawnIn", args: [[[-40, 12]], 0.25, 0.4])
+    expect(spawn.wait == 0.25 && spawn.reveal == 0.01 && spawn.curve == "linear")
+    handle("spawnIn", args: [nil, 0.25, 0.4])
+    expect(spawn.wait == 0 && spawn.reveal == 0.65 && spawn.curve == "easeOut")
+    expect(element("spawn.container").exists && !element("spawn.item.0").exists)
+}
+
+test "Every glyph has a path over the scroll, and the near ring gathers before the far one" {
+    handle("gather", args: [0.341, 218, false, nil, 1])
+    expect(count(plan.paths) == 32 && count(plan.paths[0].at) == 33 && plan.paths[0].at[0] == 0 && abs(plan.paths[0].at[32] - 218 * 0.659) < 0.0001)
+    expect(plan.paths[0].opacity[16] < 0.5 && plan.paths[31].opacity[16] > 0.35 && plan.paths[31].opacity[32] == 0)
+    expect(plan.paths[0].y[32] == -32)
+}

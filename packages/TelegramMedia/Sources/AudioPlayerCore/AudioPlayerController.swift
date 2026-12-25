@@ -6,7 +6,11 @@ import TelegramContext
 import MediaPlayerCore
 import RangeSet
 
-public protocol SharedAudioPlayer: AnyObject { func getAudioPlayer() -> APController? }
+public protocol SharedAudioPlayer: AnyObject {
+    func getAudioPlayer() -> APController?
+    func show(_ controller: APController, attachVisible: ((APController) -> Void)?)
+    func endInlinePlayer(animated: Bool)
+}
 
 public protocol APDelegate: AnyObject {
     func songDidChanged(song: APSongItem, for controller: APController, animated: Bool)
@@ -20,8 +24,19 @@ public class APController: Equatable {
     public static func == (lhs: APController, rhs: APController) -> Bool { lhs === rhs }
 
     public static func current(_ context: (any AccountContextProtocol)?) -> APController? {
-        (context?.sharedContext as? any SharedAudioPlayer)?.getAudioPlayer()
+        shared(context)?.getAudioPlayer()
     }
+    public static func shared(_ context: (any AccountContextProtocol)?) -> (any SharedAudioPlayer)? { context?.sharedContext as? any SharedAudioPlayer }
+    public static func playOrToggle(_ message: Message, in context: any AccountContextProtocol, make: () -> APController) -> APController? {
+        if let player = current(context), player.currentSong?.entry.isEqual(to: message) == true {
+            _ = player.playOrPause()
+            return nil
+        }
+        let player = make()
+        player.show()
+        return player
+    }
+    public func show(attachVisible: ((APController) -> Void)? = nil) { Self.shared(context)?.show(self, attachVisible: attachVisible) }
     public typealias State = APPlaybackState
     public let context: any AccountContextProtocol
     public var account: Account { context.account }
@@ -115,7 +130,10 @@ public class APController: Equatable {
         let request: UUID
         var choice = 0
         switch event {
-        case .status, .tick, .fetching, .fetched: request = source ?? UUID()
+        case let .status(status):
+            request = status.isFailed ? UUID() : source ?? UUID()
+            if status.isFailed, state.orderState == .random { choice = Int.random(in: 0..<Int.max) }
+        case .tick, .fetching, .fetched: request = source ?? UUID()
         case .step, .ended, .playlist:
             request = UUID()
             if state.orderState == .random { choice = Int.random(in: 0..<Int.max) }

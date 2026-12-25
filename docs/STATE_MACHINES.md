@@ -243,7 +243,7 @@ The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assis
 | APP-B5 | Medium | Fixed | A mini app whose page fails to load spins forever; the error state is never set | `WebAppPageLoadErrorTests` |
 | APP-B6 | Low | Fixed | A stale "invalid code" error survives Back and shows on the next code screen | `AuthStaleCodeErrorTests` |
 | APP-B7 | Low-Medium | Fixed | Untracked code-verification completions mutate the login flow after the user left the step | none (controller wiring) |
-| APP-B8 | Low | Fixed | The sleep and wake observers are swapped | none (app target) |
+| APP-B8 | Low | Fixed | The sleep and wake observers are swapped | `AccountPresenceTests` |
 | APP-B9 | Low | Fixed | `WebappRecentlyUsed.==` is inverted, so the store drops reorder updates | `WebappRecentlyUsedTests` |
 | APP-B10 | Low | Confirmed | In-app purchase: `.assignFailed` can never reach the buyer; success is reported before the receipt is assigned | |
 | APP-B11 | Low | Fixed | In QR login mode, every state update re-requests a login token | `AuthLoginTokenRefreshTests` |
@@ -274,7 +274,7 @@ This pass revisited the open call, chat, authentication, media, update, payment 
 
 | From state | Event | Guard | To state | Effects |
 |---|---|---|---|---|
-| No call or registering an incoming call | Ringing emission | Same pending call, active call or active conference invite | Unchanged | Ignore the duplicate. Another call while the slot is reserved follows the busy path. [SharedWakeupManager](../Telegram-Mac/account/SharedWakeupManager.swift) |
+| No call or registering an incoming call | Ringing emission | Same pending call, active call or active conference invite | Unchanged | Ignore the duplicate. Another call while the slot is reserved follows the busy path. [IncomingCalls](../packages/AppWiring/Sources/AppWiring/IncomingCalls.swift) |
 | Downloading, unpacking or installing | Account or network settings change | Updater owns active work | Same driver with latest desired source queued | Preserve progress. Apply the latest source after completion or failure. A ready update keeps its driver for installation. [Updater](../Telegram-Mac/updater/AppUpdater.swift) |
 | Checking an invoice | Close sheet or progress overlay | Payment submitted | Request remains active | The overlay may close while the request delivers its outcome. Mini Apps receive the controller result even after the sheet deallocates. [Stars checkout](../packages/StarsUI/Sources/StarsUI/Star_PurchaseInApp.swift), [card checkout](../packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentsCheckoutController.swift), [Mini App bridge](../Telegram-Mac/packages-integration/hooks/BrowserHooksInstall.swift) |
 | Card payment in flight | Server requests verification | Checkout still open | Waiting for verification | Keep Pay locked through the verification. A successful return reports paid. Closing verification while the checkout is open permits retry. [Card checkout](../packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentsCheckoutController.swift) |
@@ -301,7 +301,7 @@ Build, test, and baseline evidence is in the T-00273 task logs.
 
 ## Calls
 
-Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/PrivateCallScreen`, `packages/GroupCallScreenUI` (with `PushToTalk/`), `packages/CallVideoLayer` (nothing stateful worth a machine there), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `account/SharedWakeupManager.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
+Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/PrivateCallScreen`, `packages/GroupCallScreenUI` (with `PushToTalk/`), `packages/CallVideoLayer` (nothing stateful worth a machine there), the ring rule and the hooks in `packages/AppWiring` (`IncomingCalls.swift`, `CallWiring.swift`), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
 TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Signal_Dispatch.swift` were read only for semantics. Two of those semantics matter below:
 - `deliverOnMainQueue` runs **synchronously** when the caller is already on main (`Queue.async` checks `isCurrent()`).
 - `CallSessionState.switchedToConference` is terminal. Calling `drop` on a `.dropping`, `.terminated` or `.switchedToConference` context does nothing (`CallSessionManager.swift:864-866`).
@@ -363,16 +363,16 @@ Several side flags and objects also encode lifecycle:
 #### CALL-M2. App call registry and screen ownership
 Files:
 - `Telegram-Mac/account/SharedAccountContext.swift:618-628, 722-772`
-- `Telegram-Mac/account/SharedWakeupManager.swift:118-166`
+- `packages/AppWiring/Sources/AppWiring/IncomingCalls.swift`
 - `packages/CallsUI/Sources/CallsUI/CallScreenController.swift:170-344`
-- `Telegram-Mac/packages-integration/hooks/CallsCoreHooksInstall.swift:11-19`
+- `packages/AppWiring/Sources/AppWiring/CallWiring.swift`
 - `packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallWindow.swift:70-221`
 
 **States.** `Idle` (both nil), `P2P(session)` (`crossCallSession` set), `Group(ctx)` (`crossGroupCall` set). Associated UI: `sharedContext.peerCall` (a `PeerCallScreen` whose `onCompletion != nil` means it is live and reusable), the call header in each main window, and the `GroupCallContext` window.
 
 **Invariants:**
 1. At most one of `crossCallSession` and `crossGroupCall` is set.
-2. `hasActiveCall` (`:722-724`) is true iff a live call exists. SharedWakeupManager relies on this to auto-reject a second incoming call (`SharedWakeupManager.swift:145-148`), and `makeNewCallConfirmation` relies on it to prompt (`PCallLaunch.swift:125-139`).
+2. `hasActiveCall` (`:722-724`) is true iff a live call exists. `IncomingCalls` relies on this to auto-reject a second incoming call (`IncomingCalls.swift`), and `makeNewCallConfirmation` relies on it to prompt (`PCallLaunch.swift:125-139`).
 3. Only the owner of a registry slot may clear it.
 4. `endCurrentCall()` completes once the current call has ended.
 
@@ -381,7 +381,7 @@ Files:
 | Event | Effect | Code |
 |---|---|---|
 | `PCallSession.init` | Register `crossCallSession` on main before updating call headers. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift), [SharedAccountContext](../Telegram-Mac/account/SharedAccountContext.swift) |
-| incoming ringing state | if `hasActiveCall` is false, create a `PCallSession` and `showCallWindow`; otherwise drop the incoming call as `.missed` unless `p2pCall.internalId == state.id` | `SharedWakeupManager.swift:141-166` |
+| incoming ringing state | if `hasActiveCall` is false, create a `PCallSession` and `showCallWindow`; otherwise drop the incoming call as `.missed` unless `p2pCall.internalId == state.id` | `IncomingCalls.swift` |
 | `callScreen(result)` | reuse `sharedContext.peerCall` if `onCompletion != nil`; set `contextObject = session` and `onCompletion = { peerCall = nil }` | `CallScreenController.swift:309-332` |
 | `PCallSession.didSetCanBeRemoved = true` | `dropCrossCall()`, which nils **both** slots | `PCallSession.swift:372-378`; `SharedAccountContext.swift:730-733` |
 | `endCurrentCall()` | group: `leaveSignal()`; p2p: `swap(nil)`, then `hangUpCurrentCall() \|> filter{$0} \|> take(1)` | `SharedAccountContext.swift:735-742` |
@@ -988,7 +988,7 @@ Run `python3 -B tools/tests/audio-playback-session/run.py` for the reducer, cont
 #### Instant View audio (`InstantPageAudioPlayback`)
 **File:** `packages/InstantPageUI/Sources/InstantPageUI/InstantPageAudioPlayback.swift`. One per Instant View session; it publishes the `instantPage.audio` source for the drawn audio rows. It holds at most one controller:
 - **Owned:** tapping a row whose audio is not current creates an `APSingleResourceController`, held strongly. Releasing it (another row is tapped, the session goes away) calls `cleanup()`, so it stops.
-- **Adopted:** when the app's own player already plays the same file (`currentSong.entry.isEqual(to: wrapper)`), the session observes that global controller, held weakly and never stopped by the session. Toggle and seek go to it only while `InstantPageHooks.shared.audioPlayer()` is still that controller and its current song is still that file. Otherwise it is released, the source publishes nil and the tap starts an owned controller.
+- **Adopted:** when the app's own player already plays the same file (`currentSong.entry.isEqual(to: wrapper)`), the session observes that global controller, held weakly and never stopped by the session. Toggle and seek go to it only while `APController.current(context)` is still that controller and its current song is still that file. Otherwise it is released, the source publishes nil and the tap starts an owned controller.
 - Only one audio is current: starting another row replaces the owned controller, and releases an adopted one without stopping it.
 
 #### MEDIA-M6. `ManagedAudioRecorderContext` (voice recording; implicit)
@@ -1037,6 +1037,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 - **V2.** The segments hold everything that was recorded before the movie is joined or sent.
 - **V3.** `pausing` ends in `paused`, `finished`, `stopped` or `failed`.
 - **V4.** `finished`, `stopped` and `failed` always emit `closeCapture`, so the camera light goes off.
+- **V5.** A recording that lost a part emits `notStored` once, with the seconds that are left, or without them when nothing is.
 
 **Transitions**
 
@@ -1057,11 +1058,15 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 | `stop` with less than 0.5 s | any before the end | stopped |
 | `cancel` | any before the end | stopped |
 | `cancel` | finished | finished, but the file is removed with the pipeline |
-| `failure` (permission refused, no device, write error, join failed) | any before the end | failed |
+| `failure` (permission refused, no device) | idle, starting | failed |
+| `failure` (write error) | recording, pausing | paused with the finished segments, `notStored`, the capture closes, `resume` is refused; failed with `notStored` when they are shorter than 0.5 s |
+| `failure` (write error) | stopping | the same, but finished instead of paused |
+| `failure` | paused | paused, the capture closes |
+| `joined` without a movie | pausing, stopping | paused or finished with the longest segment, `notStored`; failed when it is shorter than 0.5 s |
 
 Hiding the app sends no event; recording goes on. The movie: H.264, 300 × 300 (`videoMessageSide`), 1000 kbit/s, mirrored; AAC mono 44.1 kHz, 64 kbit/s; MP4, identity transform. The first 10 samples are skipped, the file starts at the first picture, and segments are joined and trimmed without encoding again.
 
-Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
+Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipelineTests`, `VideoRecorderLossTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
 
 **Violations of the old pipeline:** MEDIA-B5 (V2) and MEDIA-B6 (V1/V3), both fixed.
 
@@ -1303,11 +1308,24 @@ Regression harness: `python3 tools/tests/avatar-clip-cache/run.py --scratch-path
 | Any | Another level while a report waits for the observer's queue | — | Deliver one report with the worse level |
 | Any | Observation cancelled or released | — | Stop the sources; a report on its way is dropped |
 
-The D-Bus and Win32 hosts are not part of the app yet. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
+The app on Linux and Windows gets its D-Bus and Win32 hosts from Loom's desktop shell. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
+
+### Time zone while the app runs (`LinuxTimeZone`)
+
+On Linux, Foundation and the C library read the zone of the system once: without a refresh, `TimeZone.current`, `Calendar.current`, new `DateFormatter`s and `localtime_r` keep the zone of the launch, and nothing posts `NSSystemTimeZoneDidChange`, which `ChatDateId`, `FormatterCache` and `AppearanceGlobal` wait for. `LinuxTimeZone.system()` follows `/etc/localtime` (a link, as `timedatectl` writes it, or a file) through `PlatformRegularFiles.observeDirectory` on its folder, and through the `Timezone` property of `org.freedesktop.timedate1` when the host hands in a `LinuxTimeZoneBus`. It stays out when `TZ` is set, because Foundation and the C library follow `TZ` then.
+
+| State | Event | Guard | Transition |
+|---|---|---|---|
+| Following | A change in the folder of the zone file, a `Timezone` change or a new owner of the bus name | — | Wait 0.25 s; a new event restarts the wait |
+| Waiting | The wait is over | The zone file differs from the last one seen (link target, resolved path, time, size, inode) | Remember it; on the main queue call `NSTimeZone.resetSystemTimeZone()` and `tzset()`, then post `NSSystemTimeZoneDidChange` |
+| Waiting | The wait is over | The zone file is the same | Do nothing |
+| Any | `stop()` or release | — | Cancel the sources and the wait; a refresh on its way is dropped |
+
+Regression: `LinuxTimeZoneTests`.
 
 ### Unused-app release (`MemoryPressureMonitor`)
 
-`Telegram-Mac/utils/MemoryPressureMonitor.swift` owns two timers. The 20-second allocator trim is armed by `didResignActive` and cancelled by `didBecomeActive`. The 3-minute unused release runs only while the app is unused: inactive and with no main-capable window visible on screen (hidden, minimized, closed or fully covered; status-item and panel windows do not count). It is re-evaluated on activation, hide/unhide, app and window occlusion changes, miniaturize and window close, and at creation, so an app launched hidden is covered too. The release drops only what nothing on screen holds, so showing the app again needs no reload: `LoomScopedImageCache.removeUnusedFromAll()` turns unheld images that qualify for purgeable storage into volatile entries and drops the rest (small emoji, sample-buffer entries, caches without volatile storage), keeping every image a view or layer retains; `UniqueGiftPatternGlyphs` and `ModelPreviewStore` drop entries that visible views keep their own references to; `AIAssistantChats.releaseUnused()` releases AI chat contents that nothing shows or uses (see Assistant chat contents); and `Postbox.clearCaches()` (every active account, inside a Postbox transaction, as iOS does on every backgrounding) drops decoded table rows that views already copied. One release per unused period.
+`MemoryPressureMonitor` in `TelegramContext` holds the rules for every platform. `MemoryWiring.swift` in `AppWiring` passes the functions that release what the packages of both apps hold, and `Telegram-Mac/utils/MemoryPressureMonitor.swift` adds those of `StoriesUI`, `ModelPreviewUI` and `AIAssistantUI`, which only the Mac app links. The monitor owns two timers. The 20-second allocator trim is armed by `didResignActive` and cancelled by `didBecomeActive`. The 3-minute unused release runs only while the app is unused: inactive and with no main-capable window visible on screen (hidden, minimized, closed or fully covered; on the Mac status-item and panel windows do not count). It is re-evaluated on activation, hide/unhide, app and window occlusion changes, miniaturize and window close, and at creation, so an app launched hidden is covered too. The release drops only what nothing on screen holds, so showing the app again needs no reload: `LoomScopedImageCache.removeUnusedFromAll()` turns unheld images that qualify for purgeable storage into volatile entries and drops the rest (small emoji, sample-buffer entries, caches without volatile storage), keeping every image a view or layer retains; `UniqueGiftPatternGlyphs` and `ModelPreviewStore` drop entries that visible views keep their own references to; `AIAssistantChats.releaseUnused()` releases AI chat contents that nothing shows or uses (see Assistant chat contents); and `Postbox.clearCaches()` (every active account, inside a Postbox transaction, as iOS does on every backgrounding) drops decoded table rows that views already copied. One release per unused period.
 
 | State | Event | Guard | Transition |
 |---|---|---|---|
@@ -1318,7 +1336,7 @@ The D-Bus and Win32 hosts are not part of the app yet. Regression: `PlatformMemo
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.swift` against stub modules (`MonitorTests`, nine cases). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
+Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
 
 ### 3D preview and gift glyph caches
 
@@ -1949,7 +1967,7 @@ The story editor owns one mention query and one replaceable search subscription.
 
 ## App and account lifecycle
 
-Scope: `Telegram-Mac/app`, `Telegram-Mac/account`, `Telegram-Mac/updater`, `packages/AuthUI`, `packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI` (+ app lock in `SharedNotificationManager`), `packages/FeatureScreensUI/Sources/FeatureScreensUI/SidebarUI`, `packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI`, `packages/TelegramXPC/Sources/WidgetEngineXPC`, `packages/TelegramHelpers/Sources/TelegramHelpers/InAppPurchaseManager`, `packages/WebAppUI`.
+Scope: `Telegram-Mac/app`, `Telegram-Mac/account`, `Telegram-Mac/updater`, `packages/AuthUI`, `packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI` (+ app lock in `packages/AppWiring/Sources/AppWiring/AppLock.swift`), `packages/FeatureScreensUI/Sources/FeatureScreensUI/SidebarUI`, `packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI`, `packages/TelegramXPC/Sources/WidgetEngineXPC`, `packages/TelegramHelpers/Sources/TelegramHelpers/InAppPurchaseManager`, `packages/WebAppUI`.
 `packages/LockdownMode` and `packages/LocalAgent` do not exist in this tree (no references anywhere in `packages/` or `Telegram-Mac/`). `SidebarUI` contains only pure folder-filter helpers (already unit-tested), no lifecycle machine.
 
 Library semantics used below were checked in `submodules/telegram-ios/submodules/SSignalKit/SwiftSignalKit2/Source`:
@@ -1961,52 +1979,53 @@ Library semantics used below were checked in `submodules/telegram-ios/submodules
 
 ### Machines
 
-#### APP-M1. Passcode app lock (implicit) — `Telegram-Mac/account/SharedNotificationManager.swift`, `packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLock.swift` (shown as the Loom screen passcode.coldstart by `PasscodeLockController(...)` in the same file)
+#### APP-M1. Passcode app lock — `packages/AppWiring/Sources/AppWiring/AppLock.swift` (the Mac, Linux and Windows app), `packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLock.swift` (shown as the Loom screen passcode.coldstart by `PasscodeLockController(...)` in the same file)
 
 State variables:
-- `_passlock: Promise<Bool>` (`:141`): the current **lock trigger source** (one source at a time).
-- `_lockedValue: LockNotificationsData {screenLock, passcodeLock}` (`:133-137`), mirrored into `screenLocked` promise and `PasscodeSession.setApplicationAvailable(!passcodeLock)` by `updateLocked` (`:148-154`).
-- `lockers: [ModalPresentable]` (`:171`), one Loom lock modal per account/external-chat window.
-- per-window `unlocked: ValuePromise<Bool>(false)`, set to `true` by the host's `onUnlock` when the screen closes with `ui.done(true)` (`on lockUnlocked`).
-- `passcodeLockDeferral: PasscodeLockDeferral`: the latest external action (link, notification, Spotlight) received while `passcodeLock == true`; `updateLocked` runs it once on unlock.
-- `_isLockedValue` (screen lock only, `:367`).
-- `resignTimestamp` (`:165`) — never written in practice (observers commented out at `:196-197`), so the "time since window resigned key" branch of auto-lock (`:289-294`) is dead.
+- `trigger: PasscodeLockTrigger`: the current **lock trigger source** (one source at a time).
+- `state: AppLockState {isScreenLocked, isPasscodeLocked}`, mirrored by `update` into the `states` signal and `PasscodeSession.setApplicationAvailable(!isPasscodeLocked)`. Every screen reads both from its shared context (`lockState`, `lockStates`).
+- `absences`: why the screen counts as locked, the lock itself or a session in the background. Each ends only with its own event; when a session comes back, `awaitUnlock` also asks the system whether the screen is still locked, for up to 30 s.
+- `isResolved`: the first answer about the passcode has arrived; until then the Mac keeps local agents out.
+- `screens: [ModalPresentable]`, one Loom lock modal per window of `Host.windows`.
+- per-window `unlocked: ValuePromise<Bool>(false)`, set to `true` when the screen closes with `ui.done(true)` (`on lockUnlocked`).
+- `deferral: PasscodeLockDeferral`: the latest external action (link, notification, Spotlight) received while `isPasscodeLocked == true`; `update` runs it once on unlock.
+- `Host`: what only the app knows, such as its windows, how to hide their content and how to erase its folder. The Mac's is made in `SharedNotificationManager.init`, the one for Linux and Windows in `StartApp.start`.
 
 States (passcode axis; screen-lock is an orthogonal flag):
-- **U-poll** Unlocked, `_passlock` source = idle poll (`:276-306`: every 10 s, `true` iff passcode lockable and `SystemIdleTime() > timeout`, filtered by `!passcodeLock`).
-- **U-manual** Unlocked, `_passlock` source = one-shot transaction (after Cmd+L or screen lock).
-- **Pending** trigger emitted `true`, lockers being created (two main-queue hops before `passcodeLock` flips).
-- **Locked** `passcodeLock == true`, `lockers` non-empty, every window's `LoomSplit` hidden (`:239-246`).
+- **U-poll** Unlocked, trigger source = `idleCheck` (every 10 s, `true` iff passcode lockable and `Platform.current.input.idleTime > timeout`, filtered by `!isPasscodeLocked`).
+- **U-manual** Unlocked, trigger source = one-shot transaction (after Cmd+L or screen lock).
+- **Pending** trigger emitted `true`, screens being created (two main-queue hops before `isPasscodeLocked` flips).
+- **Locked** `isPasscodeLocked == true`, `screens` non-empty, the content of every window hidden (`Host.hideContent`).
 
 Intended invariants:
 - I1: an idle-timeout source is active whenever a lockable passcode exists and the app is unlocked.
-- I2: `passcodeLock == true` ⇒ at least one visible lock modal that can unlock it (`lockers` non-empty).
-- I3: `passcodeLock == false` ⇒ `lockers` empty, split views visible, `PasscodeSession` available.
+- I2: `isPasscodeLocked == true` ⇒ at least one visible lock modal that can unlock it (`screens` non-empty).
+- I3: `isPasscodeLocked == false` ⇒ `screens` empty, split views visible, `PasscodeSession` available.
 - I4: consumers of "is the app locked" see the lock **state**, not a stale trigger value.
-- I5: while `passcodeLock == true`, no external entry point (`tg://` link, notification click or reply, Spotlight result) navigates, sends or changes settings; the latest one runs after unlock (see APP-B12).
+- I5: while `isPasscodeLocked == true`, no external entry point (`tg://` link, notification click or reply, Spotlight result) navigates, sends or changes settings; the latest one runs after unlock (see APP-B12).
 
 Transition table:
 
 | Event | From | To | Code |
 |---|---|---|---|
-| init | — | U-poll | `_passlock.set(passlock)` `SharedNotificationManager.swift:306` |
-| poll tick, idle > timeout | U-poll | Pending → Locked | `:276-303`, pipeline `:204-235`, apply `:237-256` |
-| Cmd+L (main window) | U-* | U-manual → Pending → Locked | `ApplicationContext.swift:704-726` → `updatePasslock` `SharedNotificationManager.swift:310-315` |
-| Cmd+L (external chat window) | U-* | same | `SupportAccountContext.swift:153-158` |
-| `com.apple.screenIsLocked` | U-* | U-manual (→ Locked if passcode) ; `screenLock=true` | `:341-358` (`_passlock.set` at `:344`) |
-| `com.apple.screenIsUnlocked` | any | `screenLock=false` | `:360-365` |
-| correct passcode | Locked | Unlocked | `PasscodeLock.completePasscodeUnlock` → `unlock()` → `ui.done(true)` → `onUnlock` (`unlocked=true`) → `:226-233` emits `false` → `:247-255` closes lockers, `passcodeLock=false` |
+| init | — | U-poll | `AppLock.start` |
+| poll tick, idle > timeout | U-poll | Pending → Locked | `idleCheck` → `lockWindows` → `update` |
+| Cmd+L (main window) | U-* | U-manual → Pending → Locked | `installShortcut` → `lock()` |
+| Cmd+L (external chat window) | U-* | same | `SupportAccountContext` → `lock()` |
+| `screenDidLock`, `sessionDidResignActive` | U-* | U-manual (→ Locked if passcode) ; `isScreenLocked=true` | `AppLock.start` |
+| `screenDidUnlock`, `sessionDidBecomeActive` | any | `isScreenLocked=false` | `AppLock.start` |
+| correct passcode | Locked | Unlocked | `PasscodeLock.completePasscodeUnlock` → `unlock()` → `ui.done(true)` → `unlocked=true` → `lockWindows` emits `false` → the screens close, `isPasscodeLocked=false` |
 | passcode submitted (Return or the arrow) | Locked | Locked, checking: the arrow morphs into a spinning arc and further submissions are ignored | `PasscodeLock.submitPasscode` → `ColdStartLockModel.setVerifying(true)` |
 | wrong passcode (also the public default key, a rejected legacy code) | Locked, checking | Locked once 1 s has passed since the submission; then the arc morphs back and the field shakes | `ColdStartLockModel.rejectPasscode` (holds until 1 s after the submission, then `on lockRejected` shakes the field) |
 | temporary device-key unavailability | Locked, checking | Quiet worker retries for 12 s, then calm waiting text with automatic retries; retain the pending code | `PasscodeLock.applyDeviceKeyStatus`, `DeviceKeyRecovery.swift:32` |
 | other device key or envelope problem | Locked, checking | Locked with the existing recovery text immediately; the indicator resets without animation and a pending rejection is dropped | `ColdStartLockModel.showRecovery` |
 | Touch ID success | Locked | Unlocked | `PasscodeLock.callTouchId` → `unlock()` |
 | "Log out" on lock screen | Locked | **Locked with no UI** (see APP-B2) | `PasscodeLock.start` (`lockModel.logoutImpl`) closes itself, `unlocked` stays `false` |
-| lock trigger with no authorized context | U-* | **Locked with no UI** (see APP-B2) | `:224-234` with `signals == []` |
-| lock trigger, the Loom lock screen can't be built for a window | U-* | Locked; that window gets no lock screen and stays hidden (fails closed; another window's lock still unlocks all) | the `PasscodeLockController(...)` nil branch appends `.single(false)` and logs "the lock screen could not be loaded" |
-| `tg://` link, notification click or reply, Spotlight result | Locked | Locked; the action replaces any earlier deferred one, reply text is dropped | `AppDelegate.processURL`, `AppDelegate.processSpotlightAction`, `UNUserNotifications.activateNotification` → `deferUntilPasscodeUnlock` |
-| unlock (`passcodeLock=false`) | Locked | Unlocked, then the deferred action runs once; a deferred bot `start` link opens with a Start button (`ChatInitialActionBehavior.interactive`) | `updateLocked` → `PasscodeLockDeferral.updateLocked(false)`; `AppDelegate.processURL(_:receivedWhileLocked:)` |
-| "Log out" on lock screen, completed | Locked | deferred action discarded before the lock is released | `logoutImpl` → `discardPendingAction()` |
+| lock trigger with no authorized context | U-* | **Locked with no UI** (see APP-B2) | `lockWindows` without windows |
+| lock trigger, the Loom lock screen can't be built for a window | U-* | Locked; that window gets no lock screen and stays hidden (fails closed; another window's lock still unlocks all) | `lockWindows` answers `.single(false)` for it and logs "the lock screen could not be loaded" |
+| `tg://` link, notification click or reply, Spotlight result | Locked | Locked; the action replaces any earlier deferred one | `AppDelegate.processURL`, `AppDelegate.processSpotlightAction`, `UNUserNotifications.whenUnlocked` → `deferUntilUnlock` |
+| unlock (`isPasscodeLocked=false`) | Locked | Unlocked, then the deferred action runs once; a deferred bot `start` link opens with a Start button (`ChatInitialActionBehavior.interactive`) | `update` → `PasscodeLockDeferral.updateLocked(false)`; `AppDelegate.processURL(_:receivedWhileLocked:)` |
+| "Log out" on lock screen, completed | Locked | deferred action discarded before the lock is released | `logOutAndErase` → `discardPendingAction()` |
 
 #### APP-M2. Cold start / launch with app encryption — `Telegram-Mac/app/AppDelegate.swift`, `packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/ColdStartLock.swift`
 
@@ -2014,10 +2033,10 @@ The delegate starts in `launching`. `ColdStartLaunchFlow.launchWithoutPasscode()
 Passcode entry on the cold lock uses the same checking state as APP-M1. The check runs synchronously on the main queue, so the controller sets the indicator to checking and runs the check on the next main-queue turn, after the click or key event has finished, flushing the Core Animation transaction first; the spinner and the button's press animation keep running on the render thread during the key derivation. A wrong code is shown after the same 1 s hold, any other failure status resets the indicator and shows its recovery text, and `.ok` keeps the spinner until the launch replaces the lock.
 The wipe path starts a new process. It never invokes `launchApp` a second time in the current process.
 
-#### APP-M2b. Media at rest — `submodules/telegram-ios/submodules/Postbox/Sources/MediaBoxContent.swift`, `MediaBoxEncryptionMigration.swift`, `Telegram-Mac/app/AppDelegate.swift`
+#### APP-M2b. Media at rest — `submodules/telegram-ios/submodules/Postbox/Sources/MediaBoxContent.swift`, `MediaBoxEncryptionMigration.swift`, `packages/TelegramMedia/Sources/TelegramMediaUtils/TelegramAccountAuxiliaryMethods.swift`
 
-Every MediaBox file (resources, partials, cached representations) is AES-256-CTR with the `TGMBENC1` header once its box is configured; the protected `Wallpapers/` and `lottie-animations/` folders use the accounts-metadata box's key.
-- Key: created once by the owner process in `openPostbox` (account box) or `AccountManagerImpl` (accounts-metadata box) while `MediaBox.encryptsNewMediaByDefault` is set at launch; stored in the already encrypted database, so the passcode, the device key and Log Out's key shred cover media too. A non-owner (share extension) only reads an existing key.
+Every MediaBox file (resources, partials, cached representations) is AES-256-CTR with the `TGMBENC1` header once its box is configured; on the Mac the protected `Wallpapers/` and `lottie-animations/` folders use the accounts-metadata box's key, Linux and Windows don't protect these two folders yet.
+- Key: created once by the owner process in `openPostbox` (account box) or `AccountManagerImpl` (accounts-metadata box) while `MediaBox.encryptsNewMediaByDefault` is set; `prepareAccountMedia` sets it at launch, before the Mac app and `StartAccounts.open` (Linux, Windows) open the accounts metadata. The key is stored in the already encrypted database, so the passcode, the device key and Log Out's key shred cover media too. A non-owner (share extension) only reads an existing key.
 - Reads: every consumer goes through `MediaBoxContent` / `MediaResourceData.read()`; AVFoundation through `mediaBoxAsset` (resource loader, at most 4 MB per step so a cancel gets through); FFmpeg through `MediaBoxFileCursor` / `internal_readResourceData`. A file without the header still reads as plaintext. A file with the header under no registered box reads as nothing, never as ciphertext.
 - Plaintext copies (leases): only for consumers in another process or that need a real file (QuickLook images, 3D model preview, drag, pasteboard, editors, send from gallery). Always a separate file: decrypted, or an APFS clone of a not yet encrypted one. States: created (into `<tmp>/tg-plain/<pid>-<start>/<uuid>/`, 0700/0600) → shared by refcount → released → removed after the grace period. `temporaryCopy` keeps a lease for up to an hour. Every lease is removed on screen or passcode lock (`SharedNotificationManager.updateLocked`) and on quit, and a lease whose decryption was running during that purge is discarded; folders of dead processes are removed at the next launch.
 - Migration: 60 s after a box is configured with writes on, existing plaintext files are encrypted in place. A file is skipped (and retried at the next launch) while its resource has an open file, keep or representation context, is suspended, or changed between the copy and the commit (inode, size, mtime or link count); hard links are moved to the new file; a plaintext partial is encrypted in place along its `.meta` map, so it stays sparse, and one untouched for 7 days is removed instead.
@@ -2056,7 +2075,7 @@ Transition table (UI-driven):
 
 #### APP-M4. App updater — `Telegram-Mac/updater/`
 
-Files: `AppUpdater.swift` (sources, checks, 20-minute timer, app entry points), `UpdateDriver.swift` (shared state and the Sparkle 2 driver), `ChannelUpdateDriver.swift` (the files-channel transport), `UpdateSelection.swift` (appcast parsing, item selection, feed download), `UpdateVerification.swift` (feed signature and host facts, also compiled into Autoupdate). The installer's extractor is `buildbox/sparkle2/Extraction.swift`.
+Files: `AppUpdater.swift` (sources, checks, 20-minute timer, app entry points), `UpdateDriver.swift` (shared state and the Sparkle 2 driver), `ChannelUpdateDriver.swift` (the files-channel transport), `UpdateSelection.swift` (appcast parsing, item selection), `UpdateVerification.swift` (feed signature and host facts, also compiled into Autoupdate). The feed's format, size limit, download and plain notes are `UpdateFeed` and `UpdateDownload` in `packages/FoundationUtils`, shared with Windows and Linux (APP-M4a). The installer's extractor is `buildbox/sparkle2/Extraction.swift`.
 
 States `AppUpdateLoadingState`: `nonInited, initializing, loading(item,cur,total), unarchiving, readyToInstall, installing, uptodate, failed`. `enum AppUpdater` owns the shared state: `driver` (the current Sparkle driver; only it writes state), `staged` (a newer update staged over a ready one: `promote`, `drop`, `cancelStaged`) and `update(_:)`. `updaterSource` is `.internal(context)` / `.external(context?)`, compared by context identity (`UpdaterSource.isSame`); `checkForAppUpdates` runs the 20-minute re-check.
 
@@ -2095,7 +2114,7 @@ Invariants:
      - the result is moved into the empty update folder and gets checks 4–6 of U6.
   5. Every failure, download or extraction, steps down one rung: delta → ARM64-filtered archive → plain arm64 archive → universal. A failed delta marks its version in `telegram.updater.noDeltaVersions` and falls back through `failedToApplyDeltaUpdate`, so a later re-check doesn't offer it again. An archive falls back through the persisted per-version marks `telegram.updater.plainArm64Versions` and `telegram.updater.universalOnlyVersions`. All three are dropped as in U7.
 
-- U9: feed authentication in the Sparkle 2 updater. `ExternalUpdateDriver.prepareFeed` assigns each HTTP or channel request a generation. Both transports pass bytes to `receiveFeed`; on a utility queue `SignedUpdateFeed.content` validates the exact XML bytes against the pinned Ed25519 key before `SUAppcast` can parse them. The result returns to main only while its generation is current. Replacing the request, aborting it, or consuming its result invalidates the generation; late transport errors and verification results cannot change a later check. A signature failure follows the existing failed/staged-drop path and cannot publish items or release notes. Release notes use `plainUpdateText`, without the HTML importer. On macOS 10.13/10.14 the verifier calls the fork's Ed25519 implementation through the `TelegramUpdateBridge` Objective-C class (`buildbox/sparkle2/Bridge.m`), found by name at run time; on 10.15+ it uses CryptoKit. `UpdateFeedDownload` bounds HTTP receipt to 8 MiB before appending each chunk, regardless of `Content-Length`, and rejects an oversized declared length before accepting the body. Its serial delegate queue and lock allow one completion; success, error and cancellation invalidate the session and release buffered bytes and the completion. Local feeds are read in bounded chunks from a regular, non-symlink descriptor. Tests: `tools/tests/update-lab/test_feed.py`, `test_ingress.py`, `test_archive_signatures.py` and `SelectionTests.swift` (both transports, cancellation and delegate lifetime, size boundaries, missing/false lengths, stale failures, valid and malformed signed XML, wrong/missing/tampered signatures, delta EdDSA selection, release notes). The production driver now implements `SPUUpdaterDelegate` and `SPUUserDriver`. Verified bytes are stored under `$TMPDIR/tg-updater` and parsed by the fork before the same signed feed is passed to `SPUUpdater`.
+- U9: feed authentication in the Sparkle 2 updater. `ExternalUpdateDriver.prepareFeed` assigns each HTTP or channel request a generation. Both transports pass bytes to `receiveFeed`; on a utility queue `SignedUpdateFeed.content` validates the exact XML bytes against the pinned Ed25519 key before `SUAppcast` can parse them. The result returns to main only while its generation is current. Replacing the request, aborting it, or consuming its result invalidates the generation; late transport errors and verification results cannot change a later check. A signature failure follows the existing failed/staged-drop path and cannot publish items or release notes. Release notes use `UpdateFeed.plainText`, without the HTML importer. On macOS 10.13/10.14 the verifier calls the fork's Ed25519 implementation through the `TelegramUpdateBridge` Objective-C class (`buildbox/sparkle2/Bridge.m`), found by name at run time; on 10.15+ it uses CryptoKit. `UpdateDownload` bounds HTTP receipt to 8 MiB before appending each chunk, regardless of `Content-Length`, and rejects an oversized declared length before accepting the body. Its serial delegate queue and lock allow one completion; success, error and cancellation invalidate the session and release buffered bytes and the completion. Local feeds are read in bounded chunks from a regular, non-symlink descriptor. Tests: `tools/tests/update-lab/test_feed.py`, `test_ingress.py`, `test_archive_signatures.py` and `SelectionTests.swift` (both transports, cancellation and delegate lifetime, size boundaries, missing/false lengths, stale failures, valid and malformed signed XML, wrong/missing/tampered signatures, delta EdDSA selection, release notes). The production driver now implements `SPUUpdaterDelegate` and `SPUUserDriver`. Verified bytes are stored under `$TMPDIR/tg-updater` and parsed by the fork before the same signed feed is passed to `SPUUpdater`.
 
 The DEBUG update lab additionally observes `ready → held until quit → install`, `ready 101 → rejected staged feed → install 101`, and `install → launch installed 101`. These controls only run with `TG_UPDATE_ARCH_LAB`; they do not alter release transitions. Both baseline and candidate compile the same lab controls around their respective updater implementations. `tools/tests/update-lab/test_runner.py` checks lifecycle evidence, runtime evidence, budget failures and cleanup after observer errors. `test_ingress.py` exercises the real internal driver accepting signed channel bytes and rejecting unsigned ones with fixture network results. Round 5 adds separate `host 100 with framework 1.21 or 2.9.6 → signed archive/feed → installer callback → installed 101 loading framework 2.9.6` transitions in `migration.py`, with `test_migration.py` checking runtime requirements and isolated framework construction. The old-client transition uses the unchanged baseline harness; the modern transition uses the production user driver. Round 7 gives the modern feed an HTTPS enclosure and redirects its download through `willDownloadUpdate` to a regular, nonsymlink fixture under `$TMPDIR/tg-updater`; `test_migration_transport.py` tests the fork's parser and this delegate handoff. The legacy transition retains its local enclosure. The runner now builds the candidate from the production Sparkle 2 project and updater source. Its modern installation transition uses the deploy worktree’s `versions` and `sign_update` output, with a test Ed25519 key. Both runtime evidence and the paired performance budgets remain mandatory. Signed execution is pending the night driver.
 
@@ -2127,6 +2146,22 @@ Transition table:
 | install | readyToInstall | installing | `appUpdateInstall`, `ExternalUpdateDriver.install` |
 
 Account changes replace the network settings subscription in `ApplicationServices.observeUpdater`. Its five-second delay and source selection also apply to sign-in. Crash recovery uses `resetUpdater`.
+
+#### APP-M4a. App updater on Windows and Linux — `packages/FoundationUtils/Sources/AppUpdates`
+
+`AppUpdater` reports `checking → upToDate | downloading(item, received) → preparing → ready`, or `failed`. One check runs at a time on its own queue. A later check that fails or finds nothing keeps `ready`; a newer build replaces it. Nothing in the feed is parsed before its Ed25519 signature is checked, and nothing is unpacked before the length and the signature of the archive are.
+
+`UpdateInstallation` keeps everything in `.telegram-update` inside the app's folder, so each replacement is a rename on one disk. `prepared.json` names the files of a ready update. `journal.json` exists only while files are replaced (`replacing`) or the new build hasn't shown its window yet (`starting`). Only the copy that holds the lock (`claim`) checks, prepares, replaces or recovers. New files and the journal are flushed to the disk before the first rename, and the journal and `old` stay until every old file is back.
+
+| Event | From | To | Code |
+|---|---|---|---|
+| update unpacked | — | `prepared.json` | `prepare` |
+| install after exit | prepared | the app starts itself with `--install-update` and ends | `installAfterExit` |
+| the lock is free | prepared | `replacing`: the old files move to `old`, the new ones into place, the program last | `replaceAndRestart`, `replace` |
+| every file is in place | replacing | `starting`, the new build starts | `replace` |
+| the new build shows its window | starting | no journal, `started` names the build | `confirmStart` |
+| the new build ends or stays silent for a minute | starting | the old files are back, the build is in `refused.json` and is not offered again | `replaceAndRestart`, `restore` |
+| the computer stopped in between | replacing | the old files are back at the next start | `recover` |
 
 #### APP-M5. Mini app page / browser — `packages/WebAppUI`
 
@@ -2198,9 +2233,9 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 
 `ModelPreviewStoreTests` also covers withdrawal of abandoned offscreen imports (service imports 7 → 2 for one visible model behind five abandoned ones), an immediate re-request joining a running import, transient versus final failures, and the byte-bounded model cache.
 
-#### APP-M8. Sleep/wake and presence — `Telegram-Mac/account/SharedWakeupManager.swift`, `AppDelegate.swift:1299-1333`
+#### APP-M8. Sleep/wake and presence — `packages/TelegramContext/Sources/TelegramContext/AccountPresence.swift`
 
-`isSleeping` (`:49-53`) drives `updatePeerPresence` (`AppDelegate.swift:1327-1333`) and per-account `shouldBeServiceTaskMaster` (`:99-116`). `updateAccounts` (`:172-186`) unconditionally sets `.always` and runs on every `inForeground` emission, which `AppDelegate` refreshes every 5 s (`AppDelegate.swift:1308-1311`, `:1332`). Invariant: `isSleeping` iff the system/displays are asleep. Wiring defect: APP-B8.
+`AccountPresence` follows the accounts of `OpenAccounts` on every platform. Every opened account keeps its connection (`shouldBeServiceTaskMaster`) unless the system or its displays sleep. The primary account and an open support account are online while the app is active, not hidden and not locked, and the last input is less than 30 s old. The state is read again and set on every account when the app becomes active, resigns or hides, when the lock or the sleep state changes, and every 5 s.
 
 #### APP-M9. Crash marker / recovery — `packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI`, `AppDelegate.swift:1408-1440`
 
@@ -2220,7 +2255,7 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 | Passcode released | `locked(primary)` → `main(primary)` or `signIn` | Resume without reinstalling the account. |
 | Login account changed | Preserve the primary | `presentSignIn` closes the old modal and shows the new one if present. |
 
-`ApplicationServices` owns app observers, appearance, presence polling and the replaceable updater subscription. `stopServices` disposes app and account subscriptions at termination. Each `AuthorizedApplicationContext` owns its per-account subscriptions. Run `python3 -B tools/tests/app-lifecycle/run.py` for the offscreen transition tests and `python3 -B tools/tests/passcode-integration/run.py --launch` for cold launch, migration, lock models and local wipe.
+`ApplicationServices` owns app observers, appearance and the replaceable updater subscription. `stopServices` disposes app and account subscriptions at termination. Each `AuthorizedApplicationContext` owns its per-account subscriptions. Run `python3 -B tools/tests/app-lifecycle/run.py` for the offscreen transition tests and `python3 -B tools/tests/passcode-integration/run.py --launch` for cold launch, migration, lock models and local wipe.
 
 #### APP-M10a. Launch window reveal — `AppDelegate.swift` (`hideWindowUntilLaunchContent`, `revealLaunchWindow`)
 
@@ -2326,7 +2361,7 @@ Regression coverage: `AgentHarnessAppTests/KeepMacAwakeTests.swift` covers defau
   - With no window to put a lock screen on, it reports unlocked; the first emission is also `false` then, so nothing flickers.
   - Logging out from a lock screen sets a `loggedOut` promise when the logout completes, which releases the lock and closes the lockers.
 
-  Regression tests: `PasscodeLockStateTests`. The wiring in `SharedNotificationManager` is in the app target and has no unit test.
+  Regression tests: `PasscodeLockStateTests`. The wiring in `AppLock` has no unit test.
   - A window whose Loom lock screen can't be built (`PasscodeLockController(...)` returns nil) is not a window without a lock: it appends `.single(false)`, so the app stays locked with that window hidden rather than unlocking (source check in `PasscodeLockFlowTests`).
 - Evidence, path (a): logout from the lock screen
   1. Lock created per context with `unlocked = ValuePromise(false)` (`SharedNotificationManager.swift:213-223`); the unlock signal is `combineLatest(doneValues)` → `false` only when some controller reports `true` (`:226-233`).
@@ -2447,7 +2482,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 - **Status: FIXED.** The step requests now go through one `stepRequestDisposable` instead of `_ =`: code and word verification, email setup verification, password and sign-up. Leaving the step disposes it, so a late result never runs its handler. That covers "edit number", confirmed Back, Back that removes the auth, and a new `sendCode`. No unit test: the requests need an `UnauthorizedAccount`, and the controller has no seam for them.
 
 #### APP-B8. Sleep/wake observers are wired backwards
-- **Status: FIXED.** `willSleepNotification` now goes to `receiveSleepNote` and `didWakeNotification` to `receiveWakeNote`, matching the screen notifications. No regression test: the wiring is in the app target, which has no test target.
+- **Status: FIXED.** `willSleepNotification` now goes to `receiveSleepNote` and `didWakeNotification` to `receiveWakeNote`, matching the screen notifications. The wiring is in `AccountPresence` now, and `AccountPresenceTests` covers it.
 - **Impact: Low** (mostly masked) — at system wake `isSleeping` becomes `true` and every account is set to `shouldBeServiceTaskMaster = .never`; on system sleep it becomes `false`/`.always`. The network part is overwritten within 5 s by `updateAccounts` (`SharedWakeupManager.swift:172-174`, triggered by the 5-second presence timer `AppDelegate.swift:1308-1311`). But if `screensDidWake` arrives before `didWake`, `isSleeping` stays `true` after wake and presence reports offline (`AppDelegate.swift:1329`) until the next display sleep/wake.
 - **Confidence: CONFIRMED wiring; PLAUSIBLE user-visible impact** (depends on the OS's notification order)
 - Evidence: `SharedWakeupManager.swift:60-61` registers `receiveWakeNote` for `willSleepNotification` and `receiveSleepNote` for `didWakeNotification`, while `:64-65` registers the display notifications correctly. Handlers: `:99-116`.
@@ -2479,7 +2514,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 
 #### APP-B12. External actions run behind the passcode lock screen
 - **Impact: High** — with Telegram locked by its passcode, anyone who can open a URL on the Mac (a web page, another process, `open tg://…`) acts on the locked account: `tg://resolve?domain=<bot>&start=<payload>` opens the bot chat behind the lock screen and, for a bot with history, sends `/start <payload>` (`ChatInterfaceInteraction.invokeInitialAction`); other links open chats (marking messages read), check invite links, or apply a proxy. A notification's quick reply sends a message, a notification click navigates, and a Spotlight result navigates or switches accounts, all without the passcode.
-- **Status: FIXED.** `SharedNotificationManager` owns a `PasscodeLockDeferral` (`packages/FeatureScreensUI/Sources/FeatureScreensUI/Portable/PasscodeLockState.swift`) that follows `passcodeLock` in `updateLocked`. While locked, `AppDelegate.processURL`, `AppDelegate.processSpotlightAction` and `UNUserNotifications.activateNotification` hand their action to `deferUntilPasscodeUnlock` and only bring the window (and its lock screen) forward. After the correct passcode or Touch ID, the latest deferred action runs once, as a cold start with a passcode already did for links. A bot `start` link received while locked opens the bot with a Start button and never sends `/start` by itself, as iOS does for every bot link (`ChatInitialActionBehavior.interactive`; links opened while unlocked keep the macOS rule of starting automatically when the chat has history). A notification reply typed while locked is not sent; unlocking opens its chat. Logging out from the lock screen discards the deferred action. Notifications posted while locked no longer offer a reply button for groups either (`hasReplyButton` ignored the lock for groups and supergroups). Regression tests: `PasscodeLockDeferralTests`, `ChatBotForumControlsTests` (interactive start). The wiring in the app target has no unit test.
+- **Status: FIXED.** `SharedNotificationManager` owns a `PasscodeLockDeferral` (`packages/FeatureScreensUI/Sources/FeatureScreensUI/Portable/PasscodeLockState.swift`) that follows `passcodeLock` in `updateLocked`. While locked, `AppDelegate.processURL`, `AppDelegate.processSpotlightAction` and `UNUserNotifications.whenUnlocked` hand their action to `deferUntilPasscodeUnlock` and only bring the window (and its lock screen) forward. After the correct passcode or Touch ID, the latest deferred action runs once, as a cold start with a passcode already did for links. A bot `start` link received while locked opens the bot with a Start button and never sends `/start` by itself, as iOS does for every bot link (`ChatInitialActionBehavior.interactive`; links opened while unlocked keep the macOS rule of starting automatically when the chat has history). A notification reply typed while locked is sent after the unlock, unless a later link, click or reply replaced it. Logging out from the lock screen discards the deferred action. Notifications posted while locked no longer offer a reply button for groups either (`hasReplyButton` ignored the lock for groups and supergroups). Regression tests: `PasscodeLockDeferralTests`, `ChatBotForumControlsTests` (interactive start). The wiring in the app target has no unit test.
 - Evidence: `processURL` checked only for an authorized context before `execute(inapp:isExternal:)`; `processSpotlightAction` and `activateNotification` had no lock check; `SharedNotificationManager` set `hasReplyButton = !screenIsLocked` and then overwrote it with `canSendMessage` for groups.
 
 #### Latent / noted (not reachable bugs today)
@@ -3018,6 +3053,8 @@ The wallet reset is unchanged from before: the in-app Log out calls `resetWallet
 
 Tests: `LocalWipeTests` in `python3 tools/tests/passcode-integration/run.py` (synthetic profile folders and the in-memory keychain).
 
+The marker, the shred and the launch wipe are `submodules/BuildConfig/Sources/LocalWipe.swift`, the same on every system; the wipe lock stays in the Mac app. On Linux and Windows `StartFolder` holds the folder's lock instead and keeps that file. It erases only the default folder or one that was empty when Telegram first used it, and a wipe that fails ends the start with a message.
+
 ### Assistant access and storage
 
 LocalAgent access starts unavailable until authoritative passcode state arrives; the passcode state is evaluated right after bootstrap and then every 10 seconds. It is closed while Telegram is passcode-locked. A macOS screen lock closes it only when Telegram has a passcode or the "Lock When the Mac Locks" setting is on (table below); without a passcode the agent keeps working on a locked Mac by default. The screen state is read from the login session at launch (only a reported screen lock or a missing session counts, not a session that is merely off the console), and a fast user switch away counts as a screen lock; when the session becomes active again the screen state is rechecked every second for 30 seconds, and `com.apple.screenIsUnlocked` always unlocks. Each operation captures the lock generation and dispatcher lifetime. Locking and unlocking invalidate every old operation permanently. Detaching a background account revokes that account's dispatcher. An account switch stops the service, which revokes the open account's and every background account's dispatcher, so their queued and running actions end; it no longer advances the shared lock generation, so assistant chat requests and other work authorized only by the lock state keep running across the switch. Assistant chat streaming requests also hold their account's gate: when an account leaves the active accounts, or on logout from the lock screen (all accounts), that gate is revoked, held messages for it are dropped, its chats are forgotten and its call listeners detach; a later login of the same account gets a fresh gate. A fast user switch away passcode-locks Telegram like a screen lock. An action result is completed once: after its body is written, a lock no longer aborts reading the answer, and a lock error replaces the payload only when the transport failed before an answer. Confirmations, queued UI work, batches, streaming responses and IPC delivery recheck the same authorization. An already accepted server mutation cannot be undone; its stale response and queued follow-ups are suppressed.
@@ -3051,7 +3088,7 @@ The hook outbox pauses while locked, resumes after unlock and does not spend ret
 
 Assistant messages from the agent that arrive while storage is locked are held in memory, acknowledged as queued rather than delivered, and written after unlock, one per main-thread turn; they are lost if Telegram quits while locked. At most 200 messages or 64 MB are held; beyond that the harness gets the passcode-locked error instead of `queued`. Held messages carry their account, and a message that arrives while earlier ones are still waiting is queued behind them. The harness drops a refused agent message at once and a refused chat message after a few minutes, so refusing them while locked would lose them.
 
-A call listener holds its account context weakly and resolves the account's chats by account id when it delivers, so switching accounts away and back keeps its notes; it detaches only when the account leaves the active accounts or is logged out from the lock screen, and then drops deferred transcription, delivery and journal writes with the call's audio, and creates no chats for that account. Each call has its own encrypted journal (`call-in-progress-<id>.json`); launch recovery reads all of them and the old `call-in-progress.json`, skipping journals of calls still running. A lock while a request body is being written is reported as the passcode lock, so a deferred chunk is kept. Call audio for call notes and live transcripts is recorded into `assistant-call-audio/<pid>-<id>/call-<id>` (0700) under the temporary directory. Launch removes folders of dead processes and legacy `ai-assistant-call-*`/`ai-assistant-live-*` folders untouched for ten minutes, termination removes this process's folder, and a lock removes every call folder no listener still owns. Transcription and usage uploads send nothing while locked: call chunks wait on disk until unlock, a request a lock interrupts is deferred rather than counted as a failure, and usage events stay buffered. A call that ends while locked keeps its chunks and encrypted journal; after unlock the remaining chunks are transcribed and the transcript is handed to the agent, and only then are the chunks and journal removed (the journal stays if the prompt could not be stored, so launch recovery retries it). Live transcripts resume deferred chunks after unlock while the call lasts; chunks still deferred when it ends are dropped with a visible note.
+A call listener holds its account context weakly and resolves the account's chats by account id when it delivers, so switching accounts away and back keeps its notes; it detaches only when the account leaves the active accounts or is logged out from the lock screen, and then drops deferred transcription, delivery and journal writes with the call's audio, and creates no chats for that account. Each call has its own encrypted journal (`call-in-progress-<id>.json`); recovery reads all of them and the old `call-in-progress.json` at launch and after each unlock, skipping journals that a call or a recovery of the same launch has already taken. A lock while a request body is being written is reported as the passcode lock, so a deferred chunk is kept. Call audio for call notes and live transcripts is recorded into `assistant-call-audio/<pid>-<id>/call-<id>` (0700) under the temporary directory. Launch removes folders of dead processes and legacy `ai-assistant-call-*`/`ai-assistant-live-*` folders untouched for ten minutes, termination removes this process's folder, and a lock removes every call folder no listener still owns. Transcription and usage uploads send nothing while locked: call chunks wait on disk until unlock, a request a lock interrupts is deferred rather than counted as a failure, and usage events stay buffered. A call that ends while locked keeps its chunks and encrypted journal; after unlock the remaining chunks are transcribed and the transcript is handed to the agent, and only then are the chunks and journal removed (the journal stays if the prompt could not be stored, so the recovery of the next launch retries it). If its agent is removed in Telegram before the notes are handed over, they go to the main chat. Live transcripts resume deferred chunks after unlock while the call lasts; chunks still deferred when it ends are dropped with a visible note.
 
 Assistant storage derives separate authenticated encryption keys from the unchanged database key and account-relative directory. Format 2 authenticates the version marker and the file's account-relative path (a damaged copy binds to its original name), so files cannot be swapped; format 1 files still read without being rewritten, and the background migration pass after bootstrap or unlock re-encrypts them to format 2 keeping their modification time. Legacy files migrate through verified atomic replacement. A directory whose migration finished gets a `.assistant-migrated` marker; plaintext found there afterwards is an authentication failure and is never migrated over good data. Migration removes leftover `.encrypted-*` staging files and runs once per directory per process. Missing keys and authentication errors block writes, deletes and conversation-ID reuse instead of replacing existing content with empty state. Pending history writes retry after unlock. Known assistant directories of unopened accounts migrate in the background after bootstrap. Decrypted attachment caches are temporary and removed on lock, termination or replacement of the profile key. Legacy failed-request preferences migrate into a verified encrypted profile archive; importing an accountless request requires explicit destination-account confirmation and restores it into the composer without sending. Recoverable storage failures are visible in the assistant UI; unlock retries unavailable stores, and an open chat restores its purged attachments and voice messages again after unlock. Assistant-owned MediaBox copies are evicted on lock/quit, while encrypted originals are retained. Storing an assistant copy tracks its resource ID (`MediaBox.trackResourceStorage`): the ID enters the journal in the media directory's hidden `.purge-journal` folder (out of Clear Cache and size-based cleanup), and every guarded `<id>.<ext>` hard link (Quick Look opens images through `completedResourcePath`) and cached or short-lived representation written for it records its path in memory. Eviction calls `MediaBox.purgeResourceStorage`, which never blocks or scans on main: it invalidates only those resource IDs' write generations and records them in the journal; on the data queue it cancels their representation and file contexts (MediaBox holds a file context's only strong reference, so dropping it stops every fetch), waits only for writes admitted before that generation and unlinks the complete file, `_partial`, `.meta` and every recorded path of each ID still suspended at that generation. A purged ID is untracked, so storing it again journals it again; the purge then notifies status subscribers of the purged IDs on the status queue and drops from the journal only IDs still suspended at its generation and not tracked again, and only its own instance's entries (a scanning purge also drops abandoned ones). Lock and quit need no directory scan; quit waits for that step at most 3 s in total. A directory scan of the media, `cache/` and `short-cache/` directories runs only as a utility-priority backstop: at the next main-process launch for abandoned journal entries (each entry carries the owner's pid, process start time and MediaBox instance; an entry is abandoned when that pid no longer runs a process with that start time, when it is this process but the instance is no longer alive, or when it uses an older format) and for the launch sweep of assistant attachments from older builds. It matches `<id>.<suffix>` (any suffix without whitespace or `/`, or an alphanumeric extension of at most 8 characters when the ID contains a dot) and cache entries whose name before any colon is `<id>` or `<id>_partial`; for IDs that are a prefix of another resource's ID followed by `.` or `:` it can also remove that resource's links or cached representations, which is acceptable because only assistant IDs (`telegram-local-file-N`) are journaled. The journal is read and rewritten under an `flock`, so instances do not drop each other's IDs; unreadable lines are logged and dropped. Restore re-materializes an ID that is suspended even if its file is still visible. Writes are fenced per resource: suspension waits only for that ID's active writes, and unrelated resources never wait on I/O. Queued writes and hard-link creation, `<id>.<ext>` included, recheck the captured generation before disk mutation; a suspended resource gets no link or path, and unlock cannot revive stale work. Fresh authorized materialization resumes the resource, and a purge still pending then skips it.
 
@@ -3074,11 +3111,24 @@ A loaded contents is kept while it is the current conversation, written to by a 
 | Released, alive | `contents(id)` | — | Same object back to the strong table |
 | Released, alive | Last holder lets go | — | Deinit (never with unsaved records, see the unsaved hold) |
 | Any | AI storage unlocks (`setLocked(false)`) | — | Flush every history saver, then post `didUnlock`; `reloadIfUnavailable()` also flushes its file's saver before reading, so a contents opened while locked reloads the writes made during the lock |
-| Held or released | Delete, prune, fresh-chat cleanup, temporary discard | — | Remove from both tables, then remove its files |
+| Held or released | Delete, prune, fresh-chat cleanup, temporary discard | — | Remove from both tables, then remove its files. The tab, the floating assistant and the screens that remember the chat forget it |
 
-Launch: `init` reads only `conversations.json` (titles, previews, unread) and starts `AIAssistantHistory.probe` on a utility queue for every non-temporary conversation (blank, empty, and for regular chats whether an interrupted turn, running task or live loop needs its contents). The probe answers seed the stored blank/empty answers only for conversations not created, deleted or reloaded since the probe started. Then the launch fresh chat is chosen exactly as before (reuse the newest blank chat without a project, discard other blank chats, resetting the harness for the unloaded ones), unless the user already picked or opened a chat (`select`, `open`, a notification click) or a chat is on screen (any loaded contents with viewers); the floating assistant's window attach settles first, before it reads its stored conversation (`AIAssistantLaunchChat`). Regular chats that need attention are loaded so their turns resume as before. `current`, the sidebar and the floating assistant settle the fresh chat synchronously if they need it before the probe returns, and pruning requested by the tab during the probe runs after it.
+Launch: `init` reads only `conversations.json` (titles, previews, unread) and starts `AIAssistantHistory.probe` on a utility queue for every non-temporary conversation (blank, empty, and for regular chats whether an interrupted turn, running task or live loop needs its contents). The probe answers seed the stored blank/empty answers only for conversations not created, deleted or reloaded since the probe started. Then the launch fresh chat is chosen (reuse the newest blank chat without a project, discard other blank chats, resetting the harness for the unloaded ones), unless the user already picked or opened a chat (`select`, `open`, a notification click) or a chat is on screen (any loaded contents with viewers); the floating assistant's window attach settles first, before it reads its stored conversation (`AIAssistantLaunchChat`). Regular chats that need attention are loaded so their turns resume as before. `current`, the sidebar and the floating assistant settle the fresh chat synchronously if they need it before the probe returns, and pruning requested by the tab during the probe runs after it.
 
-Tests: scratch XCTest lab compiling the real `AIAssistantLoadedChats.swift`, `AIAssistantHistoryProbe.swift`, `AIAssistantHistory.swift` and `AIAssistantEncryptedStorage.swift` against stub modules (`AIAssistantLoadedChatsTests`, `AIAssistantLoadedChatsControlTests`, `AIAssistantHistoryProbeTests`, `AIAssistantReleaseHoldsTests`: lock-time writes are never released and survive reopen, a chat opened while locked reloads them on unlock, reload flushes a pending write first, the retry hold, the launch-chat decision).
+Which chats exist is decided in the portable target `AssistantRules`; `AIAssistantChats` passes the facts in and carries out the edits that come back.
+
+| Event | Rule (`AssistantChatList`, `AssistantGroupList`) |
+|---|---|
+| New chat, launch | Reuse the newest blank chat of the project. A chat with an attachment or an unread report is not blank. A blank chat that another place shows (the window, the floating assistant, an editor) is never removed, and reused only while it has nothing in it. The assistant of a screen never takes a chat that is on screen elsewhere |
+| Sidebar opens | One blank chat stays for every project, and all that are on screen |
+| Temporary chat | It goes when it is neither current nor on screen. A new one replaces only the one of its own place |
+| Chat deleted | Every place that showed it gets another chat |
+| Groups loaded | Every group has a chat, chats of groups that are gone become ordinary, removals that Dictator has not confirmed are sent again |
+| Group saved | Only this group is touched; without a loaded list nothing is known about the others |
+| Groups not loaded | Again after 2, 4, 8, 16, 32 and 60 s; a reconnect starts the pauses again |
+| Event with a chat key | The chat with exactly this key, else the general chat. For the key of a temporary chat that is gone only messages go there, progress is dropped |
+
+Tests: `python3 tools/test-linux-parsers AssistantRulesTests` for the rules; scratch XCTest lab compiling the real `AIAssistantLoadedChats.swift`, `AIAssistantHistoryProbe.swift`, `AIAssistantHistory.swift` and `AIAssistantEncryptedStorage.swift` against stub modules (`AIAssistantLoadedChatsTests`, `AIAssistantLoadedChatsControlTests`, `AIAssistantHistoryProbeTests`, `AIAssistantReleaseHoldsTests`: lock-time writes are never released and survive reopen, a chat opened while locked reloads them on unlock, reload flushes a pending write first, the retry hold, the launch-chat decision).
 
 ### Mini App secrets
 
@@ -3606,14 +3656,17 @@ Since [#760](https://github.com/TelegramMessenger/telegram-macos/issues/760), `M
 | Step parked | `supply` with the same offset and no more bytes than asked | Continue where the decoder stopped. Another offset or a longer reply is refused; missing bytes are a failed read. |
 | Step parked | `close` | Wake the thread with a failed read, wait for it, and return the decoder's memory and place. |
 | Stream (helper) | 16 frames not released | Answer `busy`. Releases travel with the next read or seek, or alone after 50 ms without one. |
+| Film (FFmpeg helper) | The next picture needs more memory than is free | Close the decoder, give back everything it reserved, keep the picture's time and place in the file, and answer `busy`. The next read reserves the full amount in one step, opens the decoder at the key picture before that place and goes on with that picture; one read skips at most 16 large pictures. A film whose place a seek can't find again keeps its decoder and its memory while it waits: an MPEG transport stream, an MP4 of several pieces out of order, a film that begins before zero. |
+| Film (FFmpeg helper) | A film whose pictures were converted to 4:2:0 ends | Close the decoder and give back everything it reserved. A seek and a read open it again. Any other film and a transport stream keep their memory until they are closed. |
+| Film (FFmpeg helper, not on the Mac) | A film of more than 1280 × 720 in H.264, HEVC, VP9 or AV1 opens | Decode on as many threads as there are processors, up to four. The memory of the threads is reserved with the film's. A film gives up threads, down to one, until it and its output fit into 390 MiB and into what is free, so there is still room for another 720p film. |
 | Stream (client) | A step is running | No second one starts. Closing waits for its answer, then sends `close`; the stream's place is free once that is acknowledged. |
 | Stream (client) | A read was delivered | Decode one answer ahead, for video and for sound files up to 64 KiB. A seek or a lost helper discards it. |
 | Stream (client) | Its request crashed the helper or exceeded the time limit | Fail as poisoned, record the file and stop every other stream of the same file from reopening. |
-| Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. |
+| Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. An open that is answered `busy` is asked again after 100 ms and is no attempt. |
 | Client | The active helper is lost and the standby is warm | Swap them, move the streams over and warm the other one. |
 | Client | A reply has a wrong shape, an unknown status, an invalid surface or values out of range | Fail that stream as an invalid reply and close its decoder. |
 
-Tests: MediaDecodeClientTests (scripted and hostile helpers), MediaDecodeHelperTests (the real decoder over the transport), MediaDecodeMessagesTests, and the signed harness in `packages/PlatformMac/Harness/IsolatedXPC`, which kills both helpers while a video plays.
+Tests: MediaDecodeClientTests (scripted and hostile helpers), MediaDecodeHelperTests (the real decoder over the transport), MediaDecodeFilmsTogetherTests (films that share the helper's memory), MediaDecodeMessagesTests, and the signed harness in `packages/PlatformMac/Harness/IsolatedXPC`, which kills both helpers while a video plays.
 
 
 ### Media-c round 2 review follow-up
@@ -3992,7 +4045,7 @@ These are lab-only transitions shared by the unchanged beta and isolated inputs.
 | Owner reserves output surfaces | Pool allocation or frame lease | Draw on the owner's headroom first; the owner is charged max(headroom, surfaces in use). Only surfaces beyond the headroom compete for the shared budget, so every admitted stream can always hold six frames. Unused headroom counts as pending for the resident-memory check. Releasing working memory releases the headroom. |
 | Stream admission | Client prepare or service open | Both the client admissions and the service stream budget keep 4 of the 64 slots for audio; video and thumbnails stop at 60. |
 | Client read | Service or reader reports `busy` | Prefetch, read-ahead, frame-source tracks and chunk readers retry with jittered exponential backoff (1–2 ms doubling to 32 ms), resetting on the next non-busy result. Generation, close and failure checks are unchanged. |
-| `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens with jittered backoff from 10 ms to 200 ms for at most 10 s. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
+| `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens and a `busy` first read with jittered backoff from 10 ms to 200 ms for at most 10 s together. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
 | File input identity | Same file opened again | Reuse the content SHA-256 identity from a 64-entry LRU keyed by device, inode, size, mtime and ctime. The identity is stored only when the file's stat signature is unchanged after hashing; any change misses the cache and rehashes. |
 
 Measurements with the review harnesses (Apple Silicon, H.264 fixtures, six streams holding six frames): hardware working reservation per stream 720p 32.0 → 5.8 MiB, 1080p 65.8 → 10.0 MiB, against measured helper footprints of 5.6 and 10.3 MiB including output frames; software reservations are unchanged. A refused open costs 0.06–0.07 ms CPU and 2 input reads instead of 0.8–3.4 ms and 3 reads (480p–1080p). The budget simulation now admits 27 hardware 720p streams and grants 135 of 135 output surfaces, instead of 13 streams with 1 of 65 surfaces. Regressions: `MediaDecodeResourcesTests` (headroom, shrink/growth refusal, audio slots) and `MediaDecodeAdmissionTests` (backoff bounds, starved prefetch and read-ahead retry counts, pre-probe refusal and hardware shrink on the H.264 fixture). Hardware-to-software runtime fallback growth has no fixture; it is covered only by the budget refusal test.
@@ -4079,9 +4132,9 @@ Regression coverage: `DocumentContactPrefetchTests`, `DocumentContactBoundaryTes
 | Running | `connectionLost`, a helper that fails to start, a full queue or a cancel | Complete with nil and blame nothing; the same input may run again |
 | Any request | Cancellation | Suppress callbacks at once. Recognition and lifting stop in the helper; a PDF, text or contact request that already runs finishes there, so a cancel never costs a warm helper |
 | Service parsing | Fatal signal | Record the marker of the request whose thread crashed and end; no in-process fallback |
-| Poison memory cache full | New culprit | Evict only the 4096-entry memory cache; SQLite retains every exact digest; indexed memory-miss lookup keeps live clients coherent; migrate legacy `poison-v1.bin` entries once and delete that file after they persist (it stays only while the store is unavailable), so the per-build reset also forgets them; retry transient failed writes |
-| Poison store unavailable, including initialization | Cache miss or failed write | Retain storage path, close partially initialized SQLite handles and reopen on subsequent access. Busy or locked lookups retry twice (100 ms busy timeout each) and then treat the input as unknown-but-allowed; any other unknown result is also allowed. Process-local poison, keys already loaded into memory and failed writes kept as volatile poison remain terminal. Before: `contains` returned `store.contains(key) != false`, so any SQLite error refused every document |
-| Poison store damaged | `SQLITE_CORRUPT`/`SQLITE_NOTADB` at open or lookup, or a symlink at the store path | Delete the store and its journal/WAL/SHM files once per store instance (a symlink is unlinked, never followed) and recreate it; the build reset then runs on the new file. `DocumentPoisonRecoveryTests` cover a corrupt file, a symlinked store and a busy store |
+| Poison memory cache full | New culprit | Evict only the 4096-entry memory cache; the list on disk (`poison-v1.bin.keys`, one digest after the other, at most 1 MB) retains the newest 32,767 digests; a memory miss reads the list again when its file version changes, which keeps live clients and running copies of the app coherent; every reader and writer locks the directory, so a check waits for a crash that is written at that moment; migrate legacy `poison-v1.bin` entries once and delete that file after they persist (it stays only while the store is unavailable), so the per-build reset also forgets them; retry transient failed writes |
+| Poison store unavailable, including initialization | Cache miss or failed write | Leave the list alone and read it again on the next access. Until then the input is unknown-but-allowed. Process-local poison, keys already loaded into memory and failed writes kept as volatile poison remain terminal |
+| Poison store damaged | A cut list, foreign bytes, or a symlink at the store path | Replace it with a new list in one step (a symlink is replaced, never followed). The SQLite database of older versions is removed at the first start. `DocumentPoisonCoherenceTests`, `DocumentPoisonFileTests` and `DocumentPoisonRecoveryTests` cover a corrupt, cut, blocked and symlinked store on macOS, Linux and Windows |
 | Gallery recognition | Helper failure | Emit uncached no-recognition placeholder; later unrelated requests remain usable |
 | Gallery recognition | Success versus disposal | Accept completion or cancellation once before cache write; suppress late work when cancellation wins |
 | Contact history transition | Uncached received phone | Await exact formatting in fast service before constructing rows; deduplicate numbers, cache successful values with count/TTL bounds, cancel with subscription |

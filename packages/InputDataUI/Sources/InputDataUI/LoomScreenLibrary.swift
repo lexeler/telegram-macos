@@ -3,7 +3,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramCore
-import TelegramTheme
 
 public protocol LoomScreenLibrary: AnyObject {
     func bind(_ screen: inout LoomScreenConfiguration)
@@ -34,6 +33,7 @@ private extension Mirror {
 extension LoomScreenConfiguration {
     public static var layerSources: [String: LoomHostedLayerFactory] = [:]
     public static var missingLibrary: (String) -> Void = { assertionFailure($0) }
+    public static var missingScreen: (String) -> Void = { _ in }
 
     public mutating func adopt(_ other: LoomScreenConfiguration) {
         let opened = self
@@ -86,8 +86,7 @@ enum LoomScreenIndex {
 
     static func load(in root: URL) -> [String: (bundle: URL, header: LoomScreenHeader)] {
         var out: [String: (bundle: URL, header: LoomScreenHeader)] = [:]
-        let bundles = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
+        for bundle in LoomScreenCatalog.bundles(in: root) {
             let manifest = ["Contents/Resources/Loom/", "Loom/"].lazy.compactMap { try? Data(contentsOf: bundle.appendingPathComponent($0 + LoomScreenHeader.manifestName)) }.first
             for header in manifest.flatMap({ try? LoomScreenHeader.headers(manifest: $0) }) ?? [] { out[header.id] = (bundle, header) }
         }

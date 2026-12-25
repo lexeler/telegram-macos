@@ -1,4 +1,3 @@
-#if !os(macOS)
 import Foundation
 @testable import Svg
 import XCTest
@@ -10,7 +9,7 @@ final class SvgColorPictureTests: XCTestCase {
         Data("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \(frame)>\(body)</svg>".utf8)
     }
 
-    private func colors(_ image: SvgImage?) throws -> [[String]] {
+    private func colors(_ image: SvgRasterImage?) throws -> [[String]] {
         let image = try XCTUnwrap(image)
         return (0 ..< image.height).map { row in
             (0 ..< image.width).map { column in
@@ -184,7 +183,7 @@ final class SvgColorPictureTests: XCTestCase {
             ##"<clipPath id="a" clipPathUnits="objectBoundingBox"/><defs><path id="b" fill="none" d="M0 0"## + String(repeating: "h1", count: 5000) + "\"/></defs>" + String(repeating: ##"<g clip-path="url(#a)"><use href="#b"/></g>"##, count: 10),
         ]
         for body in refused {
-            let picture = SvgColorPicture(file(body)), canvas = try XCTUnwrap(SvgCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 18))
+            let picture = SvgColorPicture(file(body)), canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 18))
             XCTAssertNil(picture?.image(on: canvas, scale: 1), String(body.prefix(120)))
         }
         let start = Date()
@@ -202,21 +201,26 @@ final class SvgColorPictureTests: XCTestCase {
         try check("<path fill=\"" + String(repeating: "url(#a) ", count: 50000) + "\" transform=\"" + String(repeating: "scale(", count: 50000) + "\" d=\"M0 0h6v4H0z\"/>" + small, red)
     }
 
-    func testTheDeepestPictureNeedsLittleStack() {
-        let body = String(repeating: "<g opacity=\".9\" clip-path=\"url(#a)\" mask=\"url(#b)\">", count: 60) + "<path d=\"M0 0h6v4H0z\" stroke=\"red\"/><rect width=\"6\" height=\"4\"/>" + String(repeating: "</g>", count: 60)
-        let data = file("<clipPath id=\"a\"><rect width=\"6\" height=\"4\"/></clipPath><mask id=\"b\"><rect width=\"6\" height=\"4\" fill=\"#fff\"/></mask>" + body)
+    func testTheDeepestPicturesNeedLittleStack() {
+        func nested(_ open: String, _ inner: String, _ close: String) -> String { String(repeating: open, count: 60) + inner + String(repeating: close, count: 60) }
+        func chain(_ link: (Int) -> String) -> String { (0 ..< 30).map(link).joined() }
+        let part = ##"<rect width="6" height="4"/>"##, groups = nested("<g>", part, "</g>")
+        let bodies = [
+            ##"<clipPath id="a"><rect width="6" height="4"/></clipPath><mask id="b"><rect width="6" height="4" fill="#fff"/></mask>"## + nested(##"<g opacity=".9" clip-path="url(#a)" mask="url(#b)">"##, ##"<path d="M0 0h6v4H0z" stroke="red"/>"## + part, "</g>"),
+            "<text y=\"3\">" + nested("<tspan>", "a", "</tspan>") + "</text>" + part,
+            chain { "<defs><g id=\"a\($0)\"><use href=\"#a\($0 + 1)\"/></g></defs>" } + "<g id=\"a30\">\(part)</g><use href=\"#a0\"/>",
+            chain { "<clipPath id=\"a\($0)\" clip-path=\"url(#a\($0 + 1))\">\(part)</clipPath>" } + "<rect width=\"6\" height=\"4\" clip-path=\"url(#a0)\"/>",
+            chain { "<mask id=\"a\($0)\"><rect width=\"6\" height=\"4\" fill=\"#fff\" mask=\"url(#a\($0 + 1))\"/></mask>" } + "<rect width=\"6\" height=\"4\" mask=\"url(#a0)\"/>",
+            chain { "<marker id=\"a\($0)\"><path d=\"M0 0h1\" stroke=\"red\" marker-start=\"url(#a\($0 + 1))\"/></marker>" } + "<path d=\"M0 0h6\" stroke=\"red\" marker-start=\"url(#a0)\"/>",
+        ]
+        let files = bodies.map { file($0) } + [Data("<svg xmlns=\"http://www.w3.org/2000/svg\">\(groups)</svg>".utf8)]
         let done = expectation(description: "drawn")
         let thread = Thread {
-            XCTAssertNotNil(SvgColorPicture(data)?.image(scale: 1))
+            for (index, data) in files.enumerated() { XCTAssertNotNil(SvgColorPicture(data)?.image(scale: 1), "\(index)") }
             done.fulfill()
         }
-        #if DEBUG
-        thread.stackSize = 1 << 21
-        #else
-        thread.stackSize = 1 << 20
-        #endif
+        thread.stackSize = 1 << 19
         thread.start()
         wait(for: [done], timeout: 60)
     }
 }
-#endif

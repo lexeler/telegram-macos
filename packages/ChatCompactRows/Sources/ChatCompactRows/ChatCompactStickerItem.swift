@@ -1,7 +1,8 @@
 import LoomCore; import InputDataUI
-import ChatCore
+import ChatCore; import FeatureNavigation
 import ChatDrawnRows
 import ChatHistoryModel
+import ChatMessageContent
 import InlineStickerLayer
 import Foundation; import InputTextView
 import PlatformServices
@@ -130,7 +131,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
             let inset = isBubbled && kind == .bigEmoji ? 0 : layout.bubbleInset
             let available = max(1, blockWidth(width, bubbleInset: inset))
             measureEmoji(available)
-            let size = media.map { ChatCompactRowsHooks.shared.contentSize($0, available) } ?? emoji?.layoutSize ?? .zero
+            let size = media.map { ChatLayoutUtils.contentSize(for: $0, with: available) } ?? emoji?.layoutSize ?? .zero
             measureAuthor(isBubbled ? size.width : available)
             if let bubbleForwardSource {
                 let forwardWidth = min(width - size.width - 85 - (entry.additionalData.monoforumState == .vertical ? 80 : 0), 250)
@@ -243,9 +244,9 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
     @discardableResult
     private func openStaticStickerPack(_ file: TelegramMediaFile) -> Bool {
         if let reference = file.stickerReference {
-            return ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.stickers(reference)])
+            return context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
         } else if let reference = file.emojiReference {
-            return ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.emoji(reference)])
+            return context.showStickerPacks([.emoji(reference)], peerId: parent.id.peerId)
         } else {
             return false
         }

@@ -2,6 +2,7 @@ import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
+import ChatMessageContent
 import InlineStickerLayer
 import InputTextView
 import LocalAnimations
@@ -109,10 +110,10 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
               ChatCompactRowHelpers.admitsServiceCard(message),
               !interaction.isLogInteraction, interaction.mode.customChatContents == nil else { return nil }
         let text = ChatTextComposer()
-        guard let content = ChatCompactRowsHooks.shared.makeServiceContent(message, media, interaction, interaction.interactionContext,
-                                                    entry, presentation, text),
+        guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
+                                                    entry: entry, theme: presentation, text: text),
               let data = content.giftData, supports(data) else { return nil }
-        ChatCompactRowsHooks.shared.applyBoldMarkup(text)
+        ChatServiceContent.applyBoldMarkup(to: text)
         return ChatCompactGiftCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, data: data,
                                        pillText: text.length > 0 ? text.spans(color: presentation.chatServiceItemTextColor) : nil, channelCommentButton: channelCommentButton)
     }
@@ -221,7 +222,7 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
         let hooks = ChatNavigationHooks.shared
         switch data.source {
         case let .premium(months):
-            hooks.showPremiumGift(context, data.from, data.to, months, nil, false)
+            context.showPremium(.gift(from: data.from, to: data.to, months: months, slug: nil, unclaimed: false))
         case let .stars(amount, date, _, from):
             hooks.showGiftTransaction(context, from, Self.transaction(amount: amount, currency: .stars, date: date, peer: .unsupported, starGift: nil), .gift, nil)
         case let .ton(amount, date, _, from):

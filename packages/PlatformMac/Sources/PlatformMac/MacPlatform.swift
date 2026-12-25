@@ -39,16 +39,15 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let userVerification: PlatformUserVerification = MacUserVerification()
     public let secrets: PlatformSecrets = MacSecrets()
     public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
-    public let modelPreview: PlatformModelPreview? = MacModelPreview()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public let codeSigning: PlatformCodeSigning = MacCodeSigning()
     public let blockCipher: PlatformBlockCipher? = MacBlockCipher()
     public var application: PlatformApplication { macApplication }
-    public var input: PlatformInput { macApplication }
+    public let input: PlatformInput
     public let glass: PlatformGlassFactory = MacGlassFactory()
     public let fonts: PlatformFonts = MacFonts()
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
-    public let textStyles: PlatformTextStyles = MacTextStyles()
+    public var textStyles: PlatformTextStyles { Platform.hostTextStyles ?? macTextStyles }
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
     public let store: PlatformStore? = MacStore()
@@ -61,6 +60,9 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
 
+    private let macTextStyles = MacTextStyles()
+
+    public init(input: PlatformInput? = nil) { self.input = input ?? macApplication }
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
     public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {
@@ -106,7 +108,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let mediaEditing: PlatformMediaEditing? = MacMediaEditing()
     public func makeMediaPlayer() -> PlatformMediaPlayer? { MacMediaPlayer() }
     public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { MacLoopingVideoPlayer(url: url, range: range) }
-    public func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { MacDisplayClock(display: display, frame: frame) }
 
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()
@@ -178,7 +179,7 @@ public protocol MacSnapshotHost: PlatformHost {
 
 extension NSScrollView: @retroactive PlatformScrollBoundary {}
 
-extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost, MacInspectedHost {
+extension NSView: @retroactive PlatformHost, MacSnapshotHost, MacInspectedHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
         wantsLayer = true
@@ -241,12 +242,6 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
         if let sibling { nativeHost(slot).map { addSubview($0, positioned: .below, relativeTo: nativeHost(sibling)) } }
         else { nativeHost(slot).map(addSubview) }
-    }
-    public func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation {
-        postsBoundsChangedNotifications = true
-        let center = NotificationCenter.default
-        let token = center.addObserver(forName: Self.boundsDidChangeNotification, object: self, queue: nil) { _ in changed() }
-        return PlatformBlockObservation { center.removeObserver(token) }
     }
     public func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation {
         let observation = observe(\.window, options: [.new]) { host, _ in changed(host.hostWindow) }

@@ -10,6 +10,7 @@ import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramCore
+import TelegramEngineBackend
 
 import SwiftSignalKit
 import Postbox
@@ -187,7 +188,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func openWelcomeMessages() {
-        guard let contents = AppActions.perform(.peerInfoWelcomeContents, context, peerId) ?? nil else { return }
+        guard let contents = AppActions.perform(.chatWelcomeContents, context, peerId) else { return }
         pushLoomScreen("chat.screen", state: ["peerId": .int(Int(peerId.toInt64()))], native: ["contents": contents])
     }
 
@@ -242,7 +243,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         }
     }
 
-    func openStory(_ initialId: StoryInitialIndex?) { PeerInfoUIHooks.shared.showStories(context, initialId, captureAnalyticsContext()) }
+    func openStory(_ initialId: StoryInitialIndex?) { context.showStories(initialId, analyticsContext: captureAnalyticsContext()) }
 
     func openFragment(_ subject: PeerInfoFragmentSubject) {
         AppActions.perform(.peerInfoOpenFragment, context, (peerId, subject, { [weak self] in self?.copy($0) }))
@@ -560,7 +561,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     private func updateNavigationBackdrop() {
         guard let runtime = page?.loomView?.runtime, case let .record(geometry)? = runtime.value(of: "geometry"), let cover = geometry["cover"] else { return }
-        guard cover.isTruthy, runtime.handle("navigationEffect", [cover, .bool(System.blurEnabled)]),
+        guard cover.isTruthy, runtime.handle("navigationEffect", [cover, .bool(Platform.current.glass.blurEnabled)]),
               case let .record(edge)? = runtime.value(of: "edge") else { return list.setNavigationCover(cover) }
         let background = Value.string(PeerInfoLoomRowsItem.hex(profileColor(at: geometry.dimension("sampleY")) ?? theme.colors.listBackground))
         list.setNavigationCover(cover, edge: edge, background: background)
@@ -661,7 +662,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.view) }
         page.hostedTransitionLock = { [weak list = surface.list] in list?.isDynamicContentLocked = $0 }
         page.hostedNavigation = { [weak self] _ in self?.mediaController?.navigationController = self?.navigationController }
-        page.hostedHeaderOverflow = { [weak self] overflow, _ in
+        page.hostedHeaderOffset = { [weak self] overflow, _ in
             guard let self else { return }
             let header = self.navigationController?.barInset ?? overflow
             self.surface.updateNavigationOverflow(overflow - header, headerHeight: header)
@@ -690,7 +691,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             case "cancel": _ = self.escapeKeyAction()
             case "edit": self.update(with: args.first?.isTruthy == true ? .Edit : .Normal)
             case "more":
-                guard let event = Platform.current.input.nativeEvent else { return }
+                guard let event = Platform.current.input.currentEvent else { return }
                 _ = self.showBotProfileWidgetMenu(event)
             default: break
             }
@@ -829,7 +830,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
 
-        guard !context.isFrozen else { AppActions.perform(.chatInterfaceFreezeAlert, context); return }
+        guard !context.isFrozen else { context.freezeAlert(); return }
         let directory = LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
         func profileThread(for peer: Peer) -> ThreadInfo? {
             !directory || (peer.isForumOrMonoForum && threadInfo?.message.peerId == peer.id) ? threadInfo : nil
@@ -1036,13 +1037,13 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
 
     private func viewWillAppear() {
         _userArguments?.setEmojiPermissionRequestsActive(true)
-        AppActions.perform(.peerInfoPrefetchQrStudio, context, peer)
+        LoomShareArtwork.preload(context.engine, peer: peer)
         if !pushedManagement && initialState == .Edit && state != .Edit { update(with: initialState) }
     }
 
 
     public func returnKeyAction() -> KeyHandlerResult {
-        if let currentEvent = Platform.current.input.nativeEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
+        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
             page?.handle("action", [.string("edit")])
             return .invoked
         }

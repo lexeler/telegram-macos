@@ -16,9 +16,6 @@ extension Window: DocumentWindow, DialogWindow, CallWindow, FirstMouseWindow, Ma
         if let window { order(.below, relativeTo: window.windowNumber) } else { makeKeyAndOrderFront(nil) }
     }
     public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { claimWindowDragHit(for: view, atLocal: point, within: rect) }
-    public func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint, completion: ((Bool) -> Void)?) -> PlatformHost? {
-        layer.appKitLayer.flatMap { LoomParabola.animate($0, fromPoint: from, toPoint: to, in: self, completion: completion) }
-    }
 }
 
 extension PassThroughWindow: FloatingOverlayWindow {}
@@ -47,8 +44,6 @@ extension MenuPanelWindow: PopupWindow {
 extension LoomWindowSource: WindowSource {}
 extension PopoverSurface: PopoverPanel {}
 extension FloatingPreview: FloatingPicture {}
-extension LoomHostedImageLayer: ImageSurface {}
-extension LoomLayerMount: LayerMount {}
 extension LoomHostedSpritePipeline.Mask: SpriteMask {}
 
 extension ModalOverlayPresentation: ModalOverlay {
@@ -74,23 +69,13 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 }
 
-private final class HandlerPlugin: PointerPlugin {
-    let handler: PointerHandler
-    init(_ handler: PointerHandler) { self.handler = handler }
-    override func didRender(_ view: LoomView) { handler.didRender(view) }
-    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool { handler.pressed(view, at: point, event: event) }
-    override func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseDragged(view, at: point) }
-    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseUp(view, at: point) }
-    override func windowChanged(_ view: LoomView) { handler.windowChanged(view) }
-    override func detach(_ view: LoomView) { handler.detach(view) }
-}
-
 @objc(TGHostMac) final class MacHosts: NSObject, HostProvider, HostProviding {
     static func makeHosts() -> HostProvider { MacHosts() }
 
     override init() { Window.installLoomBridge() }
 
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) { (window as? NSWindow)?.appearance = appearance.nsAppearance }
+    func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView) { host.appearance = appearance.nsAppearance }
     func popupWindow(_ rect: CGRect) -> PopupWindow { MenuPanelWindow(popup: rect) }
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { MenuPanelWindow(popup: rect, holding: owner) }
     func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? Window).map { CompanionWindow(over: $0, margin: margin) } }
@@ -99,12 +84,6 @@ private final class HandlerPlugin: PointerPlugin {
     func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow { Window.makePickerWindow(content, name: name, size: size) }
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow { Window.makeCallWindow(rect: rect, minSize: minimum, name: name, appearance: appearance) }
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { PassThroughWindow(frame: frame, title: title) }
-    func openMenuFrames(in window: PlatformWindow) -> [CGRect] {
-        let hosts = window.contentHost?.subhosts ?? []
-        return hosts.filter { ($0.subhosts.first as? NSUserInterfaceItemIdentification)?.identifier == LoomMenuPanel.identifier }
-            .map { window.convertToScreen($0.rect($0.bounds, toHost: nil)) }
-    }
-
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow { Window.makeGalleryWindow(frame, title: title, on: screen) }
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow { Window.makePlaybackWindow(frame, on: screen, routingKeysTo: parent as? Window) }
     func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource? { LoomWindowSource.underCursor(fits: fits) }
@@ -119,13 +98,12 @@ private final class HandlerPlugin: PointerPlugin {
     func pageStrip() -> PageStrip { HostedPageStrip() }
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool { Window.confirmCritical(title, text, keep: keep, destroy: destroy) }
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { FloatingPreview(image, frame: frame) }
-    func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { HandlerPlugin(handler) }
-    func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(HandlerPlugin.self)?.handler }
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
     var controlsInset: CGFloat { Window.controlsInset }
     func controlClickHandled() { Window.lastHandledControlClickTimestamp = PlatformClock.now }
 
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) { context.makeGlass = { Platform.current.glass.loomSurface($0, palette: palette) } }
+    func removeSystemGlass(from context: inout LoomUIContext) { (context.makeGlass, context.makeGlassGroup) = (nil, nil) }
     func picture(_ image: LoomImage) -> PlatformImage { PlatformImage(image.nsImage) }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }
@@ -144,29 +122,6 @@ private final class HandlerPlugin: PointerPlugin {
         host.appKitView?.layer?.masksToBounds = true
     }
 
-    private static var maskKey = 0, accessoryKey = 0
-
-    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {
-        guard let layer = host.layer else { return }
-        let known = objc_getAssociatedObject(host, &Self.maskKey) as? SimpleLayer
-        guard let edge else {
-            if known != nil { layer.mask = nil }
-            objc_setAssociatedObject(host, &Self.maskKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-            return
-        }
-        let frame = CGRect(x: 0, y: edge.top, width: host.frame.width, height: max(0, host.frame.height - edge.top))
-        withoutLayerActions {
-            let mask = known ?? SimpleLayer()
-            if known == nil { objc_setAssociatedObject(host, &Self.maskKey, mask, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
-            mask.backgroundColor = PlatformColor.black.cgColor
-            mask.cornerRadius = edge.cornerRadius
-            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            if mask.frame != frame { mask.frame = frame }
-            if layer.mask !== mask { layer.mask = mask }
-        }
-    }
-
-    func clipsContent(_ host: LoomPlatformView) -> Bool { host.layer?.masksToBounds == true }
     func layOut(_ host: LoomPlatformView) { host.layoutSubtreeIfNeeded() }
     func linkText(at hit: LoomPlatformView?) -> LoomPlatformView? {
         var anchor = hit
@@ -193,11 +148,6 @@ private final class HandlerPlugin: PointerPlugin {
         return { if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) } }
     }
 
-    func attach(_ accessory: AnyObject, to host: PlatformHost) { objc_setAssociatedObject(host, &Self.accessoryKey, accessory, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
-    func accessory(of host: PlatformHost) -> AnyObject? { objc_getAssociatedObject(host, &Self.accessoryKey) as AnyObject? }
-
-    func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect? { host.appKitView.flatMap { layer.appKitLayer?.frameOnScreen(in: $0, root: $0.layer) } }
-    func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void { host.observeFrame(changed) }
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { HoverTooltip(rects, in: view, text: text) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
@@ -223,11 +173,6 @@ private final class HandlerPlugin: PointerPlugin {
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) {
         guard let view = host.appKitView, let layer = view.layer else { return }
         Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(view.bounds.width), height: Double(view.bounds.height)))
-    }
-
-    func sink(_ host: LoomPlatformView) {
-        host.wantsLayer = true
-        host.layer?.zPosition = -1
     }
 
     func stage(_ view: LoomView, springPivot: @escaping (Element, LoomPlatformView) -> CGPoint?) {
@@ -259,18 +204,12 @@ private final class HandlerPlugin: PointerPlugin {
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func dropAppearAnimations(_ view: LoomView) { view.dropAppearAnimations() }
     func dropStaleMoves(_ view: LoomView) { view.layer?.dropStaleMoves() }
-    func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer? {
-        LoomTextureEffectLayer(vertex: vertex, fragment: fragment, images: images, opacity: opacity, frame: frame)
-    }
-
-    func imageSurface(onResize: @escaping (CGSize) -> Void) -> ImageSurface { LoomHostedImageLayer(onResize: onResize) }
+    func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { LoomTexturePainter(vertex: vertex, fragment: fragment, images: images) }
     func spriteProgram(_ name: String) -> SpriteProgram? { LoomHostedSpritePipeline(name: name) }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface {
         LoomHostedMetalLayer(sprites: program as? LoomHostedSpritePipeline, framebufferOnly: framebufferOnly, hasBackdrop: hasBackdrop, onResize: onResize)
     }
 
-    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
-    func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool {
         guard let layer = layer.appKitLayer, let host = host as? MacSnapshotHost else { return false }
         withoutLayerActions {
@@ -282,10 +221,27 @@ private final class HandlerPlugin: PointerPlugin {
         return true
     }
 
-    func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer {
-        guard let layer = layer.appKitLayer, let slot = slot.appKitLayer else { return SimpleLayer() }
-        return layer.mountFilling(slot)
+    func shade(_ color: PlatformColor, in view: LoomPlatformView) -> SIMD3<Float>? {
+        color.nsColor.usingColorSpace(view.window?.colorSpace ?? .sRGB).map { SIMD3(Float($0.redComponent), Float($0.greenComponent), Float($0.blueComponent)) }
     }
 
-    func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount { LoomLayerMount(layer: layer, frame: frame) }
+    func followPresses(on slot: LoomLayerSlot, accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
+                       cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool) {
+        slot.interaction(accepts: { [weak slot] point in
+            guard let view = slot?.view, !view.isHidden, let parent = view.superview else { return false }
+            return accepts(view.convert(point, from: parent))
+        }, press: { [weak slot] event in
+            guard let view = slot?.view, let window = view.window,
+                  begin(view.convert(event.locationInWindow, from: nil)) else { return }
+            while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .pressure]) {
+                guard view.window === window else { break }
+                if next.type == .pressure { continue }
+                let ended = next.type == .leftMouseUp
+                if !move(view.convert(next.locationInWindow, from: nil), ended) || ended { return }
+            }
+            cancel()
+        }, zoom: { event in
+            zoom(event.phase == .began, event.phase == .ended || event.phase == .cancelled, event.magnification)
+        })
+    }
 }

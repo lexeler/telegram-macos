@@ -11,7 +11,8 @@ let package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "SceneEffects", path: "../SceneEffects"),
         .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
@@ -20,7 +21,8 @@ let package = Package(
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
-            .product(name: "AppAnalytics", package: "AppAnalytics"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
+            .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "SceneEffects", package: "SceneEffects"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .testTarget(name: "FeatureNavigationTests", dependencies: [

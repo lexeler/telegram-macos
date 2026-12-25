@@ -565,9 +565,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             chatInteraction.openStory(message.id, story.storyId)
             return
         }
-        showChatGallery(context: context, message: message, chatHistory, (webpageLayout as? WPMediaLayout)?.parameters, type: .alone,
-                        chatMode: chatInteraction.mode, chatLocation: chatInteraction.chatLocation, cachedPeerData: chatInteraction.presentation.cachedData,
-                        analyticsContext: chatInteraction.captureAnalyticsContext())
+        chatInteraction.openGallery(message, from: chatHistory, interactions: (webpageLayout as? WPMediaLayout)?.parameters)
     }
     var canHasFloatingPhoto: Bool {
         guard !isThreadRoot, !chatInteraction.mode.isSavedMode else { return false }
@@ -1301,7 +1299,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private func showMore() -> Bool {
         guard let message, showMoreText != nil else { return false }
         let messageId = message.id
-        ChatLoomRichShowMore.setExpanded(messageId, true)
+        ChatCompactTextEntry.setExpanded(messageId, true)
         if let full = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first?.fullInstantPage {
             expandRich(full)
             return true
@@ -1315,7 +1313,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             ChatLoomDrawnRichTextShowMore.loading[messageId] = nil
             guard let self else { return }
             guard let full = attribute?.fullInstantPage else {
-                ChatLoomRichShowMore.setExpanded(messageId, false)
+                ChatCompactTextEntry.setExpanded(messageId, false)
                 ChatLoomDrawnRichTextRefresh.invalidate(self)
                 return
             }

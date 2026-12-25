@@ -1,4 +1,3 @@
-import AppKit
 import ChatModeTypes
 import LoomCore; import LoomUI
 import Postbox
@@ -19,7 +18,7 @@ final class GalleryEntryTests: XCTestCase {
 
     private func instant(_ index: Int, namespace: Int32 = Namespaces.Media.CloudWebpage) -> GalleryInstantMedia {
         let page = TelegramMediaWebpage(webpageId: MediaId(namespace: namespace, id: 5), content: .Pending(0, nil))
-        return GalleryInstantMedia(index: index, media: image(1), webpage: page, url: nil, caption: nil, credit: nil)
+        return GalleryInstantMedia(index: index, media: image(1), webpage: page)
     }
 
     func testEntryComparisonKeepsTheExistingIdentityAndOrderingRules() {
@@ -72,7 +71,7 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertNil(embedded.interfaceState)
         XCTAssertEqual(attached.interfaceState?.0, peerId)
 
-        let image = LoomImage(NSImage(size: NSSize(width: 13, height: 17)))
+        let image = LoomImage(size: CGSize(width: 13, height: 17))
         XCTAssertTrue(GPreviewValue.image(image, nil).hasValue)
         XCTAssertFalse(GPreviewValue.image(nil, nil).hasValue)
         XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
@@ -80,7 +79,7 @@ final class GalleryEntryTests: XCTestCase {
 
     func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
         let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 7)
-        let preview = LoomImage(NSImage(size: NSSize(width: 13, height: 17)))
+        let preview = LoomImage(size: CGSize(width: 13, height: 17))
         XCTAssertEqual(GPreviewValue.image(preview, nil).recognitionCacheId(for: id), id)
         XCTAssertNil(GPreviewValue.image(preview, .right).recognitionCacheId(for: id))
         XCTAssertNil(GPreviewValue.image(preview, .down).recognitionCacheId(for: id))

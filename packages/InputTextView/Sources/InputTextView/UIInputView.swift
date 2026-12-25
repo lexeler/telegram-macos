@@ -104,7 +104,7 @@ public final class TextView_Interactions {
     
     public var inputDidUpdate:((Updated_ChatTextInputState)->Void) = { _ in }
     public var processEnter:(PlatformInputEvent)->Bool = { event in return FastSettings.checkSendingAbility(for: event) }
-    public var processPaste:(PlatformPasteboard)->Bool = { _ in return false }
+    public var processPaste: ((PlatformPasteboard) -> Bool)?
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }
     
@@ -164,8 +164,9 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     public func inputViewMaybeClosed() -> Bool {
         return false
     }
+    public var acceptsPastedImages: Bool { interactions.processPaste != nil }
     public func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool {
-        return self.interactions.processPaste(pboard)
+        interactions.processPaste?(pboard) ?? richInputControl?.pasteReaction(pboard) ?? false
     }
     public func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool {
         return self.interactions.processAttriburedCopy(attributedString)
@@ -299,6 +300,42 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         return TelegramThemeHooks.shared.image(.iconPremiumLock)
     }
 
+    public func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+        guard let editor = view.editorMount.view as? LoomView else { return false }
+        func row(_ item: PlatformTextMenuItem) -> ContextMenuItem {
+            guard !item.isSeparator else { return ContextMenuItem.separator() }
+            let row = ContextMenuItem(item.title, handler: item.action.map { action in { [weak self] in self?.view.performEditorAction(action) } }, state: item.isChecked == true ? .on : nil)
+            row.templateImage = item.icon as? LoomImage
+            guard !item.children.isEmpty else { return row }
+            let menu = LoomMenuHost()
+            menu.items = item.children.map(row(_:))
+            row.documentSubmenu = menu
+            return row
+        }
+        func title(_ kind: PlatformTextCommand.Kind) -> String {
+            switch kind {
+            case let .correction(word): return word
+            case .ignoreSpelling: return L.richTextEditor.menuIgnoreSpelling
+            case .learnSpelling: return L.richTextEditor.menuLearnSpelling
+            case .cut: return L.richTextEditor.menuCut
+            case .copy: return L.richTextEditor.menuCopy
+            case .paste: return L.richTextEditor.menuPaste
+            case .selectAll: return L.richTextEditor.menuSelectAll
+            case .checkSpelling: return L.generalSettings.spellingCheckWhileTyping
+            }
+        }
+        let edits = commands.flatMap { command -> [ContextMenuItem] in
+            let row = ContextMenuItem(title(command.kind), handler: command.perform, state: command.kind == .checkSpelling(isOn: true) ? .on : nil)
+            switch command.kind {
+            case .ignoreSpelling, .checkSpelling: return [ContextMenuItem.separator(), row]
+            case .learnSpelling: return [row, ContextMenuItem.separator()]
+            default: return [row]
+            }
+        }
+        editor.showMenu(edits + items.flatMap { [ContextMenuItem.separator(), row($0)] }, event: event)
+        return true
+    }
+
     public func inputTextTranslateSelected() {
         guard let context = self.context, let window = inputWindow else { return }
 
@@ -339,6 +376,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         if !interactions.canTransform || !interactions.canMutateContent {
             return
         }
+        publishInput()
         switch reason {
         case let .attribute(attribute):
             self.interactions.update({ current in
@@ -422,6 +460,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
     
     public func insertText(_ string: Updated_ChatTextInputState, range: Range<Int>? = nil) {
+        if range == nil { publishInput() }
         let updatedText = self.interactions.insertText(string, selectedRange: range)
         self.interactions.update { _ in
             updatedText
@@ -576,7 +615,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     private func applyDraft(_ current: Updated_ChatTextInputState, updateSelection: Bool) {
         let live = view.attributedText
         let selection = NSRange(current.selectionRange.clamped(to: 0 ..< live.length))
-        let sameText = (current.string as NSString).isEqual(to: live.string)
+        let sameText = current.string.utf16.elementsEqual(live.string.utf16)
         let liveAttributes = Updated_ChatTextInputState(storage: live, selectionRange: current.selectionRange).attributes
         let onlySelection = updateSelection && selection != view.selectedRange && sameText && current.attributes == liveAttributes
         if !onlySelection {

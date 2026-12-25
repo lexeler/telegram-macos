@@ -3,8 +3,10 @@
 import PackageDescription
 
 #if os(macOS)
+let isMac = true
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
+let isMac = false
 let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
@@ -17,9 +19,6 @@ let renderingPackages: [Package.Dependency] = [
     .package(name: "TelegramTheme", path: "../TelegramTheme"),
     .package(name: "InputView", path: "../InputView"),
     .package(name: "DocumentXPC", path: "../DocumentXPC"),
-]
-let nativePackages: [Package.Dependency] = [
-    .package(name: "PlatformMac", path: "../PlatformMac"),
     .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
 ]
 let nativeRendering: [Target.Dependency] = [
@@ -28,7 +27,6 @@ let nativeRendering: [Target.Dependency] = [
 ]
 let nativeTests: [Target.Dependency] = [
     .product(name: "DocumentXPC", package: "DocumentXPC"),
-    .product(name: "ChatModeTypes", package: "ChatModeTypes"),
     .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformTextMac", package: "PlatformMac"),
 ]
 
@@ -61,7 +59,8 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
-    ] + (portableOnly ? [.package(name: "Strings", path: "../Strings")] : nativePackages)
+    ] + (portableOnly ? [.package(name: "Strings", path: "../Strings")] : [])
+      + (isMac ? [.package(name: "PlatformMac", path: "../PlatformMac")] : [])
       + (hasEngine ? renderingPackages : [])
       + (portableOnly && hasEngine ? [
           .package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings"),
@@ -79,15 +78,17 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "ChatInputText", package: "InputView"),
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
-            ] + (portableOnly ? [] : nativeRendering),
-            exclude: portableOnly ? [] : ["Portable"]),
+            ] + (isMac ? nativeRendering : []),
+            exclude: isMac ? ["Portable"] : []),
         .testTarget(
             name: "InstantPageRenderingTests",
             dependencies: [
                 "InstantPageRendering",
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
-            ] + (portableOnly ? [] : nativeTests),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+            ] + (portableOnly ? [.product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "PlatformServices", package: "PlatformServices")] : nativeTests)
+                + [.product(name: "CodeHighlightXPC", package: "TelegramXPC")],
             exclude: portableOnly ? [
                 "DocumentPreviewTests.swift",
             ] : []),

@@ -8,6 +8,7 @@ public protocol IsolatedFrameSurface: AnyObject {
 }
 
 public protocol IsolatedService: AnyObject {
+    var isInstalled: Bool { get }
     var frameSurface: IsolatedFrameSurface.Type? { get }
     @discardableResult
     func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
@@ -20,6 +21,7 @@ public protocol IsolatedService: AnyObject {
 }
 
 public extension IsolatedService {
+    var isInstalled: Bool { true }
     var frameSurface: IsolatedFrameSurface.Type? { nil }
     func post(_ message: IsolatedMessage) {}
     func receive(_ handler: @escaping (IsolatedMessage) -> Bool) {}
@@ -211,6 +213,14 @@ public struct IsolatedHelper {
         self.operations = Dictionary(uniqueKeysWithValues: operations.map { ($0.id, $0) })
     }
 
+    public func files(in folder: URL) -> [URL] {
+        files.map { name in
+            let file = folder.appendingPathComponent(name), bundle = file.deletingPathExtension().appendingPathExtension("bundle")
+            let isRenamed = file.pathExtension == "resources" && !FileManager.default.fileExists(atPath: file.path) && FileManager.default.fileExists(atPath: bundle.path)
+            return isRenamed ? bundle : file
+        }
+    }
+
     func accepts(reply: IsolatedMessage, to request: IsolatedHelperRequest) -> Bool {
         operations[request.operation]?.accepts(reply: reply, to: request.message) == true
     }
@@ -254,6 +264,8 @@ public struct IsolatedLimits {
 }
 
 final class UnavailableIsolatedService: IsolatedService {
+    let isInstalled = false
+
     func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
                 progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
         DispatchQueue.global(qos: .userInitiated).async { completion(.failure(.unavailable)) }

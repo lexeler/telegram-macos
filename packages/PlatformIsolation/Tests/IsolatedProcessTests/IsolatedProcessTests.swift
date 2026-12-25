@@ -100,6 +100,14 @@ final class IsolatedProcessTests: XCTestCase {
         assertReleased(from: before)
     }
 
+    func testAHelperSurvivesTheTicksOfLibdispatchAfterChannelsEnd() {
+        let before = warmedUp()
+        let ending = checks()
+        ending.channelsThatEnd()
+        XCTAssertEqual(ending.failures, [])
+        assertReleased(from: before)
+    }
+
     func testRepliesAroundTheSizeOfOneTransferArriveWhole() throws {
         let service = checks().makeService()
         let part = 256 << 10
@@ -190,6 +198,17 @@ final class IsolatedProcessTests: XCTestCase {
     }
     #endif
 
+    func testAHelperIsInstalledWhenItsProgramIsInTheFolder() throws {
+        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: scratch)).isolatedService(IsolatedFixture.helper), program = scratch.appendingPathComponent(Self.program)
+        XCTAssertFalse(service.isInstalled)
+        try Data("program".utf8).write(to: program)
+        #if !os(Windows)
+        XCTAssertFalse(service.isInstalled)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        #endif
+        XCTAssertTrue(service.isInstalled)
+    }
+
     func testAHelperWithoutIsolationOrThatCannotStartIsRefused() throws {
         let before = warmedUp()
         let program = scratch.appendingPathComponent(Self.program)
@@ -263,6 +282,14 @@ final class IsolatedProcessTests: XCTestCase {
         XCTAssertEqual(checks().outcome(Platform.current.isolatedService(IsolatedFixture.helper)), .failure(.unavailable))
     }
     #endif
+
+    func testTheInstalledPlatformKeepsTheInputOfTheProgram() {
+        let previous = Platform.current, input = Platform.headless().input
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(input: input))
+        ProcessIsolatedBackend.install(directory: Self.directory)
+        XCTAssertTrue(Platform.current.input === input)
+    }
 
     func testTheHelperEndsWithTheApp() throws {
         let app = Process(), output = Pipe()

@@ -280,7 +280,7 @@ private func storyReactions(context: any AccountContextProtocol, peerId: PeerId,
 
 private func storyReactionsValues(context: any AccountContextProtocol, peerId: PeerId, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [StorySelectedReaction] = []) -> Signal<(PlatformWindow, any StoryReactionsListHost)?, NoError> {
     let builtin = context.reactions.stateValue
-    let reactions: Signal<[RecentReactionItem], NoError> = StoriesHooks.shared.emojiesReactions(context, 100) |> map { view in
+    let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
         let items = view.orderedItemListsViews
             .last(where: { $0.collectionId == Namespaces.OrderedItemList.CloudTopReactions })?
             .items.compactMap { $0.contents.get(RecentReactionItem.self) } ?? []
@@ -594,7 +594,7 @@ enum StoryViewerLoomLibrary {
             case "openTooltipChat": if let raw = args.first?.asString.flatMap(Int64.init) { openChat(PeerId(raw), nil, nil) }
             case "openTooltipLink":
                 if args.first?.asString == "premium" {
-                    AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, .storiesSaveToGallery, false, darkAppearance, nil))
+                    context.showPremium(.stories__save_to_gallery, theme: darkAppearance)
                 }
             case "stopRecording": interactions.resetRecording()
             case "caption": current?.setCaption(open: args.first?.isTruthy == true, animated: args.last?.isTruthy == true)
@@ -1086,7 +1086,7 @@ enum StoryViewerLoomLibrary {
             let action = chatSession.captureDeferredSendAction()
             let replyIsCurrent = interactions.captureReplyValidity()
             paidReplyDisposable.set(nil)
-            if AppActions.perform(.featureShowStarsPurchaseForStoryReply, context, (context.hostWindow, amount, origin, { [weak self] paid in
+            context.showStars(.buy(amount: amount), analyticsContext: origin) { [weak self] paid in
                 guard let self, !self.closed, paid, replyIsCurrent(), action.isAvailable() else { cancelled(); return }
                 let balance = self.context.starsContext.state |> map { $0?.balance.value } |> deliverOnMainQueue
                 let ready = storyPaidReplyBalanceReady(balance, required: amount, isCurrent: { [weak self] in self?.closed == false && replyIsCurrent() && action.isAvailable() })
@@ -1095,8 +1095,6 @@ enum StoryViewerLoomLibrary {
                     send(origin)
                 }))
                 self.context.starsContext.load(force: true)
-            })) == nil {
-                cancelled()
             }
         }
 
@@ -1590,11 +1588,11 @@ enum StoryViewerLoomLibrary {
                     return
                 }
                 let openForce: () -> Void = {
-                    AppActions.perform(.storiesPushPeerInfoIfNeeded, context, peerId)
+                    context.openProfile(peerId, shake: false)
                     self?.requestClose()
                     LoomModals.closeAll(in: context.hostWindow)
                 }
-                guard let view, let event = Platform.current.input.nativeEvent else { openForce(); return }
+                guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
                 guard let playback = self?.playback else { return }
                 _ = (playback.peer(peerId) |> deliverOnMainQueue).start(next: { [weak self, weak view] peer, about in
                     guard let view, let runtime = self?.hostScreen?.loomView?.runtime else { return }
@@ -1649,7 +1647,7 @@ enum StoryViewerLoomLibrary {
             return { [weak self, context] story in
                 if let peerId = story.peerId, story.sharable {
                     let media = TelegramMediaStory(storyId: .init(peerId: peerId, id: story.storyItem.id), isMention: false)
-                    AppActions.perform(.storiesShowShareStory, context, (media, story.canCopyLink, .init(peerId: peerId, id: story.storyItem.id), { showStoryRepost(story, context: context) }, darkAppearance))
+                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.story(media, .init(peerId: peerId, id: story.storyItem.id), hasLink: story.canCopyLink) { showStoryRepost(story, context: context) }, "presentation": darkAppearance])
                 } else {
                     self?.current?.showShareError()
                 }
@@ -1684,7 +1682,7 @@ enum StoryViewerLoomLibrary {
                 case .apply: self?.current?.inputView?.like(reaction, resetIfNeeded: false)
                 case .offerPremium:
                     LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
-                        AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, .premiumStickers, false, darkAppearance, nil))
+                        context.showPremium(.premium_stickers, theme: darkAppearance)
                     })
                 case .ignore: break
                 }
@@ -1708,7 +1706,7 @@ enum StoryViewerLoomLibrary {
                     LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
                         withExtendedLifetime(premiumPresentation) {
                             guard premiumAction?() == true else { return }
-                            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.hostWindow, .premiumStickers, false, darkAppearance, analyticsContext: analyticsContext)
+                            context.showPremium(.premium_stickers, theme: darkAppearance, analyticsContext: analyticsContext)
                         }
                     })
                 case .ignore: break
@@ -1790,13 +1788,11 @@ enum StoryViewerLoomLibrary {
             case let .link(_, url):
                 let openChatAction = makeOpenChatAction()
                 let openPeerInfoAction = makeOpenPeerInfoAction()
-                if let link = AppActions.perform(.storiesMakeInAppLink, context, (url.nsstring, { peerId, toChat, messageId, initialAction in
+                let previous = context.bindings.rootNavigation().controller
+                context.openLink(url, completed: { [weak self, weak previous] _ in
+                    if let self, self.context.bindings.rootNavigation().controller != previous { self.requestClose() }
+                }) { peerId, toChat, messageId, initialAction in
                     if toChat { openChatAction(peerId, messageId, initialAction) } else { openPeerInfoAction(peerId, nil) }
-                })) {
-                    let previous = context.bindings.rootNavigation().controller
-                    StoriesHooks.shared.executeInAppLink(link, { [weak self, weak previous] _ in
-                        if let self, self.context.bindings.rootNavigation().controller != previous { self.requestClose() }
-                    })
                 }
             default:
                 break
@@ -2037,7 +2033,7 @@ enum StoryViewerLoomLibrary {
             let purchaseForLiveStream: (Int64?, AnalyticsContext) -> Void = { [context] amount, origin in
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                AppActions.perform(.featureShowStarsPurchase, context, (context.hostWindow, .stars, nil, amount, origin))
+                context.showStars(.buy(amount: amount), analyticsContext: origin)
             }
             let enqueue: (AnalyticsContext) -> Void = { origin in
                 let presentation = origin.beginPresentation()
@@ -2108,7 +2104,7 @@ enum StoryViewerLoomLibrary {
                     _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedStoriesQuaility(!highQuality) }.startStandalone()
                     self?.notice(highQuality ? "qualityLowered" : "qualityRaised")
                 case "premiumQuality":
-                    AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, .storiesQuality, true, darkAppearance, nil))
+                    context.showPremium(.stories_quality, features: true, theme: darkAppearance)
                 case "save":
                     guard let resource else { return }
                     if mine || context.isPremium { saveAs(resource, account: context.account) }

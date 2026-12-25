@@ -187,7 +187,7 @@ A merge does not imply that the issue is closed or that every acceptance check w
 | 88 | [Lay out the weather sticker in a Loom component](#task-88) | Swift to Loom | M | [folded into #841](#task-172) | [#719](https://github.com/TelegramMessenger/telegram-macos/issues/719) |
 | 89 | [Draw the location sticker through the canvas document](#task-89) | Swift to Loom | M | [folded into #841](#task-172) | [#720](https://github.com/TelegramMessenger/telegram-macos/issues/720) |
 | 90 | [Reuse Loom link cards in canvas previews and export](#task-90) | Swift to Loom | L | [folded into #841](#task-172) | [#721](https://github.com/TelegramMessenger/telegram-macos/issues/721) |
-| 91 | [Replay story strip gestures without NSEvent](#task-91) | Portable models | M | open | [#722](https://github.com/TelegramMessenger/telegram-macos/issues/722) |
+| 91 | [Replay story strip gestures without NSEvent](#task-91) | Portable models | M | done | [#722](https://github.com/TelegramMessenger/telegram-macos/issues/722) |
 | 92 | [Test scroll indicator capture without a Loom view](#task-92) | Portable models | S | [folded into #847](#task-177) | [#723](https://github.com/TelegramMessenger/telegram-macos/issues/723) |
 | 93 | [Remap preview ranges after a UTF-16 deletion](#task-93) | Portable models | M | open | [#724](https://github.com/TelegramMessenger/telegram-macos/issues/724) |
 | 94 | [Compute brush widths from portable canvas dimensions](#task-94) | Portable models | S | open | [#725](https://github.com/TelegramMessenger/telegram-macos/issues/725) |
@@ -430,7 +430,7 @@ The capture exclusion manager tracks weak view references, observes frame change
 
 Message and story notification pipelines carry NSImage through batching and lock-state decisions. A portable request can defer macOS image creation until delivery.
 
-**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/NotificationsCore/NotificationListener.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/NotificationsCore/NotificationListener.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift)
+**Files** [`packages/FeatureScreensUI/Sources/NotificationsCore/NotificationListener.swift`](../packages/FeatureScreensUI/Sources/NotificationsCore/NotificationListener.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformNotifications.swift)
 
 **Acceptance criteria**
 
@@ -4096,7 +4096,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | NumberPluralization | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | OnDeviceSpeech | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PlatformServices | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| RingBuffer | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Svg | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | TelegramIconsTheme | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | TelegramXPC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

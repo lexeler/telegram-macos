@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation; import FeatureNavigation
 import UniqueGiftBackground
 import TelegramCore
@@ -5,6 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
+import TelegramEngineBackend
 import InlineStickerLayer
 import TelegramUtils
 import InputDataUI
@@ -14,7 +16,9 @@ import AppAnalytics
 import LoomCore
 import LoomUI
 
-public final class StarReceipt: LoomBoundLibrary {
+extension Star_TransactionPurpose.GiftDetails: @retroactive LoomReceivedGift {}
+
+public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = UniqueGiftLoomImages(context: context, fallback: avatars)
         backdropImages = images
@@ -101,18 +105,18 @@ public final class StarReceipt: LoomBoundLibrary {
         guard !url.isEmpty else { return }
         let win = call.window(in: self.context)
         let context = self.context
-        AppActions.perform(.starsOpenLink, context, (url, { _, _, messageId, _ in
+        context.openLink(url) { _, _, messageId, _ in
             if let messageId {
                 _ = pendingToast(lookup(messageId), for: win).startStandalone(next: { found in
                     if found {
-                        AppActions.perform(.starsOpenChatAt, context, messageId)
+                        context.pushChat(messageId.peerId, focus: .init(messageId: messageId))
                         LoomModals.closeAll()
                     } else {
                         call.send("messageNotExist", [])
                     }
                 })
             }
-        }))
+        }
     }
 
     public func previewMedia(call: LoomCall) {
@@ -121,7 +125,7 @@ public final class StarReceipt: LoomBoundLibrary {
         guard !medias.isEmpty, let peer = self.peer?._asPeer() else { return }
         let message = Message(TelegramMediaPaidContent(amount: amount.value, extendedMedia: medias.map { .full(media: $0) }), stableId: 0, messageId: .init(peerId: peer.id, namespace: 0, id: 0))
         let supplyment = call.ownerScreen?.interactionContent { _ in "mediaPreview" }
-        AppActions.perform(.starsShowGalleryMedia, context, (medias, message, supplyment))
+        context.openGallery(.media(medias, parent: message), from: supplyment)
     }
 
     public func celebrate(_ call: LoomCall) { PlayConfetti(for: call.window(in: context), stars: true) }
@@ -177,7 +181,7 @@ public final class StarReceipt: LoomBoundLibrary {
         _ = (privacySignal |> deliverOnMainQueue).startStandalone(next: { info in
             if let info {
                 let updated: (SelectivePrivacySettings, GlobalPrivacySettings) -> Void = { noPaidMessages, globalSettings in
-                    context.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
+                    context.privacyStore?.updatePrivacySettings { ($0.noPaidMessages, $0.globalSettings) = (noPaidMessages, globalSettings) }
                 }
                 LoomScreens.open("settings.privacy.messages", context: context, native: [
                     "noPaidMessages": info.noPaidMessages,

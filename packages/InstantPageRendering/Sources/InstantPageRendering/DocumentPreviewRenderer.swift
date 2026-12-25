@@ -3,7 +3,7 @@ import DocumentXPC
 import Foundation
 import LoomCore; import LoomUI
 import PlatformServices
-#if canImport(CoreGraphics)
+#if canImport(CoreGraphics) && !LOOM_PORTABLE
 import MacPixels
 #else
 import ThemeInk
@@ -56,14 +56,27 @@ public enum DocumentPreviewRenderer {
         guard let text = label(content) else { return nil }
         guard text.length <= DocumentTextPolicy.maximumTextUnits, text.string.utf8.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
         let layout = PlatformPDFLayout(page: CGSize(width: 612, height: 792), margin: 36, maximumPages: 1024, maximumBytes: 32 * 1024 * 1024)
-        return Platform.current.pdf(of: text.bridged, layout: layout)
+        return Platform.current.pdf(of: pageText(text), layout: layout)
+    }
+
+    static func pageText(_ label: LoomCoreTextBackend.Label) -> NSAttributedString {
+        #if canImport(AppKit)
+        return label.bridged
+        #else
+        let key = NSAttributedString.Key("LoomAlignment"), result = NSMutableAttributedString(attributedString: label.bridged)
+        label.bridged.enumerateAttribute(key, in: NSRange(location: 0, length: label.length)) { value, range, _ in
+            guard let alignment = (value as? Int).flatMap(LoomLabelAlignment.init) else { return }
+            result.addAttribute(key, value: alignment == .center ? PlatformPDFAlignment.center : alignment == .right ? .trailing : .leading, range: range)
+        }
+        return result
+        #endif
     }
 
     public static func raster(_ content: DocumentFilePreview.Text, size: CGSize) -> PlatformServices.PlatformImage? {
         guard let text = label(content), size.width >= 1, size.height >= 1, size.width <= DocumentFilePreview.maximumImageSide, size.height <= DocumentFilePreview.maximumImageSide else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: size.width.rounded(.down), height: size.height.rounded(.down))
         let page = CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32))
-        #if canImport(CoreGraphics)
+        #if canImport(CoreGraphics) && !LOOM_PORTABLE
         return LoomRaster.image(in: bounds, scale: 1, flipped: false) { context in
             context.setFillColor(PlatformColor.white.cgColor)
             context.fill(bounds)
@@ -88,7 +101,26 @@ private func color(_ value: [Double]) -> LoomColor {
 extension DocumentTextRun {
     fileprivate var font: LoomFont? {
         guard fontName != nil || fontSize != nil || bold || italic else { return nil }
+        #if canImport(AppKit)
         let font = Platform.current.fonts.nativeFont(named: fontName, size: CGFloat(fontSize ?? 12), bold: bold, italic: italic)
         return LoomFont.attribute(font)
+        #else
+        var face = LoomFontFace(name: fontName ?? LoomFontFace.systemName, weight: bold ? .bold : .regular)
+        face.isItalic = italic
+        face.isMonospaced = fontName.map { name in ["Courier", "Menlo", "Monaco", "Consolas", "Mono"].contains { name.contains($0) } } ?? false
+        return LoomFont(face: face, size: CGFloat(fontSize ?? 12))
+        #endif
     }
 }
+
+#if !canImport(AppKit)
+extension LoomFont: @retroactive PlatformPDFFontValue {
+    public var pdfFont: PlatformPDFFont {
+        PlatformPDFFont(name: face.name == LoomFontFace.systemName ? nil : face.name, size: pointSize, isBold: isBold, isItalic: isItalic, isMonospaced: isMonospaced)
+    }
+}
+
+extension LoomColor: @retroactive PlatformPDFColorValue {
+    public var pdfColor: PlatformColor { PlatformColor(red: red, green: green, blue: blue, alpha: alpha) }
+}
+#endif
