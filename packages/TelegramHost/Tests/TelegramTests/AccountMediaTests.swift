@@ -1,15 +1,19 @@
 import ApiCredentials
 import AppWiring
+import ChatCore
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import IsolatedProcess
+import LocalAnimations
 import LoomCore
 import LoomUI
+import LottiePlayer
 import MediaRecorder
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
@@ -443,5 +447,82 @@ final class AccountMediaTests: XCTestCase {
 
         AppHooks.install()
         VideoRecorderPresentationHooks.shared.closeModal()
+    }
+}
+
+extension AccountMediaTests {
+    private static let chatHooks: Void = {
+        StartTheme.install { .standart }
+        LottieRemoteHooks.install(log: { _ in })
+        LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
+        TelegramStart.install(window: PortableWindow(size: CGSize(width: 800, height: 600)), isLite: { _ in false }, environment: { LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
+    }()
+    private static let anotherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+
+    private struct Clicks {
+        let context: StartContext, notifications: StartNotifications, window: PortableWindow, pages: LoomNavigationHost
+
+        func click(_ peerId: PeerId, of account: AccountRecordId? = nil) {
+            let info: [String: Any] = ["accountId": (account ?? context.account.id).int64, "reply.message.id": Int32(5), "reply.message.namespace": Namespaces.Message.Cloud,
+                                       "reply.peer.id": peerId.id._internalGetInt64Value(), "reply.peer.namespace": peerId.namespace._internalGetInt32Value()]
+            Platform.current.notifications.delegate?.platformNotification(PlatformDeliveredNotification(identifier: "n", userInfo: info), didReceive: .opened)
+        }
+
+        var openChat: PeerId? { ((pages.controller as? LoomScreenController)?.pageSession as? ChatInterfaceController)?.chatInteraction.peerId }
+    }
+
+    private func clicks() throws -> Clicks {
+        _ = Self.chatHooks
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(), window)
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        context.bindings = AccountContextBindings(rootNavigation: { pages })
+        window.rootController = pages
+        let notifications = StartNotifications(Self.shared, window: window)
+        notifications.opening.context = { [weak context] in context }
+        return Clicks(context: context, notifications: notifications, window: window, pages: pages)
+    }
+
+    func testAClickOnANotificationOpensTheChatOfItsMessageAndNotTwice() throws {
+        let start = try clicks()
+        var missing: [String] = []
+        LoomScreenConfiguration.missingScreen = { missing.append($0) }
+        XCTAssertNil(start.openChat)
+        start.click(Self.anotherFriend)
+        XCTAssertTrue(Self.wait(20) { start.openChat == Self.anotherFriend }, "\(missing) \(String(describing: start.pages.controller)) \(start.pages.stack.count)")
+        let depth = start.pages.stack.count
+        start.click(Self.anotherFriend)
+        _ = Self.wait(2) { false }
+        XCTAssertEqual(start.pages.stack.count, depth)
+        start.click(Self.friend)
+        XCTAssertTrue(Self.wait(20) { start.openChat == Self.friend })
+        XCTAssertEqual(start.pages.stack.count, depth + 1)
+    }
+
+    func testAClickBringsBackAWindowThatIsHidden() throws {
+        let start = try clicks()
+        start.window.makeKeyAndOrderFront(nil)
+        start.window.orderOut(nil)
+        XCTAssertFalse(start.window.isVisible)
+        start.click(Self.friend)
+        XCTAssertTrue(start.window.isVisible)
+    }
+
+    func testAClickOnANotificationOfAnotherAccountSwitchesToItAndTheChatOpensThere() throws {
+        let start = try clicks(), other = AccountRecordId(rawValue: 4_242)
+        var switched: [(AccountRecordId, LaunchNavigation)] = [], kept: [AccountRecordId: LaunchNavigation] = [:]
+        start.notifications.opening.switchTo = { id, action in
+            switched.append((id, action))
+            kept[id] = action
+        }
+        start.notifications.opening.take = { kept.removeValue(forKey: $0) }
+        start.click(Self.friend, of: other)
+        XCTAssertEqual(switched.map(\.0), [other])
+        XCTAssertEqual(switched.map(\.1), [.chat(Self.friend, necessary: true)])
+        XCTAssertNil(start.openChat)
+
+        kept[start.context.account.id] = .chat(Self.anotherFriend, necessary: true)
+        start.notifications.opening.arrived(in: start.context)
+        XCTAssertTrue(Self.wait(20) { start.openChat == Self.anotherFriend })
+        XCTAssertTrue(kept.isEmpty || kept.keys.allSatisfy { $0 == other })
     }
 }

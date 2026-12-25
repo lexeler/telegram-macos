@@ -3,6 +3,7 @@ import AuthUI
 import ChatListUI
 import Foundation
 import FoundationUtils
+import InAppSettings
 import InputDataUI
 import LocalAnimations
 import Localization
@@ -80,14 +81,7 @@ public final class TelegramStart {
             if main != nil || context == nil { libraries.unavailable() }
         }
         LoomScreenConfiguration.missingScreen = LoomScreenConfiguration.missingLibrary
-        NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
-        LoomModals.makeContext = NavigationBarStyle.makeContext
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))
-        TelegramPeerAvatars.install()
-        ChatListUIHooks.install(.placeholder)
-        StartChat.install()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
-        KeyboardShortcutsCatalog.install()
+        Self.install(window: window, isLite: { [shared] in shared.isLite($0) }, environment: { [unowned self] in environment })
         StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
@@ -99,6 +93,17 @@ public final class TelegramStart {
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark)
         if !links.isEmpty { openLinks(links) }
+    }
+
+    static func install(window: PortableWindow, isLite: @escaping (LiteModeKey) -> Bool, environment: @escaping () -> LoomUIEnvironment) {
+        NavigationBarStyle.makeContext = { environment().refreshTheme() }
+        LoomModals.makeContext = NavigationBarStyle.makeContext
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in environment() }))
+        TelegramPeerAvatars.install()
+        ChatListUIHooks.install(.placeholder)
+        StartChat.install()
+        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: isLite, topicFile: ForumUI.makeIconFile, topicImage: makeTopicIcon, generalTopicImage: makeGeneralTopicIcon))
+        KeyboardShortcutsCatalog.install()
     }
 
     private func followAppearance(_ fixed: Bool?) {
@@ -117,6 +122,7 @@ public final class TelegramStart {
         let accounts = shared.openAccounts!
         presence = AccountPresence(accounts)
         notifications = StartNotifications(shared, window: window)
+        notifications?.opening.context = { [weak self] in self?.context }
         subscriptions.add(accounts.signIns.start(next: { [weak self] request in
             self?.show(request)
             #if DEBUG
@@ -140,6 +146,7 @@ public final class TelegramStart {
         main = context.map { MainWindow($0, window: window) }
         navigation.view.isHidden = main != nil
         if main == nil { window.rootController = navigation }
+        if let context { notifications?.opening.arrived(in: context) }
         guard context != nil, let screen, !open(screen, state: state) else { return }
         unopened = screen
         warn("\(screen) can't be opened")

@@ -8,11 +8,11 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let notificationPackages = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramTheme", "TelegramUtils"]
+let notificationPackages = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
 let notificationsProduct: Product = .library(name: "NotificationsCore", targets: ["NotificationsCore"])
 let notifications: [Target] = [
     .target(name: "NotificationsCore", dependencies: ["NotificationRules", "PlatformServices", .product(name: "LoomCore", package: "Loom")] + notificationPackages.map { .product(name: $0, package: $0) }),
-    .testTarget(name: "NotificationsCoreTests", dependencies: ["NotificationsCore", "PlatformServices", .product(name: "LoomUI", package: "Loom")] + ["HiddenChats", "SharedCore", "TelegramTheme"].map { .product(name: $0, package: $0) }),
+    .testTarget(name: "NotificationsCoreTests", dependencies: ["NotificationsCore", "PlatformServices", .product(name: "LoomUI", package: "Loom")] + ["HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme"].map { .product(name: $0, package: $0) }),
 ]
 
 let package: Package

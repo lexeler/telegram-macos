@@ -1,3 +1,4 @@
+import AppWiring
 import FeatureNavigation
 import LoomUI
 import ChatUI
@@ -38,10 +39,5 @@ extension AccountContext {
         _ = withLoomSpinner(signal |> take(1), progress: LoomSpinnerBinding.current, window: window).start(next: { [weak self] result in
             self?.pushReplyThread(result, fromId: fromId)
         })
-    }
-
-    func pushReplyThread(_ result: ThreadInfo, fromId: MessageId) {
-        let mode: ReplyThreadMode = result.isChannelPost ? .comments(origin: fromId) : .replies(origin: fromId)
-        LoomScreens.open("chat.screen", context: self, native: ["location": ChatLocation.thread(result.message), "mode": ChatMode.thread(mode: mode), "focus": ChatFocusTarget(messageId: fromId) as Any, "holder": result.contextHolder as Any], presentation: .push)
     }
 }

@@ -1,4 +1,6 @@
+import AppWiring
 import InAppSettings
+import InputDataUI
 import Localization
 import LoomSignalBridge
 import NotificationsCore
@@ -9,17 +11,44 @@ import TelegramContext
 import TelegramCore
 
 final class StartNotifications {
+    final class Opening {
+        weak var window: PlatformWindow?
+        var context: () -> StartContext? = { nil }
+        var switchTo: (AccountRecordId, LaunchNavigation) -> Void, take: (AccountRecordId) -> LaunchNavigation?
+
+        init(_ shared: SharedAccountCore, window: PlatformWindow) {
+            self.window = window
+            switchTo = { [unowned shared] in shared.switchToAccount(id: $0, action: $1) }
+            take = { [unowned shared] in shared.getLaunchActionOnce(for: $0) }
+        }
+
+        func open(_ userInfo: [String: Any]) {
+            window?.orderFrontRegardless()
+            Platform.current.application.activate(ignoringOtherApps: true)
+            guard let (id, action) = NotificationOpening.launch(userInfo) else { return }
+            LoomModals.closeAll(in: window)
+            if let context = context(), context.account.id == id { NotificationNavigation.perform(action, in: context) } else { switchTo(id, action) }
+        }
+
+        func arrived(in context: StartContext) {
+            if let action = take(context.account.id) { NotificationNavigation.perform(action, in: context) }
+        }
+    }
+
     private let listener: NotificationListener, notifications: AppNotifications
     private let subscriptions = DisposableSet(), read = MetaDisposable()
     let isLocked = ValuePromise(false, ignoreRepeated: true)
+    let opening: Opening
     private var locks: Set<PlatformWorkspaceEvent> = [] { didSet { isLocked.set(!locks.isEmpty) } }
     private var observations: [PlatformObservation] = []
 
     init(_ shared: SharedAccountCore, window: PlatformWindow) {
+        let opening = Opening(shared, window: window)
+        self.opening = opening
         let accounts = shared.openAccounts!, requestsAttention = Atomic(value: false)
         let isKeyWindow = { [weak window] in window.map { $0.isKeyWindow && Platform.current.application.isActive } }
         let notifications = AppNotifications(NotificationHost(account: { id in accounts.state?.accounts.first { $0.0 == id }?.1 }, isKeyWindow: { _ in isKeyWindow() },
-                                                              requestsAttention: { requestsAttention.with { $0 } }, open: { _ in Platform.current.application.activate(ignoringOtherApps: true) }))
+                                                              requestsAttention: { requestsAttention.with { $0 } }, open: { opening.open($0) }))
         NotificationListenerHooks.install(NotificationListenerHooks(isKeyWindow: { _ in isKeyWindow() }, deliver: { [weak notifications] in notifications?.deliver($0) }))
         self.notifications = notifications
         subscriptions.add(languageSignal.start(next: { [weak notifications] _ in notifications?.registerCategories() }))

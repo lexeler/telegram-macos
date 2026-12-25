@@ -95,18 +95,10 @@ final class UNUserNotifications {
         case let .assistant(accountId, conversation):
             Platform.current.application.activate(ignoringOtherApps: true)
             _ = AIAssistantChats.activateNotification(account: accountId, conversation: conversation)
-        case let .story(accountId, peerId):
-            guard manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
-            bindings.navigate(accountId, .story(peerId))
-        case let .message(accountId, messageId, source, threadId):
-            guard manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
+        case .story, .message:
+            guard let (accountId, action) = NotificationOpening.launch(userInfo), manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
             LoomModals.closeAll()
-            if let threadId {
-                let threadData = (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }
-                bindings.navigate(accountId, .thread(threadId, source, threadData, necessary: true))
-            } else {
-                bindings.navigate(accountId, .chat(messageId.peerId, necessary: true))
-            }
+            bindings.navigate(accountId, action)
             focusWindow(accountId)
         case nil:
             focusWindow(nil)

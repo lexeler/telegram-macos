@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 public enum NotificationOpening: Equatable {
@@ -20,6 +21,19 @@ public enum NotificationOpening: Equatable {
             let thread = userInfo["is_thread"] as? Bool == true ? getNotificationMessageId(userInfo: userInfo, for: "thread") : nil
             self = .message(accountId, messageId, source: getNotificationMessageId(userInfo: userInfo, for: "source"), thread: thread)
         } else {
+            return nil
+        }
+    }
+
+    public static func launch(_ userInfo: [String: Any]) -> (account: AccountRecordId, action: LaunchNavigation)? {
+        switch NotificationOpening(userInfo) {
+        case let .story(account, peerId)?:
+            return (account, .story(peerId))
+        case let .message(account, _, source, thread?)?:
+            return (account, .thread(thread, source, (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }, necessary: true))
+        case let .message(account, messageId, _, nil)?:
+            return (account, .chat(messageId.peerId, necessary: true))
+        case .assistant?, nil:
             return nil
         }
     }

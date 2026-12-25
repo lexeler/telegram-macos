@@ -1,6 +1,7 @@
 @testable import NotificationRules
 import PlatformServices
 import Postbox
+import TelegramContext
 import TelegramCore
 import XCTest
 @testable import NotificationsCore
@@ -15,6 +16,21 @@ final class DeliveredNotificationsTests: XCTestCase {
         var info = extra
         ids.forEach { setNotificationMessageId($1, for: $0, in: &info) }
         return info
+    }
+
+    func testALaunchNavigationIsMadeFromTheMessageTheTopicOrTheStory() throws {
+        let account: [String: Any] = ["accountId": Int64(1)], ids = ["reply": id(other, 5), "source": id(chat, 6), "thread": id(other, 4)]
+        let story = account.merging(["story.peer.id": chat.id._internalGetInt64Value(), "story.peer.namespace": chat.namespace._internalGetInt32Value()]) { $1 }
+        XCTAssertEqual(NotificationOpening.launch(story)?.action, .story(chat))
+        XCTAssertEqual(NotificationOpening.launch(info(["reply": id(other, 5)], account))?.action, .chat(other, necessary: true))
+        XCTAssertEqual(NotificationOpening.launch(info(["reply": id(other, 5)], account))?.account, owner)
+        let comments = try XCTUnwrap(NotificationOpening.launch(info(ids, account.merging(["is_thread": true]) { $1 })))
+        XCTAssertEqual(comments.action, .thread(id(other, 4), id(chat, 6), nil, necessary: true))
+        let topic = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: chat, info: .init(title: "Trips", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+        let withTopic = info(ids, account.merging(["is_thread": true, "thread_data": try XCTUnwrap(CodableEntry(topic)?.data)]) { $1 })
+        guard case let .thread(_, _, data?, _)? = NotificationOpening.launch(withTopic)?.action else { return XCTFail("the topic is lost") }
+        XCTAssertEqual(data.info.title, "Trips")
+        for refused in [[:], account, info(ids), ["accountId": Int64(1), "ai.conversation": 7]] as [[String: Any]] { XCTAssertNil(NotificationOpening.launch(refused)) }
     }
 
     func testOpeningPicksAssistantThenStoryThenMessage() {
