@@ -19,7 +19,10 @@ final class LinuxServicesTests: XCTestCase {
     private var requests: [URLRequest] = []
 
     override func setUp() { previous = Platform.current }
-    override func tearDown() { previous.map(Platform.install) }
+    override func tearDown() {
+        Platform.installSystemProxy(nil)
+        previous.map(Platform.install)
+    }
 
     private final class Sharing: DesktopShareTransport {
         var requests: [DesktopShareRequest] = []
@@ -38,8 +41,9 @@ final class LinuxServicesTests: XCTestCase {
         func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
     }
 
-    private final class Elsewhere: PlatformServicing {
-        let base = Platform.headless()
+    private class Elsewhere: PlatformServicing {
+        let base: PlatformServicing
+        init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
         var workspace: PlatformWorkspace { base.workspace }
         var accessibility: PlatformAccessibility { base.accessibility }
         var pasteboard: PlatformPasteboard { base.pasteboard }
@@ -60,6 +64,10 @@ final class LinuxServicesTests: XCTestCase {
         var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
         var compositor: PlatformCompositor { base.compositor }
         func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+    }
+
+    private final class PassingOn: Elsewhere {
+        var audio: PlatformAudio { base.audio }
     }
 
     private final class GlassHost: LinuxGlassHost {
@@ -197,6 +205,67 @@ final class LinuxServicesTests: XCTestCase {
         Platform.install(Platform.headless())
         LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false))
         XCTAssertEqual(watching, 0)
+    }
+
+    func testTheSoundOutputStaysWhenAWindowPutsItsPlatformInFront() {
+        let native = LinuxNativeSound(served: { false }, open: { _, _, _, _ in 2 }, need: { _ in 0 }, put: { _, _, _ in 0 }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
+                                      state: { _ in 0 }, played: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in }, devices: { _ in 0 })
+        defer { Platform.installAudio(nil) }
+        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+            Platform.installAudio(nil)
+            Platform.install(Platform.headless())
+            LinuxServices.install(directory: Self.programs)
+            XCTAssertTrue(LinuxAudio.install(native))
+            Platform.install(window(Platform.current))
+            XCTAssertTrue(Platform.current.audio is LinuxAudio)
+            Platform.installAudio(nil)
+            XCTAssertFalse(Platform.current.audio is LinuxAudio)
+            XCTAssertTrue(LinuxAudio.install(native))
+            XCTAssertTrue(Platform.current.audio is LinuxAudio)
+        }
+    }
+
+    func testTheSystemProxyStaysWhenAWindowPutsItsPlatformInFront() {
+        defer { Platform.installSystemProxy(nil) }
+        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+            Platform.installSystemProxy(nil)
+            Platform.install(Platform.headless())
+            XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+            XCTAssertTrue(Platform.current.systemProxy is LinuxSystemProxy)
+            Platform.install(window(Platform.current))
+            XCTAssertTrue(Platform.current.systemProxy is LinuxSystemProxy)
+            Platform.installSystemProxy(nil)
+            XCTAssertFalse(Platform.current.systemProxy is LinuxSystemProxy)
+        }
+    }
+
+    func testInstallUsesCustomSystemProxyAndResolvesThroughFollower() {
+        defer { Platform.installSystemProxy(nil) }
+        let proxy = LinuxSystemProxy(bus: nil, environment: { ["ALL_PROXY": "socks5://127.0.0.1:1080"] })
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: proxy)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
+
+        let replacement = LinuxSystemProxy(bus: nil)
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: replacement)))
+        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
+
+        final class StaticNetwork: PlatformNetwork {
+            func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
+                queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false, address: Data([10, 0, 0, 1]))) }
+                return PlatformBlockObservation {}
+            }
+        }
+
+        let resolved = expectation(description: "resolved")
+        let settings = UserDefaults(suiteName: "linux-proxy-test-\(UUID().uuidString)")!
+        let follower = SystemProxyFollower(service: Platform.current.systemProxy, network: StaticNetwork(), url: URL(string: "https://149.154.167.50:443/")!, settings: settings)
+        let observation = follower.observe { status in
+            if status.route == .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)) {
+                resolved.fulfill()
+            }
+        }
+        withExtendedLifetime(observation) { wait(for: [resolved], timeout: 5) }
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {

@@ -17,7 +17,6 @@ import TelegramTheme
 import TelegramUtils
 
 private let installChatDrawnRowsHooksOnce: Void = {
-    ChatDrawnRowsBundle.overrideBundle = Bundle.module
     var hooks = ChatDrawnRowsHooks()
     hooks.isCompactMessageRow = ChatLoomHistoryList.isCompactMessageRow
     hooks.makeWidgetControl = ChatDrawnWidgetControl.make
@@ -185,13 +184,6 @@ extension ChatLoomDrawnRows {
         let created = ChatLoomDrawnRowActionsState()
         actionsStateStorage = created
         return created
-    }
-}
-
-extension ChatLoomDrawnCardState {
-    var list: ChatLoomHistoryList? {
-        get { listStorage as? ChatLoomHistoryList }
-        set { listStorage = newValue }
     }
 }
 

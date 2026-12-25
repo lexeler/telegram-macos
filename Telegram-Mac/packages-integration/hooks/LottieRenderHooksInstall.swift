@@ -1,6 +1,4 @@
 import FeatureNavigation
-import CryptoKit
-import TelegramHelpers
 import InlineStickerLayer
 import LocalAnimations
 import LockdownDialogs
@@ -15,8 +13,6 @@ import DocumentXPC
 import ImageDecodeXPC
 import MediaDecodeXPC
 import CodeHighlightXPC
-
-extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
 
 private final class IsolatedServiceEarlyLog {
     static let shared = IsolatedServiceEarlyLog()
@@ -125,35 +121,6 @@ private func installLockdownDialogsHooks() {
     ))
 }
 
-private func installRemoteAnimationsEmojiHooks() {
-    RemoteAnimationsEmojiHooks.install(RemoteAnimationsEmojiHooks(
-        installedVersion: {
-            EmojiPanelStore.shared.installedVersion
-        },
-        maximumSize: {
-            EmojiOrdering.maximumSize
-        },
-        installRemoteOrdering: { data, signature in
-            try EmojiPanelStore.shared.installRemoteOrdering(data: data, signature: signature)
-        },
-        bundledOrdering: {
-            let ordering = EmojiOrdering.bundled
-            return RemoteAnimationsEmojiHooks.BundledOrdering(
-                version: ordering.version,
-                payload: ordering.payload,
-                validate: { try ordering.validate() }
-            )
-        },
-        sign: { data, privateKey in
-            guard #available(macOS 10.15, *) else { return nil }
-            return try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).signature(for: data)
-        },
-        verify: { data, signature in
-            EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey)
-        }
-    ))
-}
-
 private func installSceneEffectsHooks() {
     SceneEffectsHooks.install(SceneEffectsHooks(
         customReactionFallbackData: {
@@ -199,14 +166,10 @@ private func installSceneEffectsHooks() {
 
 func installLottieRenderHooks() {
     installLockdownDialogsHooks()
-    installRemoteAnimationsEmojiHooks()
     installSceneEffectsHooks()
     installIsolatedServiceLogs()
     let log: (String) -> Void = { text in
         IsolatedServiceEarlyLog.shared.log("LottieRender", text)
     }
     LottieRenderPool.install(log: log).prewarm()
-    LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
-        return LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
-    }))
 }
