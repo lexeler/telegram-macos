@@ -61,6 +61,7 @@ final class LinkHandoverFilesTests: XCTestCase {
         guard case .refused(.tooLong) = sendFiles(Array(repeating: name, count: 200)) else { return XCTFail("a list of 100 KB must be refused") }
         XCTAssertEqual(sendFiles(["/ok", "tg://resolve?domain=a"]), .refused(.notAPath("tg://resolve?domain=a")))
         XCTAssertEqual(sendFiles([]), .refused(.noFiles))
+        XCTAssertEqual(sendFiles((0 ... PlatformShareMessage.fileLimit).map { "/a/\($0)" }), .refused(.tooMany(count: PlatformShareMessage.fileLimit + 1, limit: PlatformShareMessage.fileLimit)))
         XCTAssertEqual(sendFiles(["relative.txt"]), .refused(.notAPath("relative.txt")))
         XCTAssertEqual(files, [])
         XCTAssertEqual(links, [])

@@ -52,6 +52,14 @@ final class PlatformShareMessageTests: XCTestCase {
         XCTAssertGreaterThan(bytes, limit)
     }
 
+    func testMoreFilesThanTheLimitAreAnswered() throws {
+        let many = (0 ... PlatformShareMessage.fileLimit).map { "/a/\($0)" }
+        XCTAssertEqual(PlatformShareMessage.encode(many), .failure(.tooMany(count: many.count, limit: PlatformShareMessage.fileLimit)))
+        XCTAssertEqual(PlatformShareMessage.decode(try files(Array(many.dropLast()))), Array(many.dropLast()))
+        let bytes = Array(([PlatformShareMessage.head] + many).joined(separator: "\0").utf8)
+        XCTAssertNil(PlatformShareMessage.decode(bytes))
+    }
+
     func testArgumentsBecomeAbsoluteAtOnce() {
         func resolve(_ arguments: String..., windows: Bool = false, in folder: String = "/work/here") -> [PlatformShareMessage.Argument] {
             PlatformShareMessage.resolve(arguments, in: folder, windows: windows)

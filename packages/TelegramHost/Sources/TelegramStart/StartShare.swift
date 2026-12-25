@@ -9,34 +9,85 @@ final class StartShare {
         var problems: [String] = []
     }
 
-    private let warn: (String) -> Void, activate: () -> Void
+    /// At most this many paths of one message are looked at, and this many lists wait for a window that is not ready.
+    static let pathLimit = 500, waitingLimit = 8
+
+    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue
     private var handler: (([URL]) -> Void)?
     private var waiting: [[URL]] = []
 
-    init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) }) {
-        (self.warn, self.activate) = (warn, activate)
+    /// `inspect` answers nil for a path that can be read, else what is wrong with it. It runs off the main queue: a path on a network drive that does not answer cannot freeze the window,
+    /// it is given up after `seconds`.
+    init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) },
+         inspect: @escaping (String) -> String? = StartShare.inspect, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated)) {
+        (self.warn, self.activate, self.inspect, self.seconds, self.queue) = (warn, activate, inspect, seconds, queue)
+    }
+
+    static func inspect(_ path: String, files: FileManager = .default) -> String? {
+        guard PlatformShareMessage.isAbsolutePath(path) else { return "\(path) is not an absolute path" }
+        guard files.fileExists(atPath: path) else { return "\(path) does not exist" }
+        guard files.isReadableFile(atPath: path) else { return "\(path) can't be read" }
+        return nil
     }
 
     /// The files of a list of absolute paths that this process can read. A folder is kept: a drop into a chat takes it too.
     static func readable(_ paths: [String], files: FileManager = .default) -> Files {
         var result = Files()
         for path in paths {
-            guard PlatformShareMessage.isAbsolutePath(path) else { result.problems.append("\(path) is not an absolute path") ; continue }
-            guard files.fileExists(atPath: path) else { result.problems.append("\(path) does not exist"); continue }
-            guard files.isReadableFile(atPath: path) else { result.problems.append("\(path) can't be read"); continue }
-            result.urls.append(URL(fileURLWithPath: path))
+            if let problem = inspect(path, files: files) { result.problems.append(problem) } else { result.urls.append(URL(fileURLWithPath: path)) }
         }
         return result
     }
 
-    /// Called on the main queue.
+    private final class Answers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [String??]
+        init(count: Int) { stored = Array(repeating: nil, count: count) }
+        func set(_ index: Int, _ problem: String?) { lock.lock(); stored[index] = .some(problem); lock.unlock() }
+        var all: [String??] { lock.lock(); defer { lock.unlock() }; return stored }
+    }
+
+    /// Called on the main queue. The paths are looked at off it; what was found when the last one answered, or after the time, arrives on the main queue.
     func receive(_ paths: [String]) {
-        let files = Self.readable(paths)
-        files.problems.forEach { warn("Not shared: \($0)") }
-        guard !files.urls.isEmpty else { return }
+        if paths.count > Self.pathLimit { warn("Not shared: only the first \(Self.pathLimit) of \(paths.count) files are taken") }
+        let paths = Array(paths.prefix(Self.pathLimit)), answers = Answers(count: paths.count), group = DispatchGroup(), inspect = self.inspect
+        for (index, path) in paths.enumerated() {
+            group.enter()
+            queue.async {
+                answers.set(index, inspect(path))
+                group.leave()
+            }
+        }
+        var isDone = false
+        let finish = { [weak self] in
+            guard !isDone else { return }
+            isDone = true
+            self?.arrived(paths, answers.all)
+        }
+        group.notify(queue: .main, execute: finish)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: finish)
+    }
+
+    private func arrived(_ paths: [String], _ answers: [String??]) {
+        var urls: [URL] = []
+        for (path, answer) in zip(paths, answers) {
+            switch answer {
+            case .none: warn("Not shared: \(path) did not answer in time")
+            case let .some(problem?): warn("Not shared: \(problem)")
+            case .some(nil): urls.append(URL(fileURLWithPath: path))
+            }
+        }
+        guard !urls.isEmpty else { return }
         activate()
-        guard let handler else { return waiting.append(files.urls) }
-        handler(files.urls)
+        guard let handler else {
+            waiting.append(urls)
+            if waiting.count > Self.waitingLimit {
+                waiting.removeFirst()
+                warn("Not shared: too many lists of files wait for the share window, the oldest was dropped")
+            }
+            return
+        }
+        handler(urls)
     }
 
     func connect(_ handler: @escaping ([URL]) -> Void) {
@@ -47,6 +98,7 @@ final class StartShare {
     }
 
     var isWaiting: Bool { !waiting.isEmpty }
+    var waitingLists: Int { waiting.count }
 }
 
 extension TelegramStart {
@@ -87,6 +139,7 @@ extension TelegramStart {
         switch refusal {
         case .noFiles: return "No file to share."
         case let .tooLong(bytes, limit): return "Too many files to hand over at once: the list takes \(bytes) bytes and \(limit) is the most. Share fewer files, or a folder."
+        case let .tooMany(count, limit): return "Too many files to hand over at once: \(count) is more than the \(limit) that Telegram takes. Share fewer files, or a folder."
         case let .notAPath(path): return "\(path.debugDescription) is not a path that every program can read."
         }
     }

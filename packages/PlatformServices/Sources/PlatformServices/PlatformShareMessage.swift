@@ -6,10 +6,12 @@ import Foundation
 public enum PlatformShareMessage {
     public static let head = "telegram-files-1"
     public static let byteLimit = PlatformLinkMessage.byteLimit
+    public static let fileLimit = 500
 
     public enum Refusal: Error, Equatable {
         case noFiles
         case tooLong(bytes: Int, limit: Int)
+        case tooMany(count: Int, limit: Int)
         case notAPath(String)
     }
 
@@ -21,6 +23,7 @@ public enum PlatformShareMessage {
 
     public static func encode(_ paths: [String], windows: Bool = isWindows) -> Result<[UInt8], Refusal> {
         guard !paths.isEmpty else { return .failure(.noFiles) }
+        guard paths.count <= fileLimit else { return .failure(.tooMany(count: paths.count, limit: fileLimit)) }
         if let wrong = paths.first(where: { !isAbsolutePath($0, windows: windows) }) { return .failure(.notAPath(wrong)) }
         let bytes = Array(([head] + paths).joined(separator: "\0").utf8)
         return bytes.count <= byteLimit ? .success(bytes) : .failure(.tooLong(bytes: bytes.count, limit: byteLimit))
@@ -30,7 +33,7 @@ public enum PlatformShareMessage {
     public static func decode(_ bytes: [UInt8], windows: Bool = isWindows) -> [String]? {
         guard bytes.count <= byteLimit, bytes.starts(with: Array(head.utf8)), let text = String(bytes: bytes, encoding: .utf8) else { return nil }
         let parts = text.unicodeScalars.split(separator: "\0", omittingEmptySubsequences: false).map { String($0) }
-        guard parts.count > 1, parts[0] == head, parts.dropFirst().allSatisfy({ isAbsolutePath($0, windows: windows) }) else { return nil }
+        guard parts.count > 1, parts.count <= fileLimit + 1, parts[0] == head, parts.dropFirst().allSatisfy({ isAbsolutePath($0, windows: windows) }) else { return nil }
         return Array(parts.dropFirst())
     }
 

@@ -181,12 +181,17 @@ final class StartShareTests: XCTestCase {
         XCTAssertNil(take("--day", "--", "x", "--share").files)
     }
 
+    private func received(_ share: StartShare, _ lists: [String]..., settles: Int? = nil) {
+        for list in lists { share.receive(list) }
+        let end = Date(timeIntervalSinceNow: 10)
+        while Date() < end, share.waitingLists < (settles ?? lists.count) { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    }
+
     func testFilesThatCameBeforeTheWindowIsReadyWaitForIt() throws {
         let a = try make("a.txt"), b = try make("b.txt")
         var activated = 0, warnings: [String] = [], got: [[String]] = []
         let share = StartShare(warn: { warnings.append($0) }, activate: { activated += 1 })
-        share.receive([a, "/no/such/file"])
-        share.receive([b])
+        received(share, [a, "/no/such/file"], [b])
         XCTAssertTrue(share.isWaiting)
         XCTAssertEqual(activated, 2)
         XCTAssertEqual(warnings, ["Not shared: /no/such/file does not exist"])
@@ -194,10 +199,52 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(got, [[a], [b]])
         XCTAssertFalse(share.isWaiting)
         share.receive(["/no/such/file"])
-        XCTAssertEqual(got.count, 2)
-        XCTAssertEqual(activated, 2, "a list without a file doesn't bring the window forward")
         share.receive([a])
+        let end = Date(timeIntervalSinceNow: 10)
+        while Date() < end, got.count < 3 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
         XCTAssertEqual(got.last, [a])
+        XCTAssertEqual(got.count, 3)
+        XCTAssertEqual(activated, 3, "a list without a file doesn't bring the window forward")
+    }
+
+    func testListsThatNobodyTakesAreKeptOnlyUpToTheLimit() throws {
+        let a = try make("a.txt")
+        var warnings: [String] = []
+        let share = StartShare(warn: { warnings.append($0) }, activate: {})
+        for _ in 0 ..< StartShare.waitingLimit + 3 { share.receive([a]) }
+        let end = Date(timeIntervalSinceNow: 10)
+        while Date() < end, warnings.count < 3 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(share.waitingLists, StartShare.waitingLimit)
+        XCTAssertEqual(warnings.count, 3)
+        XCTAssertTrue(warnings.allSatisfy { $0.contains("the oldest was dropped") }, "\(warnings)")
+    }
+
+    func testAPathThatDoesNotAnswerFreezesNothingAndIsGivenUp() throws {
+        let a = try make("a.txt"), stuck = DispatchSemaphore(value: 0), hanging = work.appendingPathComponent("on-a-dead-drive").path
+        defer { stuck.signal() }
+        var warnings: [String] = [], got: [[String]] = []
+        let share = StartShare(warn: { warnings.append($0) }, activate: {}, inspect: { $0 == hanging ? (stuck.wait(timeout: .now() + 30) == .success ? nil : "never") : StartShare.inspect($0) }, within: 0.5)
+        share.connect { got.append($0.map(\.path)) }
+        let begin = Date()
+        share.receive([hanging, a])
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 0.2, "receive must not wait for the paths")
+        let end = Date(timeIntervalSinceNow: 10)
+        while Date() < end, got.isEmpty { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(got, [[a]])
+        XCTAssertGreaterThan(Date().timeIntervalSince(begin), 0.4, "the time to answer is waited for")
+        XCTAssertEqual(warnings, ["Not shared: \(hanging) did not answer in time"])
+    }
+
+    func testOnlyTheFirstFilesOfAVeryLongListAreLookedAt() throws {
+        let a = try make("a.txt")
+        var warnings: [String] = [], got: [[String]] = []
+        let share = StartShare(warn: { warnings.append($0) }, activate: {})
+        share.connect { got.append($0.map(\.path)) }
+        share.receive(Array(repeating: a, count: StartShare.pathLimit + 5))
+        let end = Date(timeIntervalSinceNow: 20)
+        while Date() < end, got.isEmpty { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(got.first?.count, StartShare.pathLimit)
+        XCTAssertEqual(warnings, ["Not shared: only the first \(StartShare.pathLimit) of \(StartShare.pathLimit + 5) files are taken"])
     }
 
     #if !os(Windows)
