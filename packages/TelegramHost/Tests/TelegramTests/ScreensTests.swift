@@ -145,6 +145,27 @@ final class ScreensTests: XCTestCase {
         withExtendedLifetime(first) {}
     }
 
+    func testASecondCopyWithoutALinkAsksTheFirstToShowItsWindowAndEndsWithZero() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var opened: [[String]] = [], shown = 0
+        let ends = expectation(description: "the second copy ends"), arrives = expectation(description: "the hand-over arrives")
+        let first = try StartLinks.hold(root, links: [], openLinks: { opened.append($0); arrives.fulfill() }, shown: { shown += 1 }, warn: { XCTFail($0) })
+        DispatchQueue.global().async { [self] in
+            do {
+                let second = try run(["--wait", "1"])
+                XCTAssertEqual(second.status, 0, second.log)
+            } catch {
+                XCTFail("\(error)")
+            }
+            ends.fulfill()
+        }
+        wait(for: [ends, arrives], timeout: 60)
+        XCTAssertEqual(opened, [[]])
+        XCTAssertEqual(shown, 1)
+        withExtendedLifetime(first) {}
+    }
+
     func testPowerSavingOpensFromItsRowAndEscapeAndASwipeGoBack() throws {
         for (way, title) in [([], "Autoplay Videos"), (["--key", "escape"], "Check Spelling While Typing"), (["--scroll", "300,400,30,0", "--scroll", "300,400,30,0", "--scroll", "300,400,300,0", "--swipe", "300,400,1"], "Check Spelling While Typing")] {
             let page = try run(["--day", "--wait", "3", "--open", "settings.general", "--tap", "liteMode", "--wait", "2"] + way + ["--wait", "2"]).elements

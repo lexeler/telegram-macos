@@ -26,7 +26,7 @@ final class StartFolder {
     init(_ folder: URL, links: [String] = [], warn: @escaping (String) -> Void) throws {
         let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let arrivals = ValuePipe<[String]>(), hold = try StartLinks.hold(folder, links: links, openLinks: arrivals.putNext, warn: warn)
+        let arrivals = ValuePipe<[String]>(), hold = try StartLinks.hold(folder, links: links, openLinks: arrivals.putNext, shown: { Platform.current.application.activate(ignoringOtherApps: true) }, warn: warn)
         if isNew { _ = PlatformFiles.save([], to: folder.appendingPathComponent(Self.own)) }
         if Self.isOwn(folder) {
             guard performPendingLocalWipe(rootPath: folder.path, keeping: Self.kept, deleteDeviceKey: { _ in DatabaseKey.forget(in: folder, secrets: Platform.current.secrets) }) != .failed else { throw DatabaseKey.Failure.unerased }

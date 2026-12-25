@@ -7,13 +7,13 @@ final class StartLinksTests: XCTestCase {
     private typealias Held = (lock: PlatformFileLock, listener: AnyObject?)
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-links-" + UUID().uuidString)
-    private var opened: [[String]] = [], arrives: XCTestExpectation?
+    private var opened: [[String]] = [], shown = 0, arrives: XCTestExpectation?
 
     override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     private func start(_ links: [String] = []) throws -> Held {
-        try StartLinks.hold(folder, links: links, openLinks: { [unowned self] in opened.append($0); arrives?.fulfill() }, warn: { XCTFail($0) })
+        try StartLinks.hold(folder, links: links, openLinks: { [unowned self] in opened.append($0); arrives?.fulfill() }, shown: { [unowned self] in shown += 1 }, warn: { XCTFail($0) })
     }
 
     private func startAgain(_ links: [String], while work: () -> Void = {}, isOver: @escaping (Result<Held, Error>) -> Bool) {
@@ -32,17 +32,21 @@ final class StartLinksTests: XCTestCase {
         return false
     }
 
-    func testASecondStartHandsItsLinksOverAndStopsWithoutLinks() throws {
+    private func isHandedOver(_ result: Result<Held, Error>) -> Bool {
+        if case let .failure(error) = result { return error is TelegramStart.LinksHandedOver }
+        return false
+    }
+
+    func testASecondStartAsksTheFirstToShowItsWindowWithOrWithoutALink() throws {
         let first = try start(["tg://own"])
-        startAgain([], isOver: isAlreadyRunning)
-        let link = expectation(description: "the link arrives")
-        arrives = link
-        startAgain(["tg://resolve?domain=a"]) {
-            if case let .failure(error) = $0 { return error is TelegramStart.LinksHandedOver }
-            return false
+        for links in [[], ["tg://resolve?domain=a"]] {
+            let arrived = expectation(description: "the hand-over arrives")
+            arrives = arrived
+            startAgain(links, isOver: isHandedOver)
+            wait(for: [arrived], timeout: 10)
         }
-        wait(for: [link], timeout: 10)
-        XCTAssertEqual(opened, [["tg://resolve?domain=a"]])
+        XCTAssertEqual(opened, [[], ["tg://resolve?domain=a"]])
+        XCTAssertEqual(shown, 2)
         withExtendedLifetime(first) {}
     }
 
