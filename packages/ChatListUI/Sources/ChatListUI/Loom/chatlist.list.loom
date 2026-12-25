@@ -305,6 +305,13 @@ func badgeState(chat, active) = active ? "selected" : (rowFields.badgeMuted(chat
 
 func chatLabel(chat) = rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless)
 
+// What a screen reader says after the name of a row: who wrote it, the text of the last message without its emoji pictures, and the date, as the rows of the search do
+func chatSpoken(chat) {
+    let preview = rowFields.preview(chat, false) ?? []
+    let text = trim(join(map(filter(preview, run => run.emoji == nil), run => run.text), ""))
+    return join(filter([chat.senderName, text, chat.date], s => s != nil && s != ""), ", ")
+}
+
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
 func previewReserve(chat) =
     (chat.badge != "" ? rowFields.badgeWidth(chat.badge) + 5 : (chat.pinned ? 20 : 0)) +
@@ -675,7 +682,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
         .reveal(leading: swipes[0], trailing: swipes[1], trailingInset: 1, surface: litFill, surfaceRadius: 14, surfaceInset: 3) { emit("revealAction", chat.id, swipeCommand(action)) }
         .pressOpacity(1).tapOnPress(press).onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id).transition("|fade/0.1/easeOut")
         .dropKinds("files,image").onDropHover { emit("dropHover", chat.id, hovering && chat.canDrop) }.onDrop { emit("drop", chat.id, files, pasteboard) }
-        .accessibility(chatLabel(chat), role: "button")
+        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat))
         .accessibilityAction(namedActions) {
             if action == 0 && topicAction != "" { emit("topic", chat.id) }
             else { emit("community", chat.id) }

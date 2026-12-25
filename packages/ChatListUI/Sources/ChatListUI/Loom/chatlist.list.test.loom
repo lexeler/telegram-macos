@@ -463,3 +463,9 @@ test "forum rail avatars stay in the exposed column and topics retain individual
     tap("topic")
     expectCall("app.activateRow", args: ["topic", "open"])
 }
+
+test "a row says who wrote the last message, its text and its date after the name" {
+    expect(chatSpoken(["text": [["text": "See you "], ["text": "tomorrow", "emoji": "x"], ["text": "at nine"]], "senderName": "Bob", "date": "12:04"]) == "Bob, See you at nine, 12:04")
+    expect(chatSpoken(["text": [["text": "Hi"]], "date": "Mon"]) == "Hi, Mon")
+    expect(chatSpoken(["text": [], "date": ""]) == "")
+}
