@@ -1,3 +1,4 @@
+import AppWiring
 import Foundation
 import InputDataUI
 import Localization
@@ -32,10 +33,11 @@ public final class StartFailureWindow {
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [unowned window] in window }, loomEnvironment: { _ in environment }))
         window.makeKeyAndOrderFront(nil)
         let quit = _NSLocalizedString("AppDelegate.Quit")
-        guard failure.canTryAgain else {
-            return LoomAppUI.info(failure.info, title: failure.title, ok: quit, for: window, closed: { [weak self] _ in self?.window.close() })
+        if failure.canTryAgain {
+            LoomAppUI.ask(failure.info, title: failure.title, ok: _NSLocalizedString("AppDelegate.TryAgain"), cancel: quit, for: window, reply: { [weak self] answer in self?.close(tryingAgain: answer.ok) })
+        } else {
+            LoomAppUI.info(failure.info, title: failure.title, ok: quit, for: window, closed: { [weak self] _ in self?.window.close() })
         }
-        LoomAppUI.ask(failure.info, title: failure.title, ok: _NSLocalizedString("AppDelegate.TryAgain"), cancel: quit, for: window) { [weak self] answer in self?.close(tryingAgain: answer.ok) }
     }
 
     func close(tryingAgain: Bool) {
