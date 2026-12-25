@@ -49,7 +49,7 @@ private final class BlankFrames: LottieRendererBridge {
 
 final class MenuIconPlayerTests: XCTestCase {
     private let red = PlatformColor(red: 1, green: 0, blue: 0)
-    private let frames = MenuIconFrames { _ in nil }
+    private let frames = MenuIconFrames()
     private var log = DrawerLog()
 
     override func setUp() {
