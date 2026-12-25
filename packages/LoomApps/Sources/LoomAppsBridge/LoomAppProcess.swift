@@ -43,7 +43,7 @@ final class LoomAppProcess {
         self.process = program
         self.channel = channel
         #elseif os(Linux)
-        guard arguments.contains("--headless") else {
+        guard arguments.contains("--headless") || arguments.contains("--window") else {
             throw LoomAppStoreError("unavailable", "Loom apps have no window on Linux yet.")
         }
         var channel: LoomAppChannel?

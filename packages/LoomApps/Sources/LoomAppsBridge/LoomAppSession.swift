@@ -13,6 +13,8 @@ public final class LoomAppSession {
     public static let reloadInterval: TimeInterval = 0.5
     public static let stopGrace: TimeInterval = 2
     public static let maximumLog = 64
+    /// How long a windowed app may take to send a whole picture of the size that was agreed last; an app that does not is ended.
+    public static var pictureDeadline: TimeInterval = 20
 
     public let id: String
     public private(set) var manifest: LoomAppManifest
@@ -40,6 +42,10 @@ public final class LoomAppSession {
     private var reloadTimer: Timer?
     private var compileGeneration = 0
     private var probes: [([String: Value]) -> Void] = []
+    private var presenter: LoomAppWindowPresenter?
+    private let assembler = LoomAppPictureAssembler()
+    private var windowEpoch = 0
+    private var pictureWatch: Timer?
 
     init(manifest: LoomAppManifest, approved: Set<String>, store: LoomAppStore, hooks: LoomAppsHooks, helper: URL, extraArguments: [String] = []) {
         self.id = manifest.id
@@ -52,12 +58,14 @@ public final class LoomAppSession {
     }
 
     public var grants: Set<String> { policy.grants }
+    /// The app draws in its own process and Telegram shows its pictures in a window of its own.
+    public var showsWindow: Bool { hooks.openWindow != nil }
 
     func start() throws {
         guard FileManager.default.isExecutableFile(atPath: helper.path) else {
             throw LoomAppStoreError("helper_missing", "Telegram Apps is missing from this build.")
         }
-        let process = try LoomAppProcess(helper: helper, arguments: ["--app", id] + extraArguments, label: "loomapps.session." + id) { [weak self] reason in
+        let process = try LoomAppProcess(helper: helper, arguments: ["--app", id] + (showsWindow ? ["--window"] : []) + extraArguments, label: "loomapps.session." + id) { [weak self] reason in
             DispatchQueue.main.async { self?.ended(reason) }
         }
         let channel = process.channel
@@ -115,6 +123,7 @@ public final class LoomAppSession {
     }
 
     public func setDark(_ dark: Bool) {
+        presenter?.setDark(dark)
         channel?.send(LoomAppFrame(.theme, ["dark": .bool(dark)]))
     }
 
@@ -134,7 +143,7 @@ public final class LoomAppSession {
         channel?.send(LoomAppFrame(.diagnostic, ["message": .string(failure.text)]))
     }
 
-    private func handle(_ frame: LoomAppFrame) {
+    func handle(_ frame: LoomAppFrame) {
         guard !frame.message.fromTelegram else {
             record("unexpected \(frame.message.rawValue) from the app")
             return terminate()
@@ -147,13 +156,18 @@ public final class LoomAppSession {
                 return terminate()
             }
             phase = .running
-            let hello = LoomAppFrame(.hello, [
+            var fields: [String: Value] = [
                 "app": .string(id), "title": .string(manifest.title),
                 "width": .int(manifest.width), "height": .int(manifest.height),
                 "grants": .list(policy.grants.sorted().map(Value.string)),
                 "dark": .bool(hooks.isDark()),
-            ], blob: store.icon(id) ?? Data())
-            channel?.send(hello)
+            ]
+            if showsWindow {
+                guard openWindow() else { return terminate() }
+                fields["window"] = .bool(true)
+            }
+            channel?.send(LoomAppFrame(.hello, fields, blob: store.icon(id) ?? Data()))
+            if showsWindow { agreeOnWindow(width: manifest.width, height: manifest.height, scale: presenter?.scale ?? 1) }
             reload()
             startWatching()
         case .subscribe:
@@ -167,6 +181,8 @@ public final class LoomAppSession {
         case .probeResult:
             guard !probes.isEmpty else { return }
             probes.removeFirst()(frame.fields)
+        case .picture:
+            picture(frame)
         case .log:
             if let text = frame.string("text") { record("app: " + String(text.prefix(512))) }
         default:
@@ -273,6 +289,63 @@ public final class LoomAppSession {
         channel?.send(LoomAppFrame(.reply, ["call": .int(callID), "ok": .bool(ok), "value": value]))
     }
 
+    private func openWindow() -> Bool {
+        guard let open = hooks.openWindow, let presenter = open(LoomAppWindowRequest(manifest: manifest, dark: hooks.isDark())) else {
+            record("no window for the app")
+            return false
+        }
+        self.presenter = presenter
+        presenter.onInput = { [weak self] input in
+            guard let self, self.phase == .running, self.windowEpoch > 0 else { return }
+            self.channel?.send(input.frame)
+        }
+        presenter.onResize = { [weak self] width, height, scale in
+            let widths = LoomAppManifest.widths, heights = LoomAppManifest.heights
+            self?.agreeOnWindow(width: min(max(width, widths.lowerBound), widths.upperBound), height: min(max(height, heights.lowerBound), heights.upperBound),
+                                scale: min(max(scale, LoomAppWindowSpec.scales.lowerBound), LoomAppWindowSpec.scales.upperBound))
+        }
+        presenter.onClose = { [weak self] in self?.stop() }
+        return true
+    }
+
+    /// Tells the app the size of its window, with a new epoch: pictures of an earlier size are dropped from now on.
+    private func agreeOnWindow(width: Int, height: Int, scale: Int) {
+        guard phase == .running, let spec = LoomAppWindowSpec(epoch: windowEpoch + 1, width: width, height: height, scale: scale) else { return }
+        if let current = assembler.spec, current.width == width, current.height == height, current.scale == scale { return }
+        windowEpoch = spec.epoch
+        assembler.agree(spec)
+        channel?.send(spec.frame)
+        awaitPicture(of: spec.epoch)
+    }
+
+    private func awaitPicture(of epoch: Int) {
+        pictureWatch?.invalidate()
+        let timer = Timer(timeInterval: Self.pictureDeadline, repeats: false) { [weak self] _ in
+            guard let self, self.windowEpoch == epoch, self.phase == .running else { return }
+            self.record("the app sent no picture of the agreed size in \(Int(Self.pictureDeadline)) seconds")
+            self.terminate()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pictureWatch = timer
+    }
+
+    private func picture(_ frame: LoomAppFrame) {
+        guard phase == .running, let presenter else {
+            record("unexpected picture from the app")
+            return terminate()
+        }
+        do {
+            if let picture = try assembler.accept(frame) {
+                pictureWatch?.invalidate()
+                pictureWatch = nil
+                presenter.show(picture)
+            }
+        } catch {
+            record("the app sent a picture that was refused: \(error)")
+            terminate()
+        }
+    }
+
     private func startWatching() {
         reloadTimer?.invalidate()
         let timer = Timer(timeInterval: Self.reloadInterval, repeats: true) { [weak self] _ in
@@ -301,6 +374,11 @@ public final class LoomAppSession {
         record(reason)
         reloadTimer?.invalidate()
         reloadTimer = nil
+        pictureWatch?.invalidate()
+        pictureWatch = nil
+        presenter?.onClose = nil
+        presenter?.close()
+        presenter = nil
         let cancels = subscriptions.values
         subscriptions.removeAll()
         for cancel in cancels { cancel() }

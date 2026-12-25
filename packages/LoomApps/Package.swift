@@ -50,6 +50,7 @@ let package = Package(
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
             ],
+            exclude: ["Window"],
             resources: [.copy("Demo")]),
         .executableTarget(
             name: "LoomAppHostCLI",
@@ -66,7 +67,8 @@ let package = Package(
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ]),
+            ],
+            exclude: ["LoomAppPictureWindowTests.swift", "LoomAppWindowSessionTests.swift"]),
     ]
 )
 
@@ -86,7 +88,7 @@ if portableOnly {
             if case .byNameItem("LoomAppsHost", _) = dependency { return true }
             return false
         }
-        tests.exclude = ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"]
+        tests.exclude = ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift", "LoomAppPictureWindowTests.swift", "LoomAppWindowSessionTests.swift"]
     }
 #else
     let host = package.targets.first { $0.name == "LoomAppsHost" }
@@ -96,6 +98,16 @@ if portableOnly {
     let tests = package.targets.first { $0.name == "LoomAppsTests" }
     tests?.dependencies += ["LoomAppHostCLI", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
     tests?.exclude = ["LoomAppHostMenuTests.swift"]
+    #if os(Linux)
+    // the window of an app that draws in its own process: Telegram's side shows the pictures it is sent
+    let bridge = package.targets.first { $0.name == "LoomAppsBridge" }
+    bridge?.exclude = []
+    bridge?.dependencies.append(.product(name: "LoomNavigation", package: "Loom"))
+    tests?.dependencies.append(.product(name: "LoomNavigation", package: "Loom"))
+    tests?.exclude = ["LoomAppHostMenuTests.swift"]
+    #else
+    tests?.exclude = ["LoomAppHostMenuTests.swift", "LoomAppPictureWindowTests.swift", "LoomAppWindowSessionTests.swift"]
+    #endif
 #if os(Windows)
     let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"])
     var link = [windowsStack]

@@ -50,7 +50,13 @@ public extension LoomAppHost {
               let channel = LoomAppChannel(duplicatingRead: input, write: output, label: "loomapps.host") else { exit(70) }
         Platform.install(Platform.headless())
         guard showsWindow else {
-            let host = LoomAppHost(channel: channel, headless: true, surface: WindowlessLoomAppHostSurface())
+            #if os(Linux)
+            // without a `window` field in hello this surface does what the windowless one does
+            let surface: LoomAppHostSurface = PictureLoomAppHostSurface(channel: channel, source: LayoutPictureSource())
+            #else
+            let surface: LoomAppHostSurface = WindowlessLoomAppHostSurface()
+            #endif
+            let host = LoomAppHost(channel: channel, headless: true, surface: surface)
             host.didFinishLaunching()
             withExtendedLifetime(host) {
                 while true { RunLoop.main.run(mode: .default, before: .distantFuture) }

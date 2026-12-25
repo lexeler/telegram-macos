@@ -29,6 +29,8 @@ public struct LoomAppsHooks {
     public var isDark: () -> Bool
     public var consent: (LoomAppManifest, Set<String>, @escaping (Bool) -> Void) -> Void
     public var compile: (String, String) -> Result<Data, LoomAppCompileFailure>
+    /// Set where Telegram shows the pictures of an app that draws in its own process (Linux). Without it an app has no window.
+    public var openWindow: ((LoomAppWindowRequest) -> LoomAppWindowPresenter?)?
 
     public init(readBackend: @escaping () -> TelegramReadBackend?,
                 writeBackend: @escaping () -> TelegramWriteBackend? = { nil },
@@ -37,7 +39,8 @@ public struct LoomAppsHooks {
                 openChat: @escaping (String, String?) -> Bool = { _, _ in false },
                 isDark: @escaping () -> Bool = { false },
                 consent: @escaping (LoomAppManifest, Set<String>, @escaping (Bool) -> Void) -> Void = { _, _, done in done(false) },
-                compile: @escaping (String, String) -> Result<Data, LoomAppCompileFailure> = LoomAppsHooks.compileInService) {
+                compile: @escaping (String, String) -> Result<Data, LoomAppCompileFailure> = LoomAppsHooks.compileInService,
+                openWindow: ((LoomAppWindowRequest) -> LoomAppWindowPresenter?)? = nil) {
         self.readBackend = readBackend
         self.writeBackend = writeBackend
         self.confirmer = confirmer
@@ -46,6 +49,7 @@ public struct LoomAppsHooks {
         self.isDark = isDark
         self.consent = consent
         self.compile = compile
+        self.openWindow = openWindow
     }
 
     public static func compileInService(_ source: String, _ sourceID: String) -> Result<Data, LoomAppCompileFailure> {

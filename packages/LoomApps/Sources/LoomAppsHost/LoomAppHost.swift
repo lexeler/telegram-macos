@@ -6,7 +6,7 @@ import PlatformServices
 
 public final class LoomAppHost {
     private let channel: LoomAppChannel
-    let headless: Bool
+    private(set) var headless: Bool
     private let bridge: LoomAppHostBridge
     let surface: LoomAppHostSurface
     private var appID = ""
@@ -15,6 +15,7 @@ public final class LoomAppHost {
     private var grants: Set<String> = []
     private var dark = false
     private var greeted = false
+    private var windowSpec: LoomAppWindowSpec?
     private var view: LoomView?
     private var noticeView: LoomView?
     private var noticeText = ""
@@ -65,7 +66,14 @@ public final class LoomAppHost {
             tap(frame.string("id") ?? "")
         case .quit:
             surface.terminate()
-        case .ready, .subscribe, .unsubscribe, .call, .cancel, .probeResult, .log:
+        case .window:
+            if greeted, !headless, let spec = LoomAppWindowSpec(frame) {
+                windowSpec = spec
+                surface.windowChanged(spec)
+            }
+        case .input:
+            if greeted, !headless, let spec = windowSpec, let input = LoomAppInput(frame, windowWidth: spec.width, windowHeight: spec.height) { surface.input(input) }
+        case .ready, .subscribe, .unsubscribe, .call, .cancel, .probeResult, .log, .picture:
             break
         }
     }
@@ -86,6 +94,7 @@ public final class LoomAppHost {
         dark = frame.bool("dark") ?? false
         libraries = bridge.libraries(appID: id, title: title, grants: grants)
         setIcon(frame.blob)
+        if surface.drawsPictures, frame.bool("window") == true { headless = false }
         guard !headless else { return }
         surface.openWindow(
             title: title,

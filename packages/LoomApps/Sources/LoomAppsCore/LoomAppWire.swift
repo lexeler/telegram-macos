@@ -20,11 +20,14 @@ public enum LoomAppMessage: String, CaseIterable {
     case cancel
     case probeResult
     case log
+    case window
+    case input
+    case picture
 
     public var fromTelegram: Bool {
         switch self {
-        case .hello, .document, .diagnostic, .emit, .complete, .reply, .theme, .probe, .tap, .quit: return true
-        case .ready, .subscribe, .unsubscribe, .call, .cancel, .probeResult, .log: return false
+        case .hello, .document, .diagnostic, .emit, .complete, .reply, .theme, .probe, .tap, .quit, .window, .input: return true
+        case .ready, .subscribe, .unsubscribe, .call, .cancel, .probeResult, .log, .picture: return false
         }
     }
 }
@@ -43,6 +46,20 @@ public struct LoomAppFrame: Equatable {
     public func int(_ key: String) -> Int? { fields[key]?.asInt }
     public func string(_ key: String) -> String? { fields[key]?.asString }
     public func list(_ key: String) -> [Value]? { fields[key]?.asList }
+    /// A whole number as sent, not a string, a bool or a fraction that happens to read as one.
+    public func exactInt(_ key: String) -> Int? {
+        guard case let .int(value)? = fields[key] else { return nil }
+        return value
+    }
+
+    /// A number only: a string or a bool that happens to read as one is not accepted from the wire.
+    public func double(_ key: String) -> Double? {
+        switch fields[key] {
+        case let .double(value)?: return value
+        case let .int(value)?: return Double(value)
+        default: return nil
+        }
+    }
 
     public func bool(_ key: String) -> Bool? {
         guard case let .bool(value)? = fields[key] else { return nil }
