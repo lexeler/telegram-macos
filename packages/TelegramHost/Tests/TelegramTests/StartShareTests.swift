@@ -223,7 +223,7 @@ final class StartShareTests: XCTestCase {
         let a = try make("a.txt"), stuck = DispatchSemaphore(value: 0), hanging = work.appendingPathComponent("on-a-dead-drive").path
         defer { stuck.signal() }
         var warnings: [String] = [], got: [[String]] = []
-        let share = StartShare(warn: { warnings.append($0) }, activate: {}, inspect: { $0 == hanging ? (stuck.wait(timeout: .now() + 30) == .success ? nil : "never") : StartShare.inspect($0) }, within: 0.5)
+        let share = StartShare(warn: { warnings.append($0) }, activate: {}, inspect: { $0 == hanging ? (stuck.wait(timeout: .now() + 30) == .success ? nil : "never") : StartShare.problem($0) }, within: 0.5)
         share.connect { got.append($0.map(\.path)) }
         let begin = Date()
         share.receive([hanging, a])

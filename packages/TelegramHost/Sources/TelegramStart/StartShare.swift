@@ -19,11 +19,11 @@ final class StartShare {
     /// `inspect` answers nil for a path that can be read, else what is wrong with it. It runs off the main queue: a path on a network drive that does not answer cannot freeze the window,
     /// it is given up after `seconds`.
     init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) },
-         inspect: @escaping (String) -> String? = StartShare.inspect, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated)) {
+         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated)) {
         (self.warn, self.activate, self.inspect, self.seconds, self.queue) = (warn, activate, inspect, seconds, queue)
     }
 
-    static func inspect(_ path: String, files: FileManager = .default) -> String? {
+    static func problem(_ path: String, files: FileManager = .default) -> String? {
         guard PlatformShareMessage.isAbsolutePath(path) else { return "\(path) is not an absolute path" }
         guard files.fileExists(atPath: path) else { return "\(path) does not exist" }
         guard files.isReadableFile(atPath: path) else { return "\(path) can't be read" }
@@ -34,7 +34,7 @@ final class StartShare {
     static func readable(_ paths: [String], files: FileManager = .default) -> Files {
         var result = Files()
         for path in paths {
-            if let problem = inspect(path, files: files) { result.problems.append(problem) } else { result.urls.append(URL(fileURLWithPath: path)) }
+            if let problem = Self.problem(path, files: files) { result.problems.append(problem) } else { result.urls.append(URL(fileURLWithPath: path)) }
         }
         return result
     }
