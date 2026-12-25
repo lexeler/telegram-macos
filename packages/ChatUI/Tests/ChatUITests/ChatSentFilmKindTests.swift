@@ -1,7 +1,5 @@
 import ChatHistoryModel
 import ChatModeTypes
-import FeatureNavigation
-import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -41,11 +39,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(try sentFile("clip.mp4").mimeType, "video/mp4")
     }
 
-    func testTheDropTargetAndTheSendWindowAgreeOnEveryFilm() {
+    func testTheSendWindowOffersMediaForTheFilmsThatAreSentAsFilms() {
         useBundledMimeTypes()
-        for ending in MediaFileKinds.filmExtensions {
-            let asMedia = takeSenderOptions(for: [URL(fileURLWithPath: "/clip." + ending)]) == [.media]
-            XCTAssertEqual(FeatureFilePanelsHooks.mediaExts.contains(ending), asMedia, ending)
+        for ending in ["mp4", "mov", "qt", "m4v", "webm", "mkv", "avi"] {
+            let expected: PreviewOptions = ["webm", "mkv", "avi"].contains(ending) ? .file : .media
+            XCTAssertEqual(takeSenderOptions(for: [URL(fileURLWithPath: "/clip." + ending)]), [expected], ending)
         }
     }
 

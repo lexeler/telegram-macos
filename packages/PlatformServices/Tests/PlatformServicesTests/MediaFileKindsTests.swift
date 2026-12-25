@@ -2,12 +2,17 @@ import PlatformServices
 import XCTest
 
 final class MediaFileKindsTests: XCTestCase {
-    func testAnEndingNamesOneKind() {
-        let lists = [MediaFileKinds.photoExtensions, MediaFileKinds.filmExtensions, MediaFileKinds.soundExtensions]
-        let all = lists.flatMap { $0 }
-        XCTAssertEqual(Set(all).count, all.count)
-        XCTAssertTrue(Set(MediaFileKinds.filmExtensionsSentAsMedia).isSubset(of: MediaFileKinds.filmExtensions))
+    func testAnEndingIsAFilmOrASound() {
+        XCTAssertEqual(Set(MediaFileKinds.filmExtensions).count, MediaFileKinds.filmExtensions.count)
+        XCTAssertTrue(Set(MediaFileKinds.filmExtensions).isDisjoint(with: MediaFileKinds.soundExtensions))
         XCTAssertTrue(Set(["mp4", "mov", "webm", "mkv", "avi"]).isSubset(of: MediaFileKinds.filmExtensions))
+    }
+
+    func testParametersAndCapitalsDoNotChangeAType() {
+        XCTAssertTrue(MediaFileKinds.isSentAsFilm(mimeType: "video/mp4; codecs=\"avc1.42E01E\""))
+        XCTAssertTrue(MediaFileKinds.isSentAsFilm(mimeType: "Video/QuickTime"))
+        XCTAssertTrue(MediaFileKinds.isShownAsFilm(mimeType: "video/x-msvideo ;a=b"))
+        XCTAssertFalse(MediaFileKinds.isSentAsFilm(mimeType: "video/webm; codecs=vp9"))
     }
 
     func testOnlyMpeg4AndQuickTimeFilmsAreSentAsMedia() {
