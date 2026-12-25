@@ -10,11 +10,13 @@ enum StartMapPictures {
     /// A picture is never bigger than 3072 x 3072 pixels (width and height 1024 at scale 3); what is far beyond that is not a picture.
     static let largestAnswer = 16 * 1024 * 1024
 
-    /// Pictures the server refused or did not give in this run: they are not asked for again until the program starts anew.
-    private static let missed = Atomic<Set<String>>(value: [])
+    /// Pictures the server refused or did not give: they are not asked for again for ten minutes (a place on the screen is drawn again and again).
+    static let retryAfter: TimeInterval = 600
+    private static let missed = Atomic<[String: Date]>(value: [:])
+    static var now: () -> Date = { Date() }
 
     /// For the tests of a run that has asked for the same picture before.
-    static func forgetMisses() { _ = missed.swap([]) }
+    static func forgetMisses() { _ = missed.swap([:]) }
 
     static func install() {
         #if DEBUG
@@ -48,10 +50,10 @@ enum StartMapPictures {
     static func picture(_ resource: MapSnapshotMediaResource, _ point: MapSnapshotServerPoint, load: @escaping (TelegramMediaResource) -> Signal<Data?, NoError>) -> Signal<Data?, NoError> {
         guard let request = request(resource, point) else { return .single(nil) }
         let key = request.id.stringRepresentation + "/\(point.accessHash)"
-        guard !missed.with({ $0.contains(key) }) else { return .single(nil) }
+        guard !missed.with({ $0[key].map { now().timeIntervalSince($0) < retryAfter } ?? false }) else { return .single(nil) }
         return load(request) |> take(1) |> map { data -> Data? in
             guard let data, !data.isEmpty, data.count <= largestAnswer else {
-                missed.modify { $0.union([key]) }
+                _ = missed.modify { $0.merging([key: now()]) { $1 } }
                 return nil
             }
             return data
@@ -61,15 +63,16 @@ enum StartMapPictures {
     /// Asks the server once and reads what came; a refusal or a failed fetch gives nil.
     static func fetchedData(_ account: Account, _ resource: TelegramMediaResource) -> Signal<Data?, NoError> {
         let mediaBox = account.postbox.mediaBox
-        let ended = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource))
-        |> ignoreValues
-        |> `catch` { _ -> Signal<Never, NoError> in .complete() }
+        let ended = Signal<Data?, NoError> { subscriber in
+            return fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource))
+            .start(error: { _ in subscriber.putCompletion() }, completed: { subscriber.putCompletion() })
+        }
         let read = mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: true)
         |> take(1)
         |> map { data -> Data? in
             guard data.complete, data.size > 0, data.size <= Int64(largestAnswer) else { return nil }
             return data.read()
         }
-        return ended |> map { _ -> Data? in nil } |> then(read)
+        return ended |> then(read)
     }
 }

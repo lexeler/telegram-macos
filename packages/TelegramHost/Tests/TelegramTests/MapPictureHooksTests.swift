@@ -12,6 +12,8 @@ final class MapPictureHooksTests: XCTestCase {
 
     override func setUp() { StartMapPictures.forgetMisses() }
 
+    override func tearDown() { StartMapPictures.now = { Date() } }
+
     private func place(hash: Int64? = nil, accuracyRadius: Int32? = nil, width: Int32 = 640, height: Int32 = 240) -> (MapSnapshotMediaResource, MapSnapshotServerPoint) {
         let point = MapSnapshotServerPoint(accessHash: hash ?? self.hash, accuracyRadius: accuracyRadius)
         return (MapSnapshotMediaResource(latitude: 52.52, longitude: 13.405, width: width, height: height, zoom: 15, serverPoint: point), point)
@@ -56,7 +58,23 @@ final class MapPictureHooksTests: XCTestCase {
         XCTAssertEqual((asked.first as? MapGeoWebFileMediaResource)?.accessHash, hash)
     }
 
-    func testARefusalIsNotAskedAgainInThisRun() {
+    func testARefusalIsNotAskedAgainForTenMinutes() {
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        StartMapPictures.now = { clock }
+        let (resource, point) = place()
+        var asked = 0
+        func ask(_ reply: Data?) -> Data?? { answer(StartMapPictures.picture(resource, point) { _ in asked += 1; return .single(reply) }) }
+        XCTAssertEqual(ask(nil), .some(nil))
+        clock.addTimeInterval(599)
+        XCTAssertEqual(ask(jpeg), .some(nil), "ten minutes have not passed")
+        XCTAssertEqual(asked, 1)
+        clock.addTimeInterval(2)
+        XCTAssertEqual(ask(jpeg), .some(jpeg), "after ten minutes it is asked again, and an answer ends the refusal")
+        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(ask(jpeg), .some(jpeg))
+    }
+
+    func testARefusalIsNotAskedAgainAndAnotherHashIsAskedForItself() {
         let (resource, point) = place()
         var asked = 0
         for _ in 0 ..< 5 {
