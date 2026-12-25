@@ -1,3 +1,4 @@
+import LoomSignalBridge
 import ColorPalette
 import FeatureNavigation
 import ImageDecodeXPC
