@@ -156,6 +156,7 @@ SUITES = [
     {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "CrashSignalMarkerTests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsChartsTests", "submodules": ["packages/Loom"]},
+    {"package": "StatisticsUI", "suite": "StatisticsDocumentTests", "submodules": ["packages/Loom"]},
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
     {"package": "LocalAnimations", "suite": "LocalAnimationsCoreTests", "submodules": [], "platform": "linux", "optimized": False},

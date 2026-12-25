@@ -1,0 +1,25 @@
+test "the first marker of a title is found, and a missing one is not" {
+    expect(markerIndex("Powered by # TON", "#") == 11)
+    expect(markerIndex("# and #", "#") == 0)
+    expect(markerIndex("no marker here", "#") == -1)
+}
+
+test "only a whole link of the text becomes a link" {
+    expect(markdownLinkBounds("see [more](x) now", 4) == ["start": 4, "end": 13])
+    expect(markdownLinkBounds("see [more](x now", 4) == ["start": -1, "end": -1])
+    expect(markdownLinkBounds("see [more] (x)", 4) == ["start": -1, "end": -1])
+    expect(markdownLinkBounds("no link", -1) == ["start": -1, "end": -1])
+}
+
+test "a bot and a channel have their own title" {
+    expect(element("promo-title").text == "Earn From Your Channel")
+    set(isBot: true)
+    expect(element("promo-title").text == "Earn From Your Bot")
+}
+
+test "the button closes the sheet and a link opens" {
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    handle("link", args: ["https://ton.org"])
+    expectCall("navigate.link", args: ["https://ton.org"], count: 1)
+}

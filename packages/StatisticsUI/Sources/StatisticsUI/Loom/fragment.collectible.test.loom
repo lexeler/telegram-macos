@@ -1,0 +1,42 @@
+test "a price loses its empty decimals and keeps at most four" {
+    expect(prettyPoint("12.500000000", 2) == "12.5")
+    expect(prettyPoint("12.000000000", 2) == "12")
+    expect(prettyPoint("12.345678900", 2) == "12.3456")
+    expect(prettyPoint("12.000050000", 2) == "12")
+    expect(prettyPoint("12", -1) == "12")
+}
+
+test "the explanation keeps its links and draws the gem where the string marks it" {
+    expect(count(infoSpans("Bought on [Fragment](https://fragment.com) for 🤡 5")) == 5)
+    expect(infoSpans("Bought on [Fragment](https://fragment.com) for 🤡 5")[1].text == "Fragment")
+    expect(infoSpans("Bought on [Fragment](https://fragment.com) for 🤡 5")[3].emoji == "lottie:brilliant_static:still:plain")
+    expect(infoSpans("Bought on [Fragment](https://fragment.com) for 🤡 5")[4].text == " 5")
+    expect(count(linkSpans("an [open bracket")) == 2)
+    expect(linkSpans("an [open bracket")[1].text == "open bracket")
+    expect(count(linkSpans("[1] is not a link")) == 2)
+}
+
+test "a username is written with its at sign and a phone number as a number" {
+    expect(titleSubject(["kind": "username", "subject": "maya"]) == "@maya")
+    expect(titleSubject(["kind": "phoneNumber", "subject": "88812345678"]) == "+888 1234 5678")
+}
+
+test "the button opens the page of the item once and closes the sheet" {
+    handle("primary")
+    handle("primary")
+    expectCall("navigate.link", args: ["https://fragment.com/username/durov"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "an item without a page only closes the sheet" {
+    set(item: [...item, "url": ""])
+    handle("primary")
+    expectCall("navigate.link", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "the button does nothing before the owner is known" {
+    set(peer: nil)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}

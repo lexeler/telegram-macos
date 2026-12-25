@@ -93,3 +93,15 @@ test "the overview compares the theme inks itself" {
     expect(overviewInks([[0, 0, 0, 1], [0, 1, 0, 1], [1, 0, 0, 1]]) == ["textMatchesGreen": false, "textMatchesRed": false, "redMatchesGreen": false])
     expect(overviewInks([[0, 1, 0, 1], [0, 1, 0, 1], [0, 1, 0, 1]]) == ["textMatchesGreen": true, "textMatchesRed": true, "redMatchesGreen": true])
 }
+
+test "the rankings leave out members without a name or with nothing to count" {
+    expect(count(rankedPosters(["posters": [["id": "a", "hasTitle": true, "messageCount": 3], ["id": "b", "hasTitle": false, "messageCount": 5], ["id": "c", "hasTitle": true, "messageCount": 0]]])) == 1)
+    expect(rankedPosters(["posters": [["id": "b", "hasTitle": false, "messageCount": 5], ["id": "a", "hasTitle": true, "messageCount": 3]]])[0].id == "a")
+    expect(count(rankedAdmins(["admins": [["id": "a", "hasTitle": true, "deletedCount": 0, "kickedCount": 0, "bannedCount": 1], ["id": "b", "hasTitle": true, "deletedCount": 0, "kickedCount": 0, "bannedCount": 0], ["id": "c", "hasTitle": true, "deletedCount": 0, "kickedCount": 2, "bannedCount": 0]]])) == 2)
+    expect(count(rankedInviters(["inviters": [["id": "a", "hasTitle": true, "inviteCount": 0], ["id": "b", "hasTitle": true, "inviteCount": 4]]])) == 1)
+}
+
+test "a member whose profile has not arrived has no row yet" {
+    expect(count(known([["id": "a"], ["id": "b"]], ["b": ["title": "Bo"]])) == 1)
+    expect(known([["id": "a"], ["id": "b"]], ["b": ["title": "Bo"]])[0].id == "b")
+}

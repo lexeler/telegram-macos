@@ -27,3 +27,12 @@ test "withdraw button hides when amount exceeds available balance" {
     expect(!element("withdraw").exists)
     expect(element("limit").exists)
 }
+
+test "above the maximum the limit line names it and the sheet stays open" {
+    set(amountText: "10000001", data: ["ready": true, "openingBalance": 50000000, "availableBalance": 50000000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(element("limit").exists)
+    expect(contains(element("limit").text, "10000000"))
+    expect(!element("withdraw").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}

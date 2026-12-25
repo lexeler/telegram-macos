@@ -78,3 +78,22 @@ test "the source fills the data with the gifts setting, and boosters link their 
     tap("load-more")
     expectCall("boosts.loadMore", args: ["-1001"])
 }
+
+test "the level meter stays between empty and full" {
+    expect(progress(["boosts": 15, "current": 10, "next": 20]) == 0.5)
+    expect(progress(["boosts": 5, "current": 10, "next": 20]) == 0)
+    expect(progress(["boosts": 30, "current": 10, "next": 20]) == 1)
+    expect(progress(["boosts": 10, "current": 10, "next": 10]) == 0)
+    expect(progress(["boosts": 3, "current": 3, "next": nil]) == 1)
+}
+
+test "the list of boosters ends in a loader only while more are coming" {
+    set(data: [...data, "boosters": [], "boosterCount": 2, "loadingMore": true, "canLoadMore": false])
+    expect(boosterTail())
+    set(data: [...data, "loadingMore": false, "canLoadMore": true])
+    expect(boosterTail())
+    set(data: [...data, "boosterCount": 0])
+    expect(!boosterTail())
+    expect(linkLabel("https://t.me/boost/x") == "t.me/boost/x")
+    expect(linkLabel("t.me/boost/x") == "t.me/boost/x")
+}

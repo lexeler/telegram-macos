@@ -160,3 +160,35 @@ test "ad proceeds dates use the Telegram language" {
     set(appLocale: ["language": "ru"])
     expect(contains(element("tx-proceeds").text, formatDate(1795262400, "medium", "ru") + " – " + formatDate(1795694400, "medium", "ru")))
 }
+
+test "the Stars amount sheet keeps the amount between its limits and closes once" {
+    set(amountEntry: true, withdrawalMinimum: 1000, withdrawalMaximum: 5000)
+    handle("input", args: ["9999"])
+    expect(amount == "5000")
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    handle("input", args: ["999"])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["1000"])
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [1000], count: 1)
+}
+
+test "TON is withdrawn only for the owner of a channel or a bot" {
+    set(revenue: ["loaded": true, "isCreator": false, "isBot": false, "canWithdrawTon": true, "ton": ["amount": 5, "nanos": 0]])
+    handle("withdrawTon")
+    expectCall("monetization.checkWithdrawal", count: 0)
+    set(revenue: [...revenue, "isBot": true])
+    handle("withdrawTon")
+    expectCall("monetization.checkWithdrawal", count: 1)
+}
+
+test "locked Stars open no amount sheet until the date has passed" {
+    set(revenue: ["loaded": true, "canWithdrawStars": true, "stars": ["amount": 100, "nanos": 0], "unlockAt": 2000, "clockOffset": 0], now: 1000)
+    handle("withdrawStars")
+    expectCall("ui.open", count: 0)
+    set(now: 3000)
+    handle("withdrawStars")
+    expectCall("ui.open", count: 1)
+}

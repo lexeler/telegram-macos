@@ -21,3 +21,19 @@ test "parseAdInfoRuns fixtures 1" {
     expect(parseAdInfoRuns("Line 1\n[Link](https://x.test)\nLine 3") == [["text": "Line 1\n"], ["link": "https://x.test", "text": "Link"], ["text": "\nLine 3"]])
     expect(parseAdInfoRuns("word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word [end](https://long.test)") == [["text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "], ["link": "https://long.test", "text": "end"]])
 }
+
+test "the menu button shows only for a message ad that has a menu" {
+    expect(!element("more").exists)
+    set(hasAdMenu: true)
+    tap("more")
+    expectCall("ui.showAdMenu", count: 1)
+    set(searchAd: true)
+    expect(!element("more").exists)
+}
+
+test "a search ad does not promise the channel a share of the revenue" {
+    expect(contains(element("options").text, "Help the Channel Creator"))
+    set(searchAd: true)
+    expect(!contains(element("options").text, "Help the Channel Creator"))
+    expect(contains(element("options").text, "Respect Your Privacy"))
+}

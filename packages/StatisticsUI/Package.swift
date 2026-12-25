@@ -15,7 +15,7 @@ let package: Package
 if portableOnly && !hasEngine {
 package = Package(
     name: "StatisticsUI",
-    dependencies: [.package(path: "../Loom")],
+    dependencies: [.package(path: "../Loom"), .package(path: "../LoomTelegram")],
     targets: [
         .target(name: "StatisticsCharts", dependencies: Array(charts.dropFirst()), exclude: ["StatisticsLoomCharts.swift"]),
         .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + charts.dropFirst(), exclude: ["StatisticsLoomChartsTests.swift"]),
@@ -66,4 +66,12 @@ package = Package(
             ]),
     ]
 )
+}
+
+if portableOnly {
+    package.targets.append(.testTarget(name: "StatisticsDocumentTests", dependencies: [
+        .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTools", package: "Loom"),
+        .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
+        .product(name: "LoomDocumentTesting", package: "LoomTelegram"),
+    ]))
 }
