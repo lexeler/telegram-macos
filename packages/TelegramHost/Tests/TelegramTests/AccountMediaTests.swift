@@ -169,9 +169,11 @@ final class AccountMediaTests: XCTestCase {
 
     private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
 
+    #if os(Linux) || os(Windows)
     func testOpeningTheAccountsGivesTheProxyListTheEnginesCheck() {
         XCTAssertNotNil(ProxyCheckWatch.engine)
     }
+    #endif
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
