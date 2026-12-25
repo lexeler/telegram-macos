@@ -1,11 +1,8 @@
-import Colors
 import ColorPalette
-import FoundationUtils
-import InAppSettings
+import Foundation
 import LoomCore
+import LoomGeometry
 import LoomUI
-import PlatformServices
-import Strings
 import TelegramTheme
 import ThemeSettings
 

@@ -21,6 +21,11 @@ let documents: [Target] = !portableOnly ? [] : [
         ]),
 ]
 
+let testDeps: [(String, String)] = [
+    ("ColorPalette", "../ColorPalette"),
+    ("ThemeSettings", "../ThemeSettings"),
+]
+
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let package: Package
 if !portableOnly || hasEngine {
@@ -41,7 +46,7 @@ package = Package(
     dependencies: [
         loom,
         loomTelegram,
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
+    ] + deps.map { .package(name: $0.0, path: $0.1) } + (!portableOnly ? [] : testDeps.map { .package(name: $0.0, path: $0.1) }),
     targets: documents + [
         .target(
             name: "InviteLinksUI",
@@ -57,9 +62,13 @@ package = Package(
             dependencies: [
                 "InviteLinksUI",
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomGeometry", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "ColorPalette", package: "ColorPalette"),
+                .product(name: "ThemeSettings", package: "ThemeSettings"),
             ]),
     ])
 )

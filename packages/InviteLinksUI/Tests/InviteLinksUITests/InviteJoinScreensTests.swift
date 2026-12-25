@@ -4,7 +4,6 @@ import InviteLinksUI
 import LoomCore
 import Postbox
 @testable import TelegramCore
-import TelegramUtils
 import XCTest
 
 final class InviteJoinScreensTests: XCTestCase {
