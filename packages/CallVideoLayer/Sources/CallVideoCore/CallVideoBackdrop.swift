@@ -1,9 +1,8 @@
-import CallVideoCore
 import Foundation
 
-enum CallVideoBackdrop {
-    static let side = 128
-    static let opacity: Float = 0.2
+public enum CallVideoBackdrop {
+    public static let side = 128
+    public static let opacity: Float = 0.2
     private static let taps = 4
     private static let offsets = [-5.227545617192816, -3.3147990233346842, -1.4174297935376852, 0.47225076494548685, 2.364576440741639, 4.268941421369995, 6]
     private static let weights = [0.015167713616041436, 0.10117053983645591, 0.2894431725427234, 0.3570581167968804, 0.19014435646109845, 0.0435647539906345, 0.0034513467561660305]
@@ -12,9 +11,14 @@ enum CallVideoBackdrop {
     private static let saturation = 1.3
     private static let overlay = 0.2
 
-    static func pixels(of picture: CallVideoBitmap) -> [UInt8] {
+    public static func pixels(of picture: CallVideoBitmap) -> [UInt8] {
         let small = downscaled(picture.bytes, picture.width, picture.height)
         return toned(blurred(blurred(small, across: true), across: false))
+    }
+
+    public static func pixels(of source: CallVideoSource) -> [UInt8]? {
+        let reduced = CallVideoPictureSizes.fitted(source.frame.resolution, covering: CGSize(width: side, height: side))
+        return source.upright(reduced).map(pixels(of:))
     }
 
     private struct Spot {
