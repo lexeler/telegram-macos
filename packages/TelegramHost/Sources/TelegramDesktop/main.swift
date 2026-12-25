@@ -45,7 +45,10 @@ do {
     #else
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
-    let program = try LoomHostProgram(arguments, size: TelegramStart.size)
+    let program = try LoomHostProgram(arguments, size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID))
+    #if os(Windows)
+    Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
+    #endif
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
