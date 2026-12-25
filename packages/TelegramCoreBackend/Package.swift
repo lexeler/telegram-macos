@@ -20,6 +20,7 @@ let package = Package(
     products: [
         .library(name: "TelegramCoreBackend", targets: ["TelegramCoreBackend"]),
         .library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"]),
+        .library(name: "LoomAccountHooksBackend", targets: ["LoomAccountHooksBackend"]),
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -49,9 +50,24 @@ let package = Package(
             ]
         ),
         .target(
+            name: "LoomAccountHooksBackend",
+            dependencies: [
+                "TelegramEngineBackend",
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
+            ]
+        ),
+        .target(
             name: "TelegramCoreBackend",
             dependencies: [
                 "TelegramEngineBackend",
+                "LoomAccountHooksBackend",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
@@ -94,11 +110,13 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
     ]
 let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
     + (portableModules + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
+let hooksModules = ["InputDataUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
 if portableOnly {
-    package.products = [.library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"])]
-    package.dependencies = linuxPackages
+    package.products = [.library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"]), .library(name: "LoomAccountHooksBackend", targets: ["LoomAccountHooksBackend"])]
+    package.dependencies = linuxPackages + hooksModules.map { .package(name: $0, path: "../" + $0) }
     package.targets = [
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies),
+        .target(name: "LoomAccountHooksBackend", dependencies: portableDependencies + ["TelegramEngineBackend", .product(name: "LoomUI", package: "Loom")] + hooksModules.map { .product(name: $0, package: $0) }),
         .testTarget(name: "TelegramEngineBackendTests", dependencies: ["TelegramEngineBackend", .product(name: "LoomUI", package: "Loom")] + portableDependencies),
     ]
 }
