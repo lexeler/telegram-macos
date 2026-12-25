@@ -58,6 +58,7 @@ let package = Package(
             .product(name: "ApiCredentials", package: "ApiCredentials"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
