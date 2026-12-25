@@ -111,7 +111,10 @@ final class WidgetSession: WidgetRenderServiceXPC {
 
     func update(settings: Data) {
         guard settings.count <= WidgetRenderLimits.maxMessageBytes, let settings = try? JSONDecoder().decode(WidgetRenderSettings.self, from: settings) else { return }
-        perform { session, _ in session.settings = settings }
+        perform { session, _ in
+            if WidgetColorMatrix(settings.colorMatrix) != WidgetColorMatrix(session.settings.colorMatrix) { session.slots.invalidate() }
+            session.settings = settings
+        }
     }
 
     func input(_ event: Data) {
@@ -202,13 +205,21 @@ final class WidgetSession: WidgetRenderServiceXPC {
             }
             guard let pixels = renderer.paint(width: size.width, height: size.height, top: stage.top * stage.scale, scale: stage.scale),
                   let picture = WidgetFramePicture(number: slots.rendered + 1, slot: slot, width: stage.width, height: stage.height, top: stage.top, sizes: sizes,
-                                                   pixelWidth: size.width, pixelHeight: size.height, pixels: pixels) else { throw WidgetRenderer.Failure() }
+                                                   pixelWidth: size.width, pixelHeight: size.height, pixels: colored(pixels)) else { throw WidgetRenderer.Failure() }
             _ = slots.send(slot)
             client.picture(picture)
             pacing.frameProduced()
             pacing.rendered(now: now)
         }
         look(at: now + renderer.secondsToTick)
+    }
+
+    /// The pixels in the colors of the app's theme.
+    private func colored(_ pixels: Data) -> Data {
+        guard let matrix = WidgetColorMatrix(settings.colorMatrix) else { return pixels }
+        var bytes = [UInt8](pixels)
+        matrix.rows.multiply(bgra: &bytes)
+        return Data(bytes)
     }
 
     private func look(at time: Double) {

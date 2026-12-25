@@ -55,6 +55,20 @@ final class ContentFilterTests: XCTestCase {
         }
     }
 
+    func testTheMatrixAloneGivesTheSamePixelsAsTheFilter() {
+        let levels: [UInt8] = stride(from: 0, through: 255, by: 15).map { UInt8($0) }
+        var original: [UInt8] = []
+        for blue in levels { for green in levels { for red in levels { original += [blue, green, red, blue ^ red] } } }
+        for filter in [ContentFilter.monochrome, ContentFilter(saturation: 0.37), ContentFilter(tint: 0),
+                       ContentFilter(saturation: 0, tint: 0xFF8000), ContentFilter(saturation: 0.8, tint: 0x40C0FF)] {
+            var filtered = original, multiplied = original
+            filter.applyBGRA(&filtered, width: original.count / 4, height: 1, bytesPerRow: original.count)
+            PlatformColorMatrix(rows: filter.matrix).multiply(bgra: &multiplied)
+            XCTAssertFalse(filtered == original)
+            XCTAssertTrue(multiplied == filtered, "\(filter)")
+        }
+    }
+
     func testCheckedBGRAPixelsRefuseLayoutsOutsideTheArray() {
         let original: [UInt8] = [0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255]
         let layouts: [(width: Int, height: Int, bytesPerRow: Int)] = [

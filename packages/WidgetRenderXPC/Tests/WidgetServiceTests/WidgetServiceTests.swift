@@ -101,6 +101,21 @@ final class WidgetServiceTests: XCTestCase {
         XCTAssertNil(widget.deathReason)
     }
 
+    func testAWidgetTakesTheColorsOfTheTheme() {
+        let host = Host(), widget = widget(host)
+        defer { widget.destroy() }
+        let luma = [0.299, 0.587, 0.114]
+        widget.colorMatrix = luma + luma + luma
+        widget.send(Self.page("background:#f00"))
+        wait("a gray frame") { middle(host.frames.last) == [76, 76, 76, 255] }
+        XCTAssertFalse(host.frames.contains { middle($0) == [0, 0, 255, 255] }, "no frame shows the widget's own colors first")
+        widget.colorMatrix = luma + luma.map { $0 * 128 / 255 } + [0, 0, 0]
+        wait("a tinted frame, though the widget did not change") { middle(host.frames.last) == [0, 38, 76, 255] }
+        widget.colorMatrix = nil
+        wait("the widget's own colors") { middle(host.frames.last) == [0, 0, 255, 255] }
+        XCTAssertNil(widget.deathReason)
+    }
+
     func testTheRendererAnswersTheWidgetsQuestions() {
         let widget = widget(Host())
         defer { widget.destroy() }
