@@ -2,6 +2,7 @@
 import argparse
 import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,9 @@ ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "tools/package-app"))
+from package import app_information
 HELPERS = {"ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"]}
 
 
@@ -49,6 +53,7 @@ def main():
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = PACKAGE / ".build" / options.configuration
     build_helpers(output, options.jobs)
+    (output / "Info.plist").write_bytes(plistlib.dumps(app_information(PACKAGE, options.configuration.capitalize())))
     strings = output / "en.lproj"
     if not strings.exists():
         strings.symlink_to(ROOT / "Telegram-Mac/en.lproj", target_is_directory=True)
