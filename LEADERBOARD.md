@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 13814 | Legend | 189 | 118 | 2332 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 13864 | Legend | 190 | 119 | 2332 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 11889 | Legend | 737 | 112 | 1181 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
@@ -49,9 +49,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@markovvii](https://github.com/markovvii) | 3380 | Legend | 60 | 33 | 221 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2660 | Legend | 158 | 41 | 452 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2598 | Legend | 60 | 24 | 57 |
-| 13 | [@amrual](https://github.com/amrual) | 2377 | Legend | 37 | 10 | 976 |
+| 13 | [@amrual](https://github.com/amrual) | 2452 | Legend | 38 | 11 | 976 |
 | 14 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 15 | [@adirov](https://github.com/adirov) | 2241 | Legend | 33 | 21 | 228 |
+| 15 | [@adirov](https://github.com/adirov) | 2256 | Legend | 34 | 21 | 228 |
 | 16 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 17 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 18 | [@scarexx](https://github.com/scarexx) | 2082 | Legend | 71 | 23 | 154 |
@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1763 | Legend | 48 | 19 | 18 |
 | 23 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1673 | Legend | 31 | 18 | – |
-| 25 | [@shttrkk](https://github.com/shttrkk) | 1646 | Legend | 48 | 16 | 21 |
+| 25 | [@shttrkk](https://github.com/shttrkk) | 1656 | Legend | 49 | 16 | 21 |
 | 26 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 28 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
@@ -75,7 +75,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 37 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |
 | 38 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 39 | [@vezmenov](https://github.com/vezmenov) | 1073 | Legend | 32 | 6 | – |
+| 39 | [@vezmenov](https://github.com/vezmenov) | 1111 | Legend | 33 | 6 | – |
 | 40 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 41 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
