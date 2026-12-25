@@ -54,8 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 16 | [@scarexx](https://github.com/scarexx) | 2233 | Legend | 78 | 23 | 154 |
 | 17 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
-| 18 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
-| 19 | [@korolevpavel](https://github.com/korolevpavel) | 2082 | Legend | 106 | 6 | 106 |
+| 18 | [@korolevpavel](https://github.com/korolevpavel) | 2107 | Legend | 107 | 6 | 106 |
+| 19 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1818 | Legend | 52 | 19 | 18 |
@@ -88,7 +88,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
 | 51 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 52 | [@tkorsi](https://github.com/tkorsi) | 779 | Legend | 12 | 10 | 3 |
+| 52 | [@tkorsi](https://github.com/tkorsi) | 782 | Legend | 13 | 10 | 3 |
 | 53 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 54 | [@SrlDnk](https://github.com/SrlDnk) | 732 | Legend | 23 | 6 | – |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
@@ -130,8 +130,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 91 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
 | 92 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 93 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 94 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 95 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 268 | Regular | 11 | 2 | – |
+| 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
+| 95 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 96 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 97 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 98 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
@@ -141,9 +141,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 102 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 103 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 104 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
-| 105 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
-| 106 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 107 | [@egorprh](https://github.com/egorprh) | 168 | Regular | 15 | 0 | – |
+| 105 | [@egorprh](https://github.com/egorprh) | 178 | Regular | 16 | 0 | – |
+| 106 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
+| 107 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 108 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 109 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 110 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
