@@ -305,7 +305,6 @@ func badgeState(chat, active) = active ? "selected" : (rowFields.badgeMuted(chat
 
 func chatLabel(chat) = rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless)
 
-// What a screen reader says after the name of a row: who wrote it (where the row shows that), the text of the last message, and the date, as the rows of the search do
 func chatSpoken(chat) {
     let sender = (chat.chatType ?? "group") == "group" ? chat.senderName : nil
     return join(filter([sender, chat.spoken, chat.date], s => s != nil && s != ""), ", ")
