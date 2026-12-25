@@ -80,7 +80,7 @@ final class PeerPickerRulesTests: XCTestCase {
         let request = ReplyMarkupButtonRequestPeerType.channel(.init(isCreator: true, hasUsername: true, userAdminRights: .init(rights: [.canPostMessages]), botAdminRights: .init(rights: [.canPinMessages, .canPostMessages, .canPostStories])))
         XCTAssertEqual([own, other].map { PeerPickerRules.matchesBotRequest($0, request) }, [true, false])
         XCTAssertFalse(PeerPickerRules.matchesBotRequest(anna, request))
-        let needs = PeerPickerRules.botRequirements(request) { "\($0.rawValue)" }
+        let needs = PeerPickerRules.botRequirements(request) { flags, _ in "\(flags.rawValue)" }
         XCTAssertTrue(needs.hasHeader)
         guard case let .record(record) = needs.record else { return XCTFail("Expected a record") }
         XCTAssertEqual(record["adminRights"], .list([TelegramChatAdminRightsFlags.canPostMessages, .canPinMessages].map { .string("\($0.rawValue)") }))

@@ -92,17 +92,7 @@ private struct PickerPeerKind {
         if let group = peer as? TelegramGroup, case .creator = group.role { return true }
         return channel?.flags.contains(.isCreator) == true
     }
-    var canInviteUsers: Bool {
-        if let group = peer as? TelegramGroup { return !group.hasBannedPermission(.banAddMembers) }
-        return channel?.hasPermission(.inviteMembers) == true
-    }
-    var canAddMembers: Bool {
-        if let group = peer as? TelegramGroup {
-            if case .member = group.role { return !group.hasBannedPermission(.banAddMembers) }
-            return true
-        }
-        return canInviteUsers || isCreator || channel?.adminRights?.rights.contains(.canInviteUsers) == true
-    }
+    var canInviteUsers: Bool { AdminRight.inviteUsers.isAllowed(in: peer) }
     var worksWithGroups: Bool { (peer as? TelegramUser)?.botInfo.map { $0.flags.contains(.worksWithGroups) } ?? true }
 }
 
@@ -225,8 +215,7 @@ package enum PeerPickerRules {
         }
         func matchesRights(_ required: TelegramChatAdminRights?) -> Bool {
             guard let required else { return true }
-            guard let channel = peer as? TelegramChannel else { return false }
-            return required.rights.intersection(channel.adminRights?.rights ?? []) == required.rights
+            return required.rights.isSubset(of: AdminRight.held(by: peer))
         }
         switch request {
         case .createBot: return false
@@ -234,29 +223,29 @@ package enum PeerPickerRules {
             guard kind.isUser, !peer.isDeleted, kind.isBot == (user.isBot ?? false) else { return false }
             return user.isPremium.map { peer.isPremium == $0 } ?? true
         case let .group(group):
-            guard kind.isGroupChat, !group.isCreator || kind.isCreator, matchesUsername(group.hasUsername), group.isForum.map({ peer.isForum == $0 }) ?? true, !group.botParticipant || kind.canAddMembers else { return false }
+            guard kind.isGroupChat, !group.isCreator || kind.isCreator, matchesUsername(group.hasUsername), group.isForum.map({ peer.isForum == $0 }) ?? true, !group.botParticipant || kind.canInviteUsers else { return false }
             return matchesRights(group.userAdminRights)
         case let .channel(channel):
             return kind.isBroadcast && (!channel.isCreator || kind.isCreator) && matchesUsername(channel.hasUsername) && matchesRights(channel.userAdminRights)
         }
     }
 
-    package static func botRequirements(_ request: ReplyMarkupButtonRequestPeerType, rightTitle: (TelegramChatAdminRightsFlags) -> String) -> (record: Value, hasHeader: Bool) {
-        let messages: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages]
+    package static func botRequirements(_ request: ReplyMarkupButtonRequestPeerType, rightTitle: (TelegramChatAdminRightsFlags, Bool) -> String) -> (record: Value, hasHeader: Bool) {
+        let messages: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canManageWelcomeMessages, .canEditMessages, .canDeleteMessages]
         let stories: [TelegramChatAdminRightsFlags] = [.canPostStories, .canEditStories, .canDeleteStories]
         let members: [TelegramChatAdminRightsFlags] = [.canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins, .canBeAnonymous, .canManageCalls, .canManageTopics]
-        func titles(_ rights: TelegramChatAdminRights?, _ order: [TelegramChatAdminRightsFlags]) -> Value {
-            .list(order.filter { rights?.rights.contains($0) == true }.map { .string(rightTitle($0)) })
+        func titles(_ rights: TelegramChatAdminRights?, _ order: [TelegramChatAdminRightsFlags], isGroup: Bool) -> Value {
+            .list(order.filter { rights?.rights.contains($0) == true }.map { .string(rightTitle($0, isGroup)) })
         }
         switch request {
         case .createBot: return (["kind": "createBot", "adminRights": .list([])], false)
         case let .user(user): return (["kind": "user", "isPremium": user.isPremium.map(Value.bool) ?? .null, "adminRights": .list([])], user.isPremium != nil)
         case let .group(group):
             let hasHeader = group.userAdminRights != nil || group.isForum != nil || group.isCreator || group.hasUsername != nil
-            return (["kind": "group", "hasUsername": group.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(group.isCreator), "isForum": group.isForum.map(Value.bool) ?? .null, "adminRights": titles(group.userAdminRights, messages + stories + members)], hasHeader)
+            return (["kind": "group", "hasUsername": group.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(group.isCreator), "isForum": group.isForum.map(Value.bool) ?? .null, "adminRights": titles(group.userAdminRights, messages + stories + members, isGroup: true)], hasHeader)
         case let .channel(channel):
             let hasHeader = channel.userAdminRights != nil || channel.isCreator || channel.hasUsername != nil
-            return (["kind": "channel", "hasUsername": channel.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(channel.isCreator), "adminRights": titles(hasHeader ? channel.botAdminRights : nil, messages + members)], hasHeader)
+            return (["kind": "channel", "hasUsername": channel.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(channel.isCreator), "adminRights": titles(hasHeader ? channel.botAdminRights : nil, messages + members, isGroup: false)], hasHeader)
         }
     }
 
