@@ -33,7 +33,7 @@ public enum SettingsWiring {
                              resolveInstantViewUrl: @escaping (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>,
                              instantViewInAppLink: @escaping (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue,
                              appUpdateState: @escaping () -> Signal<Value?, NoError>?) -> SettingsHooks {
-        var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(renderThemePreview(for: $0, wallpaper: $1, backgroundMode: $2) { TelegramThemeHooks.shared.image($0) }) },
+        var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) },
                                   executeInAppLink: executeInAppLink, resolveInstantViewUrl: resolveInstantViewUrl,
                                   instantViewInAppLink: instantViewInAppLink, appUpdateState: appUpdateState)
         hooks.makeDrawnChatPreview = { context, accent in

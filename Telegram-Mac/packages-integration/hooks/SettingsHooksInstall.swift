@@ -1,9 +1,9 @@
+import AppWiring
 import PlatformServices
 import ChatHistoryModel
 import ChatUI
 import ChatModeTypes
 import Postbox
-import AppWiring
 import SettingsUI
 import SwiftSignalKit
 import LoomTelegramAPI
@@ -26,15 +26,14 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-extension inAppLink: AboutInAppLink {}
-extension inAppLink: SettingsSearchInAppLinkValue {
-    var settingsSearchInAppLink: SettingsSearchInAppLink {
+extension inAppLink: @retroactive AboutInAppLink {}
+extension inAppLink: @retroactive SettingsSearchInAppLinkValue {
+    public var settingsSearchInAppLink: SettingsSearchInAppLink {
         guard case let .instantView(link, webpage, anchor) = self else { return .other }
         return .instantView(link: link, webpage: webpage, anchor: anchor)
     }
 }
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
-extension ChatController: @retroactive SettingsChatController {}
 
 final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
     private let callback: ([PeerId]) -> Signal<Never, NoError>
@@ -87,7 +86,7 @@ func installSettingsUIHooks() {
         }
         #endif
     })
-    hooks.makeRevealEffect = { host, point, cellSize in
+    HiddenSpaceRevealTransition.makeEffect = { host, point, cellSize in
         guard let view = (host as? LoomHost)?.appKitView else { return nil }
         let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
         return (effect.snapshot, { [weak view] cover in
