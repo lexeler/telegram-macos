@@ -30,6 +30,8 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private var transform = AffineTransform.identity
     private var ready: [PlatformMediaPicture] = []
     private var picturesEnded = false
+    private var isBehind = false
+    private var catchUpTime: DispatchTime?
     private var written = 0.0
     private var soundEnd: Double?
     private var hasEnded = false
@@ -60,7 +62,11 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         return min(max(0, sound.seconds), end)
     }
 
-    public func play() { change(playing: true) }
+    public func play() {
+        _ = surface.isShown
+        change(playing: true)
+    }
+
     public func pause() { change(playing: false) }
 
     public func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
@@ -147,12 +153,10 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
               let time = PlatformVideoTime(seconds: min(max(0, seconds), length), timescale: Self.timescale) else { return false }
         hasEnded = false
         sound.setRate(playing ? 1 : 0, atSeconds: time.seconds)
-        if let pictures {
-            guard pictures.seek(to: time) else {
-                fail()
-                return false
-            }
-            showFirst()
+        catchUpTime = nil
+        if !isBehind || surface.isShown {
+            isBehind = false
+            guard showPicture(of: time) else { return false }
         }
         if let voice {
             guard voice.seek(to: time) else {
@@ -170,18 +174,58 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private func step() {
         let (playing, length) = lock.withLock { (isPlaying, duration) }
         guard isOpen, !hasFailed, length > 0 else { return }
-        let isRunning = playing && !hasEnded
-        if isRunning { present() }
+        let isRunning = playing && !hasEnded, isSeen = pictures == nil || !isRunning || surface.isShown
+        if !isSeen { fallBehind() }
+        if isBehind, isSeen {
+            guard isRunning || catchUpTime.map({ $0 <= .now() }) == true else {
+                feed()
+                return waitToCatchUp()
+            }
+            catchUp(length)
+        }
+        if isSeen { present() }
         feed()
-        fill()
+        if isSeen {
+            repeat {
+                fill()
+                present()
+            } while !isRunning && ready.isEmpty && pictures != nil && !picturesEnded && !hasFailed && isOpen
+        }
         guard isRunning, !hasFailed else { return timer.schedule(deadline: .distantFuture) }
-        present()
         if let soundEnd, sound.seconds >= soundEnd - Self.slack { removeTrack() }
         if sound.seconds >= length - Self.slack { return finish(length) }
         let now = sound.seconds, rate = sound.clock.rate
-        let due = ready.first?.time.seconds ?? (pictures == nil || picturesEnded ? length : now)
+        let due = ready.first?.time.seconds ?? (pictures == nil || picturesEnded || !isSeen ? length : now)
         let wait = rate > 0 ? (min(due, length) - now) / rate : Self.heldWait
         timer.schedule(deadline: .now() + min(max(wait, Self.slack), Self.longestWait), leeway: .milliseconds(1))
+    }
+
+    private func fallBehind() {
+        catchUpTime = nil
+        guard !isBehind else { return }
+        (isBehind, ready) = (true, [])
+        surface.clear()
+    }
+
+    private func waitToCatchUp() {
+        let time = catchUpTime ?? .now() + Self.longestWait
+        catchUpTime = time
+        timer.schedule(deadline: time)
+    }
+
+    private func catchUp(_ length: Double) {
+        (isBehind, catchUpTime) = (false, nil)
+        if let time = PlatformVideoTime(seconds: min(max(0, sound.seconds), length), timescale: Self.timescale) { _ = showPicture(of: time) }
+    }
+
+    private func showPicture(of time: PlatformVideoTime) -> Bool {
+        guard let pictures else { return true }
+        guard pictures.seek(to: time) else {
+            fail()
+            return false
+        }
+        showFirst()
+        return true
     }
 
     private func present() {
@@ -255,7 +299,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         hasEnded = true
         lock.withLock { isPlaying = false }
         sound.setRate(0, atSeconds: length)
-        timer.schedule(deadline: .distantFuture)
+        if isBehind { waitToCatchUp() } else { timer.schedule(deadline: .distantFuture) }
         emit(.ended)
     }
 

@@ -32,6 +32,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
         func show(_ frame: PlatformVideoFrame) { lock.withLock { if isOpen { surface.show(frame) } } }
         func clear() { lock.withLock { if isOpen { surface.clear() } } }
+        var isShown: Bool { surface.isShown }
 
         func close() {
             lock.withLock {
