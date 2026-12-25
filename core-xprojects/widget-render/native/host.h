@@ -9,6 +9,7 @@
 namespace widget_render {
 
 struct Platform;
+struct Painter;
 
 /// twidget's renderer of one widget, on the fonts of `Platform`.
 class Host {
@@ -20,6 +21,7 @@ public:
     rust::String receive(rust::Slice<const uint8_t> json);
     double width() const { return renderer_->width(); }
     int32_t height() const { return renderer_->viewport_height(); }
+    rust::Box<Painter> paint(uint32_t top, uint32_t height);
 
 private:
     class Backend;
