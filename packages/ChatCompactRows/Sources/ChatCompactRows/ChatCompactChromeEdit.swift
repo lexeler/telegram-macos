@@ -28,7 +28,7 @@ extension ChatCompactChrome {
         return ["hidden": .bool(attribute.isHidden), "log": .bool(interaction.isLogInteraction), "scheduled": .bool(message.isScheduledMessage),
                 "saved": .bool(message.id.peerId == context.peerId), "primary": .bool(primary), "clock": primary ? .string(DateSelectorUtil.chatDateFormatter.string(from: date)) : .null,
                 "today": .bool(Calendar.current.isDateInToday(date)), "yesterday": .bool(Calendar.current.isDateInYesterday(date)),
-                "lastSeen": primary ? .string(DateUtils.string(forLastSeen: attribute.date)) : .null]
+                "lastSeen": primary ? .string(DateUtils.string(forLastSeen: ChatCompactEditClock.second(editedAt: attribute.date, timeDifference: context.timeDifference))) : .null]
     }
 
     public static func stampTime(_ message: Message, group: [Message] = [], interaction: ChatInteraction, date: Date, text: Bool = false, sticker: Bool = false) -> String {

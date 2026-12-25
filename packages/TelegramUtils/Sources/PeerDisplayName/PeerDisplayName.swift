@@ -5,16 +5,24 @@ public enum PeerDisplayRule {
     public static func title(_ peer: Peer) -> String { title(peer, other: { _ in nil }) }
 
     public static func title(_ peer: Peer, other: (Peer) -> String?) -> String {
+        resolved(peer, other: other, phone: true) ?? " "
+    }
+
+    public static func named(_ peer: Peer, phone: Bool = true) -> String {
+        resolved(peer, other: { _ in nil }, phone: phone) ?? ""
+    }
+
+    private static func resolved(_ peer: Peer, other: (Peer) -> String?, phone: Bool) -> String? {
         if let user = peer as? TelegramUser {
             if user.id.isAnonymousSavedMessages { return L.chatList.authorHidden }
             if user.firstName == nil && user.lastName == nil { return L.peer.deletedUser }
             let name = user.joinedDisplayName
             if !name.isEmpty { return name }
-            return user.phone.flatMap { $0.isEmpty ? nil : $0 } ?? " "
+            if phone, let number = user.phone, !number.isEmpty { return number }
+            return nil
         }
         let title = rawNonUserTitle(peer)
-        if !title.isEmpty { return title }
-        return other(peer) ?? " "
+        return title.isEmpty ? other(peer) : title
     }
 
     public static func raw(_ peer: Peer) -> String {

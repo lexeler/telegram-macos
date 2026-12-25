@@ -56,7 +56,7 @@ private struct GiveawayDraft {
 
 extension LoomAppDataAccountBackend {
     private func giveawayPeerRecord(_ peer: Peer) -> Value {
-        let title = PeerDisplayRule.title(peer)
+        let title = PeerDisplayRule.named(peer)
         let isGroup: Bool
         switch peer {
         case let channel as TelegramChannel:

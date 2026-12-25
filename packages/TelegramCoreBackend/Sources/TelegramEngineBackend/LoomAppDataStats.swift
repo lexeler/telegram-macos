@@ -405,7 +405,7 @@ extension LoomAppDataAccountBackend {
             if case .liveStream = story.media { live = true }
         }
         return (id, peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
-                                   "title": .string(peer.map(PeerDisplayRule.title) ?? ""), "date": .int(Int(timestamp)),
+                                   "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
                                    "avatar": .string(peer.map { avatarName($0.id) } ?? ""), "kind": .string(kind), "live": .bool(live),
                                    "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))
     }

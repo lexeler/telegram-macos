@@ -64,6 +64,15 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertEqual(secret.displayTitle, " ")
     }
 
+    func testNamedAnswersNothingWhereTheTitleWouldBeABlankAndCanLeaveTheNumberOut() {
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "", lastName: nil)), "")
+        XCTAssertEqual(PeerDisplayRule.named(channel(title: "", flags: [])), "")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "", lastName: "", phone: "1555")), "1555")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "", lastName: "", phone: "1555"), phone: false), "")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "Ada", lastName: "Lovelace", phone: "1555"), phone: false), "Ada Lovelace")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: nil, lastName: nil, phone: "1555"), phone: false), TelegramUtils.L.peer.deletedUser)
+    }
+
     func testCompactTitlesTakeTheFirstNameThenTheLastNameThenThePhone() {
         let samples: [(String?, String?, String?, String)] = [
             ("Ada", "Lovelace", nil, "Ada"),

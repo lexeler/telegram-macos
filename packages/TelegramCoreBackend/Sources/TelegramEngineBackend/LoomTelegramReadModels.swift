@@ -57,7 +57,7 @@ private func projectPeer(_ peer: EnginePeer, id: Value, includeInitials: Bool = 
     case .community: kind = "community"
     case .secretChat: return .null
     }
-    let title = PeerDisplayRule.title(peer._asPeer())
+    let title = PeerDisplayRule.named(peer._asPeer(), phone: false)
     let username = projectOptional(peer.addressName, project), images = peer.profileImageRepresentations
     let avatars: Value = images.isEmpty ? .list([]) : projectRepresentations(images)
     if includeInitials {

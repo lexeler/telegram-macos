@@ -909,7 +909,7 @@ func analyticsSamples(_ messages: [Message], peerId: PeerId) -> [TelegramAnalyti
             if let lastAuthor, lastAuthor.peer === peer { (authorId, authorTitle) = (lastAuthor.id, lastAuthor.title) } else {
                 let id = telegramReadPeerKey(peer.id)
                 authorId = id
-                authorTitle = PeerDisplayRule.title(peer)
+                authorTitle = PeerDisplayRule.named(peer, phone: false)
                 lastAuthor = (peer, id, authorTitle)
             }
         } else { (authorId, authorTitle) = (nil, "Member") }

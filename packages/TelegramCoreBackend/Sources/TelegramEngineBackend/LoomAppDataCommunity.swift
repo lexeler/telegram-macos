@@ -167,7 +167,7 @@ extension LoomAppDataAccountBackend {
                 var participation: Int32?
                 if case let .channel(channel) = peer { participation = channel.participationStatus.rawValue }
                 let botWebApp: Bool? = if case let .user(u) = peer { u.botInfo?.flags.contains(.hasWebApp) } else { nil }
-                let title = PeerDisplayRule.title(peer._asPeer())
+                let title = PeerDisplayRule.named(peer._asPeer())
                 let best = messages.first(where: { !$0.text.isEmpty }) ?? messages.first
                 return [
                     "id": .peerKey(peer.id), "title": .string(title), "participation": .optionalInt(participation),

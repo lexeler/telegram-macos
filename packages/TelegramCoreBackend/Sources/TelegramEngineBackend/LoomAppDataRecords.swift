@@ -59,14 +59,14 @@ struct LoomAppDataRecords {
         case let .user(user):
             (isUser, kind, firstName, lastName) = (true, user.botInfo == nil ? "user" : "bot", user.firstName ?? "", user.lastName ?? "")
             deleted = user.firstName == nil && user.lastName == nil
-            (title, phone) = (PeerDisplayRule.title(user), user.phone ?? "")
-        case let .legacyGroup(group): (kind, title) = ("group", PeerDisplayRule.title(group))
-        case let .channel(channel): (kind, title, directMessages) = ("group", PeerDisplayRule.title(channel), channel.linkedMonoforumId != nil)
+            (title, phone) = (PeerDisplayRule.named(user), user.phone ?? "")
+        case let .legacyGroup(group): (kind, title) = ("group", PeerDisplayRule.named(group))
+        case let .channel(channel): (kind, title, directMessages) = ("group", PeerDisplayRule.named(channel), channel.linkedMonoforumId != nil)
             if case let .broadcast(info) = channel.info { (kind, directMessages) = ("channel", directMessages && info.flags.contains(.hasMonoforum)) }
             paidMessageStars = channel.sendPaidMessageStars.map { .integer($0.value) } ?? .null
             monoforumId = channel.linkedMonoforumId.map { .peerKey($0) } ?? .null
-        case let .community(community): (kind, title) = ("community", PeerDisplayRule.title(community))
-        case .secretChat: (kind, title) = ("secret", PeerDisplayRule.title(peer._asPeer()))
+        case let .community(community): (kind, title) = ("community", PeerDisplayRule.named(community))
+        case .secretChat: (kind, title) = ("secret", PeerDisplayRule.named(peer._asPeer()))
         }
         let usernames = peer.usernames.filter { $0.flags.contains(.isActive) }.map { Value.string($0.username) }
         var fields: LoomRecord = ["avatar": .string(avatarName(peer.id)), "directMessages": .bool(directMessages), "paidMessageStars": paidMessageStars,

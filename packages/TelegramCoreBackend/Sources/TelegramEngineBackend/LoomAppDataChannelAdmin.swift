@@ -123,9 +123,9 @@ extension LoomAppDataAccountBackend {
                 case let .member(_, date, adminInfo, _, _, _): (false, adminInfo, .int(Int(date)))
                 }
                 return .record([
-                    "id": .peerKey(p.peer.id), "title": .string(PeerDisplayRule.title(p.peer._asPeer())), "isOwner": .bool(isOwner),
+                    "id": .peerKey(p.peer.id), "title": .string(PeerDisplayRule.named(p.peer._asPeer())), "isOwner": .bool(isOwner),
                     "invitedAt": invitedAt, "promotedById": info.map { .peerKey($0.promotedBy) } ?? .null,
-                    "promotedBy": info.flatMap { p.peers[$0.promotedBy].map { PeerDisplayRule.title($0._asPeer()) } }.map(Value.string) ?? .null,
+                    "promotedBy": info.flatMap { p.peers[$0.promotedBy].map { PeerDisplayRule.named($0._asPeer()) } }.map(Value.string) ?? .null,
                 ])
             }
             var fields: LoomRecord = [
@@ -181,9 +181,9 @@ extension LoomAppDataAccountBackend {
                 "ready": true, "kind": .string(kind), "creator": .bool(creator), "canAddAdmins": .bool(canAddAdmins),
                 "mine": mine, "mask": Self.channelAdminRightNames(mask),
                 "groupMask": Self.channelAdminRightNames(.internal_groupSpecific), "inviteRestricted": .bool(inviteRestricted),
-                "title": .string(chat.map(PeerDisplayRule.title) ?? ""), "guardBot": .bool(guardBot),
+                "title": .string(chat.map { PeerDisplayRule.named($0) } ?? ""), "guardBot": .bool(guardBot),
                 "admin": .record([
-                    "id": admin.map { .peerKey($0.id) } ?? "", "title": .string(admin.map(PeerDisplayRule.title) ?? ""),
+                    "id": admin.map { .peerKey($0.id) } ?? "", "title": .string(admin.map { PeerDisplayRule.named($0) } ?? ""),
                     "bot": .bool(user?.botInfo != nil), "guardBot": .bool(user?.botInfo?.flags.contains(.isGuardBot) == true),
                     "deleted": .bool(isDeleted), "me": .bool(admin?.id == accountPeerId),
                 ]),

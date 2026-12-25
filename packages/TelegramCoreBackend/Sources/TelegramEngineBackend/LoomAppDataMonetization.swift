@@ -267,7 +267,7 @@ extension LoomAppDataAccountBackend {
     private static func monetizationRow(id: String, native: StarsContext.State.Transaction, source: String, peer: EnginePeer?, image: String, paidMedia: Bool = false, includeAdsProceeds: Bool = false) -> Value {
         let amount = native.count.amount, preview = monetizationGift(native)
         var fields: [String: Value] = [
-            "id": .string(id), "source": .string(source), "title": .string(peer.map { PeerDisplayRule.title($0._asPeer()) } ?? ""),
+            "id": .string(id), "source": .string(source), "title": .string(peer.map { PeerDisplayRule.named($0._asPeer()) } ?? ""),
             "date": .int(Int(native.date)), "description": native.description.map(Value.string) ?? .null,
             "amountValue": .int(Int(amount.value)), "amountNanos": .int(Int(amount.nanos)),
             "isTon": .bool(native.count.currency == .ton), "image": .string(image), "paidMedia": .bool(paidMedia),

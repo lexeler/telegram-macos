@@ -939,7 +939,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             return ["A", "B"]
         }))
         for (first, last, title) in [("Alice", "Smith", "Alice Smith"), (nil, "Smith", "Smith"), ("Alice", "", "Alice"),
-                                     ("", nil, " "), ("  ", "Smith", "   Smith"), ("Éva", "王", "Éva 王")] {
+                                     ("", nil, ""), ("  ", "Smith", "   Smith"), ("Éva", "王", "Éva 王")] {
             let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
             let user = makeUser(id, first, last)
             letters.removeAll()
