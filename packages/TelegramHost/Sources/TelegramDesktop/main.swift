@@ -5,7 +5,6 @@ import PlatformServices
 import TelegramStart
 #if os(Linux)
 import LinuxServices
-import PlatformLinux
 #elseif os(Windows)
 import PlatformWindows
 #endif
@@ -40,14 +39,6 @@ let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
 
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
-#if os(Linux)
-func registerLinks() {
-    guard let program = Bundle.main.executablePath else { return }
-    let script = URL(fileURLWithPath: program).deletingLastPathComponent().appendingPathComponent("Telegram").path
-    DesktopLinkHandler(executable: FileManager.default.isExecutableFile(atPath: script) ? script : program).registerUnlessTaken(scheme: "tg", installedEntry: "telegram.desktop")
-}
-#endif
-
 do {
     #if os(Linux)
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
@@ -56,9 +47,7 @@ do {
     #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
-    #if os(Linux)
     registerLinks()
-    #endif
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
     } else if let screen {
