@@ -26,9 +26,11 @@ final class FakeShared: SharedAccountContextProtocol {
 
 final class FakeAccount: AccountContextProtocol, LoomUIContextProviding {
     let hostWindow: PlatformWindow, loomUI: LoomUIEnvironment, bindings: AccountContextBindings
-    init(window: PlatformWindow, loomUI: LoomUIEnvironment, bindings: AccountContextBindings) { (hostWindow, self.loomUI, self.bindings) = (window, loomUI, bindings) }
+    private let opened: Account?
+    private(set) lazy var engine = TelegramEngine(account: account)
+    init(window: PlatformWindow, loomUI: LoomUIEnvironment, bindings: AccountContextBindings, account: Account? = nil) { (hostWindow, self.loomUI, self.bindings, opened) = (window, loomUI, bindings, account) }
     let sharedContext = FakeShared(); let cancelGlobalSearch = ValuePromise<Bool>(false, ignoreRepeated: true); let globalPeerHandler = Promise<ChatLocation?>(nil); let globalForumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
-    var account: Account { fatalError() }; var engine: TelegramEngine { fatalError() }
+    var account: Account { opened! }
     var peerId: PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)) }; var myPeer: Peer? { nil }; var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var tonBalance: Int64 { 0 }; var isInGlobalSearch = false; var appConfiguration: AppConfiguration = .defaultValue; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }; var meUrlDisplayPrefix: String { "t.me/" }; var meUrlHost: String { "t.me" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }

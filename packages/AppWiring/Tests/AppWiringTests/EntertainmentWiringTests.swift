@@ -92,8 +92,12 @@ final class EntertainmentWiringTests: XCTestCase {
     }
 
     func testAChatSendsTheCreatedStickerItself() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wiring-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        let context = FakeAccount(window: window, loomUI: account.loomUI, bindings: account.bindings, account: try OfflineAccount.open(at: folder.path, in: self).account)
         installEntertainmentActions()
-        let chat = try XCTUnwrap(AppActions.perform(.entertainmentMakeChatInteraction, account, peerId) as? ChatInteraction)
+        let chat = try XCTUnwrap(AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) as? ChatInteraction)
         var sent: [Int64] = []
         chat.sendCreatedStickerWithAnalytics = { file, _, _ in sent.append(file.fileId.id) }
         EntertainmentUIHooks.shared.sendCreatedStickerWithAnalytics?(chat, file(5), Analytics.shared.unresolvedContext(), nil)
