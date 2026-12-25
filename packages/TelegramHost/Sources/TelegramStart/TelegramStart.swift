@@ -95,6 +95,7 @@ public final class TelegramStart {
         shared.observeSettings()
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark)
+        followVisibility()
         if !links.isEmpty { openLinks(links) }
     }
 
@@ -108,6 +109,11 @@ public final class TelegramStart {
             window.root.backgroundColor = $0.presentation.colors.background.cgColor
             for pages in [navigation, self?.main?.pages] { pages?.applyAppearance($0.presentation) }
         }))
+    }
+
+    private func followVisibility() {
+        let application = Platform.current.application
+        subscriptions.add(drawOnlyWhileVisible([.didHide, .didUnhide, .didChangeOcclusionState].map(application.notification)) { !application.isHidden && application.isVisible })
     }
 
     public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil) {
