@@ -7,7 +7,7 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    func testAHeldButtonOutlivesAnOlderMessageButNotItsOwn() throws {
+    func testAHeldButtonOutlivesEveryUpdateButTheRemovalOfItsMessage() throws {
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
@@ -17,7 +17,8 @@ extension ChatHistoryMediaModeTests {
                 _ = item.makeSize(frame.width)
                 return item
             }
-            for isRemoved in [false, true] {
+            enum Update: CaseIterable { case olderMessage, sameMessage, removal }
+            for update in Update.allCases {
                 let window = UITestBootstrap.window(size: frame.size, deferred: false)
                 defer { window.close() }
                 let model = ChatLoomHistoryModel(frame: frame)
@@ -32,14 +33,14 @@ extension ChatHistoryMediaModeTests {
                 var calls = 0
                 interaction.requestMessageActionCallback = { _, _, _ in calls += 1 }
                 _ = host.list.handleNative(window.mouseEvent(.mouseDown, at: point))
-                if isRemoved {
-                    model.merge(with: ChatHistoryTransition(deleted: [0], inserted: [], updated: []))
-                } else {
-                    model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(1, try row(1, "An older message"))], updated: []))
+                switch update {
+                case .olderMessage: model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(1, try row(1, "An older message"))], updated: []))
+                case .sameMessage: model.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, try row(2, "Choose one", button: true))]))
+                case .removal: model.merge(with: ChatHistoryTransition(deleted: [0], inserted: [], updated: []))
                 }
                 view.updateNow()
                 _ = host.list.handleNative(window.mouseEvent(.mouseUp, at: point))
-                XCTAssertEqual(calls, isRemoved ? 0 : 1)
+                XCTAssertEqual(calls, update == .removal ? 0 : 1, "\(update)")
             }
         }
     }
