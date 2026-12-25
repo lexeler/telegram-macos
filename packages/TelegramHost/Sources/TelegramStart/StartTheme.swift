@@ -3,6 +3,7 @@ import InAppSettings
 import LocalAnimations
 import LoomCore
 import LoomUI
+import TelegramContext
 import TelegramTheme
 
 enum StartTheme {
