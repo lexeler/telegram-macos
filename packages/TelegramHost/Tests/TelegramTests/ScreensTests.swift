@@ -212,6 +212,26 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(isOn("gif", next), true)
     }
 
+    func testASignalThatAsksToEndTheProgramEndsItWithAnEarlierChangeKept() throws {
+        for number in [SIGTERM, SIGHUP, SIGINT] {
+            let root = folder.appendingPathComponent("root"), process = Process()
+            try? FileManager.default.removeItem(at: root)
+            process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
+            process.arguments = ["--root", root.path, "--day", "--open", "settings.litemode", "--tap", "video", "--wait", "1", "--wait", "300"]
+            process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
+            process.standardError = FileHandle.nullDevice
+            let ended = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in ended.signal() }
+            try process.run()
+            Thread.sleep(forTimeInterval: 15)
+            XCTAssertTrue(process.isRunning, "\(number)")
+            kill(process.processIdentifier, number)
+            if ended.wait(timeout: .now() + 60) == .timedOut { process.terminate() }
+            XCTAssertEqual([process.terminationReason.rawValue, Int(process.terminationStatus)], [Process.TerminationReason.exit.rawValue, 0], "\(number)")
+            XCTAssertEqual(try isOn("video", shown("--open", "settings.litemode")), false, "\(number)")
+        }
+    }
+
     func testAChangedNotificationSwitchIsKeptForTheNextStart() throws {
         for (tap, value) in [([], true), (["--tap", "messagePreviews", "--wait", "1"], false), ([], false)] {
             XCTAssertEqual(try isOn("messagePreviews", run(["--sample", folder.path, "--open", "settings.notifications", "--wait", "10"] + tap).elements), value)
