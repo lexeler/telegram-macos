@@ -10,7 +10,6 @@ import InAppSettings
 import InputDataUI
 import InstantPageRendering
 import LoomUI
-import MediaRecorder
 import Postbox
 import SceneEffects
 import SwiftSignalKit
@@ -27,7 +26,7 @@ enum StartChat {
         SceneEffectsHooks.install(.placeholder)
         ChatNavigationHooks.install(AppHooks.navigation)
         ChatHistoryModelHooks.installChat()
-        MediaRecorderHooks.installChat()
+        AppHooks.installMediaRecorder()
         var chat = AppHooks.chat
         chat.updateForumSidebarPane = { StartContext.current?.panes?.setTopics(owner: $1, page: $2, open: $3) }
         ChatUIHooks.install(chat)
