@@ -712,7 +712,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             return true
         }
         view.onUnconsumedScrollWheel = { [weak self] event in
-            guard let screen = self?.screen else { return false }
+            guard let screen = self?.screen, let event = event.platformEvent else { return false }
             screen.pageScrollWheel(with: event)
             return true
         }
