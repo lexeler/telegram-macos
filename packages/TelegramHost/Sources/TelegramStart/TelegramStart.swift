@@ -65,6 +65,7 @@ public final class TelegramStart {
             lock = nil
         }
         if let encryption = folder.encryption { open(encryption) } else { lock = StartLock(folder, window: window, isDark: isDark, warn: warn, opened: open) }
+        share.connect { [unowned self] urls in whenOpen { $0.share(files: urls) } }
     }
 
     public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil) {
@@ -86,6 +87,4 @@ public final class TelegramStart {
     public func share(_ paths: [String]) { if !paths.isEmpty { share.receive(paths) } }
 
     public func whenSharing(_ action: () -> Void) { share.whenConnected(action) }
-
-    public func onShare(_ handler: @escaping ([URL]) -> Void) { share.connect(handler) }
 }

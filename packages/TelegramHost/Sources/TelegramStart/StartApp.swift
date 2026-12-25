@@ -99,6 +99,17 @@ final class StartApp {
         waitingLink = signIn != nil && AppLinks.openSignedOut(link, accountManager: shared.accountManager) ? nil : link
     }
 
+    func share(files: [URL]) {
+        window.makeKeyAndOrderFront(nil)
+        guard !shared.lock.deferUntilUnlock({ [weak self] in self?.share(files: files) }) else { return }
+        guard let context else {
+            warn("Not shared: Telegram is not signed in")
+            LoomAppUI.info("Sign in to Telegram first, then share the files again.", for: window)
+            return
+        }
+        if !ShareFilesObject.present(files, in: context, window: window) { warn("Not shared: the share window can't be loaded") }
+    }
+
     private func openWaitingLink() {
         guard let link = waitingLink else { return }
         waitingLink = nil
