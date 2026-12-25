@@ -94,7 +94,10 @@ final class EntertainmentWiringTests: XCTestCase {
     func testAChatSendsTheCreatedStickerItself() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wiring-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        addTeardownBlock {
+            AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
+            Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) }
+        }
         let context = FakeAccount(window: window, loomUI: account.loomUI, bindings: account.bindings, account: try OfflineAccount.open(at: folder.path, in: self).account)
         installEntertainmentActions()
         let chat = try XCTUnwrap(AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) as? ChatInteraction)
