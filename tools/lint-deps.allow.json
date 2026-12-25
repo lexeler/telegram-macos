@@ -17,6 +17,7 @@
   "AppWiring -> GalleryUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> ChannelSettingsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> PeerInfoUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
+  "AppWiring -> SettingsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> BusinessUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> ChatExportUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> DataUsageUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",

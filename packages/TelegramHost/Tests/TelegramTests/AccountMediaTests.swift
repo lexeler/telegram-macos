@@ -1,5 +1,6 @@
 import ApiCredentials
 import AppWiring
+import AvatarEditorUI
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
@@ -9,8 +10,10 @@ import LoomUI
 import MediaRecorder
 import PlatformServices
 import Postbox
+import SettingsUI
 import SettingsRules
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
@@ -454,6 +457,40 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(hooks.currentModal() === second)
         XCTAssertFalse(first === second)
         XCTAssertNil(values["sendRecorded"])
+    }
+
+    private func profilePhotoContext() -> (StartContext, PortableWindow) {
+        AppHooks.install { nil }
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600))
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        return (StartContext(Self.account, shared: Self.shared, window: window, environment: environment), window)
+    }
+
+    func testTheAvatarConstructorOpensFromTheProfilePhotoAction() throws {
+        let (context, window) = profilePhotoContext()
+        defer { LoomDocumentModal.presented.forEach { $0.close() } }
+        XCTAssertFalse(LoomModals.has(in: window))
+        XCTAssertNotNil(AppActions.perform(.settingsShowAvatarConstructor, context, (window, { _ in })))
+        XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) })
+    }
+
+    func testAFilmForTheProfilePhotoIsCutInAnEditorAndAMissingOneEndsWithAnError() throws {
+        let (context, window) = profilePhotoContext()
+        defer { LoomDocumentModal.presented.forEach { $0.close() } }
+        var states: [SettingsAvatarVideoState] = [], subscriptions = DisposableSet()
+        defer { subscriptions.dispose() }
+        let listen: (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void = { subscriptions.add($0.start(next: { states.append($0.0) })) }
+
+        XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.folder.appendingPathComponent("missing.mp4").path, "", listen)))
+        XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
+        XCTAssertFalse(LoomModals.has(in: window))
+
+        try needs("ImageDecodeService", "MediaDecodeService")
+        states = []
+        XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
+        XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
+        XCTAssertEqual(states, [])
     }
 
     func testTheStartInstallsTheRecorder() throws {
