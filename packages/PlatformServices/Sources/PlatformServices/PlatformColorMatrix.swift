@@ -15,7 +15,6 @@ public struct PlatformColorMatrix: Hashable {
         return coefficients
     }
 
-    /// Multiplies the colors of BGRA pixels that lie without gaps between rows. Alpha stays as it is.
     public func multiply(bgra pixels: inout [UInt8]) {
         let weights = coefficients(channels: [2, 1, 0]).map(Int32.init)
         let (bb, bg, br) = (weights[0], weights[1], weights[2])

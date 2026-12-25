@@ -6,11 +6,9 @@ use crate::{
 };
 use tiny_skia::{BlendMode, FillRule, FilterQuality, IntSize, Mask, MaskType, Paint, Path, Pattern, Pixmap, PixmapPaint, PixmapRef, Rect, Shader, SpreadMode, Transform};
 
-/// The canvases of one widget together.
 const MAXIMUM_PIXELS: u64 = 1 << 24;
 const MAXIMUM_SIDE: u32 = 1 << 14;
 
-/// The bitmap of a `<canvas>`, and the clip of the operations that run on it.
 pub struct Canvas {
     pixels: Pixmap,
     clip: Option<Mask>,
@@ -19,11 +17,9 @@ pub struct Canvas {
 impl Canvas {
     pub(crate) fn pixels(&self) -> PixmapRef<'_> { self.pixels.as_ref() }
 
-    /// Runs `draw` with the operation's transparency, shadow and mode, the canvas's own px under it.
     fn composite(&mut self, style: &CanvasStyle, draw: impl FnOnce(&mut Pixmap, Option<&Mask>, BlendMode)) {
         let mode = mode(style.composite);
         let has_shadow = style.shadow_color.a > 0 && (style.shadow_blur > 0.0 || style.shadow_x != 0.0 || style.shadow_y != 0.0);
-        // These modes change the canvas where nothing is drawn too, so they take the operation as a whole picture.
         let is_whole = matches!(mode, BlendMode::SourceIn | BlendMode::SourceOut | BlendMode::DestinationIn | BlendMode::DestinationAtop | BlendMode::Source);
         if !has_shadow && !is_whole { return draw(&mut self.pixels, self.clip.as_ref(), mode) }
         let Some(mut layer) = Pixmap::new(self.pixels.width(), self.pixels.height()) else { return };
@@ -41,7 +37,6 @@ impl Canvas {
     }
 }
 
-/// `globalCompositeOperation` in the order of its specification.
 fn mode(composite: u8) -> BlendMode {
     use BlendMode::*;
     const MODES: [BlendMode; 26] = [
@@ -58,7 +53,6 @@ fn matrix(style: &CanvasStyle) -> Transform {
 
 fn rule(is_even_odd: bool) -> FillRule { if is_even_odd { FillRule::EvenOdd } else { FillRule::Winding } }
 
-/// A canvas's paint: a colour, or a gradient whose kind and places are as `gradient` takes them.
 fn paint(style: &CanvasStyle, kind: u8, at: &[f32], stops: &[Stop], color: &Color, transform: Transform) -> Paint<'static> {
     let mut paint = match kind {
         3 => gradient(3, &[at[0].to_degrees(), at[1], at[2]], stops, transform),
@@ -72,7 +66,6 @@ fn paint(style: &CanvasStyle, kind: u8, at: &[f32], stops: &[Stop], color: &Colo
 
 #[allow(clippy::too_many_arguments)]
 impl Platform {
-    /// Makes canvas `id` anew, transparent; without a bitmap when it is too large.
     pub(crate) fn canvas_reset(&mut self, id: i32, width: i32, height: i32) {
         self.canvases.remove(&id);
         let kept: u64 = self.canvases.values().map(|canvas| u64::from(canvas.pixels.width()) * u64::from(canvas.pixels.height())).sum();
@@ -111,7 +104,6 @@ impl Platform {
     pub(crate) fn canvas_stroke(
         &mut self, id: i32, style: &CanvasStyle, steps: &[u8], points: &[f32], stroke: &Stroke, dashes: &[f32], kind: u8, at: &[f32; 6], stops: &[Stop], color: &Color,
     ) {
-        // The pen is round in user space: the path goes back there and is stroked under the matrix.
         let transform = matrix(style);
         let path = geometry(steps, points).and_then(|path| Path::transform(path, transform.invert()?));
         let (Some(canvas), Some(path)) = (self.canvases.get_mut(&id), path) else { return };
@@ -130,7 +122,6 @@ impl Platform {
         canvas.pixels.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), canvas.clip.as_ref());
     }
 
-    /// `place`: x, y, the factor of a narrowed text, and its alignment before that factor.
     pub(crate) fn canvas_text(
         &mut self, id: i32, style: &CanvasStyle, font: i32, text: &[u8], place: &[f32; 4], is_stroke: bool, stroke: &Stroke, dashes: &[f32], kind: u8, at: &[f32; 6], stops: &[Stop],
         color: &Color,
@@ -150,7 +141,6 @@ impl Platform {
         self.canvases.insert(id, canvas);
     }
 
-    /// `from` and `to`: x, y, width and height in the source's px and in user space; a negative source width takes all.
     pub(crate) fn canvas_image(&mut self, id: i32, style: &CanvasStyle, image: i32, source: i32, from: &[f32; 4], to: &[f32; 4], is_smooth: bool) {
         let copy = if source != 0 { self.canvases.get(&source).map(|canvas| canvas.pixels.clone()) } else { self.images.get(&image).map(|image| (**image).clone()) };
         let (Some(copy), Some(canvas)) = (copy, self.canvases.get_mut(&id)) else { return };
@@ -175,7 +165,6 @@ impl Platform {
         canvas.pixels.draw_pixmap(x, y, picture.as_ref(), &PixmapPaint { blend_mode: BlendMode::Source, ..PixmapPaint::default() }, Transform::identity(), None);
     }
 
-    /// Straight RGBA of a region; what lies outside the canvas is transparent. Empty when there is no such canvas.
     pub(crate) fn canvas_read(&self, id: i32, x: i32, y: i32, width: i32, height: i32) -> Vec<u8> {
         let (Some(canvas), Ok(columns), Ok(rows)) = (self.canvases.get(&id), u32::try_from(width), u32::try_from(height)) else { return Vec::new() };
         if u64::from(columns) * u64::from(rows) > MAXIMUM_PIXELS { return Vec::new() }

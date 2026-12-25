@@ -7,7 +7,6 @@ pub fn host(scale: f64) -> cxx::UniquePtr<Host> {
     new_host(Box::<Platform>::default(), 300.0, scale, false)
 }
 
-/// The operations that open a page and give it `style`.
 pub fn page(style: &str) -> Vec<String> {
     vec![
         r#"{"op":"el","id":2,"tag":"html","adopt":"html","attrs":[]}"#.to_owned(),
@@ -19,7 +18,6 @@ pub fn page(style: &str) -> Vec<String> {
     ]
 }
 
-/// The operations that put an element with attributes and a text into `parent`; the text's id is one more.
 pub fn element(id: usize, parent: usize, tag: &str, attributes: &[(&str, &str)], text: &str) -> Vec<String> {
     let mut ops = vec![format!(r#"{{"op":"el","id":{id},"tag":"{tag}","attrs":{}}}"#, serde_json::json!(attributes))];
     if !text.is_empty() {

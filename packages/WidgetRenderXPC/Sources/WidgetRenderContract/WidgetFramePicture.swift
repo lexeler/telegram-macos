@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 
-/// A frame with its pixels, for systems whose helpers share no surface with the app: the bytes travel in the message.
 public struct WidgetFramePicture {
     public static let maximumBytes = 32 << 20
 
@@ -13,7 +12,6 @@ public struct WidgetFramePicture {
     public let sizes: Int
     public let pixelWidth: Int
     public let pixelHeight: Int
-    /// Premultiplied BGRA, row after row without gaps.
     public let pixels: Data
 
     public init?(number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int, pixelWidth: Int, pixelHeight: Int, pixels: Data) {
@@ -47,7 +45,6 @@ public struct WidgetFramePicture {
     public var surface: PlatformFrameSurface { WidgetPictureSurface(self) }
 }
 
-/// The app's own copy of a frame, which no helper can change.
 private final class WidgetPictureSurface: PlatformFrameSurface {
     let width: Int
     let height: Int

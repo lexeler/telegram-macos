@@ -8,41 +8,31 @@ use tiny_skia::{
     SpreadMode, StrokeDash, SweepGradient, Transform,
 };
 
-/// The frame and the bitmaps of open groups, filters and clips together. Past it a group is drawn without its opacity or
-/// filter, and what an unaffordable clip should cut is not drawn.
 const MAXIMUM_BYTES: usize = 160 << 20;
-/// Open groups; what goes deeper is not drawn.
 const MAXIMUM_DEPTH: usize = 512;
 const MAXIMUM_SIDE: u32 = 1 << 14;
-/// As many as a frame may bring to the app.
 const MAXIMUM_PIXELS: u64 = 1 << 23;
 
-/// What closing a group or a filter gives back.
 struct Layer {
     transform: Transform,
-    /// The pixels under a group that has a bitmap of its own, and its opacity.
     below: Option<(Pixmap, f32)>,
     is_hidden: bool,
     clips: usize,
     refused_clips: usize,
 }
 
-/// Draws one display list into premultiplied RGBA.
 pub struct Painter {
     pixels: Pixmap,
     transform: Transform,
-    /// Without a mask nothing is cut.
     clips: Vec<Option<Arc<Mask>>>,
     layers: Vec<Layer>,
     is_hidden: bool,
-    /// Clips there was no room for: nothing is drawn while one is open.
     refused_clips: usize,
 }
 
 pub(crate) fn new_painter(width: u32, height: u32, scale: f32, top: f32) -> Box<Painter> {
     let fits = width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE && u64::from(width) * u64::from(height) <= MAXIMUM_PIXELS;
     let pixels = Pixmap::new(width, height).filter(|_| fits).unwrap_or_else(|| Pixmap::new(1, 1).expect("a pixel"));
-    // `top`: the first row of the document that is seen, in device px.
     let base = Transform::from_row(scale, 0.0, 0.0, scale, 0.0, -top);
     Box::new(Painter { pixels, transform: base, clips: Vec::new(), layers: Vec::new(), is_hidden: !fits, refused_clips: 0 })
 }
@@ -69,7 +59,6 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Option<Rect> {
     Rect::from_xywh(x, y, w, h).filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)
 }
 
-/// A rectangle with CSS corners: when two of them exceed a side, all shrink by the same factor.
 pub(crate) fn rounded(shape: &Shape) -> Option<Path> {
     let bounds = rect(shape.x, shape.y, shape.w, shape.h)?;
     let r = shape.radii.map(|radius| if radius.is_finite() { radius.max(0.0) } else { 0.0 });
@@ -98,7 +87,6 @@ pub(crate) fn rounded(shape: &Shape) -> Option<Path> {
     path.finish()
 }
 
-/// The renderer's path: a byte for each step (0 move, 1 line, 2 quad, 3 cubic, 4 close) and its points.
 pub(crate) fn geometry(steps: &[u8], points: &[f32]) -> Option<Path> {
     let mut path = PathBuilder::new();
     let mut rest = points;
@@ -132,8 +120,6 @@ pub(crate) fn line(stroke: &Stroke, dashes: &[f32]) -> tiny_skia::Stroke {
     }
 }
 
-/// 1 linear (x0, y0, x1, y1); 2 radial, from the circle (x0, y0, r0) to (x1, y1, r1); 3 conic, from an angle in degrees
-/// clockwise from three o'clock around (x, y).
 pub(crate) fn gradient(kind: u8, at: &[f32], list: &[Stop], transform: Transform) -> Option<Shader<'static>> {
     let last = color(&list.last()?.color);
     let point = |index: usize| Point::from_xy(at[index], at[index + 1]);
@@ -144,7 +130,6 @@ pub(crate) fn gradient(kind: u8, at: &[f32], list: &[Stop], transform: Transform
         3 if at.len() >= 3 => SweepGradient::new(point(1), 0.0, 360.0, stops, SpreadMode::Pad, transform.pre_rotate_at(at[0], at[1], at[2])),
         _ => None,
     }
-    // A gradient without extent is its last colour.
     .or(Some(Shader::SolidColor(last)))
 }
 
@@ -153,7 +138,6 @@ impl Painter {
 
     fn is_drawing(&self) -> bool { !self.is_hidden && self.refused_clips == 0 }
 
-    /// Whether `count` more bytes fit beside the bitmaps that are open now.
     fn has_room(&self, count: usize) -> bool {
         let bitmaps = 1 + self.layers.iter().filter(|layer| layer.below.is_some()).count();
         let mut masks: Vec<_> = self.clips.iter().flatten().map(Arc::as_ptr).collect();
@@ -173,7 +157,6 @@ impl Painter {
         self.pixels.stroke_path(path, paint, stroke, self.transform, self.clips.last().and_then(Option::as_deref));
     }
 
-    /// Draws with the background layer's own clip, when it has one.
     fn clipped(&mut self, shape: &Shape, draw: impl FnOnce(&mut Self)) {
         if !self.is_drawing() { return }
         if !shape.has_clip { return draw(self) }
@@ -183,10 +166,8 @@ impl Painter {
         self.clips.pop();
     }
 
-    /// Pushes the current clip cut to `path`; nothing is left of it without a path. False when there is no room for it.
     fn intersect(&mut self, path: Option<Path>, rule: FillRule) -> bool {
         let (width, height) = (self.pixels.width(), self.pixels.height());
-        // A box around the whole frame cuts nothing: the clip stays the one before.
         let whole = path.as_ref().filter(|path| path.len() == 5 && self.transform.is_scale_translate() && **path == PathBuilder::from_rect(path.bounds()));
         if whole.and_then(|path| path.bounds().transform(self.transform)).is_some_and(|b| b.left() <= 0.0 && b.top() <= 0.0 && b.right() >= width as f32 && b.bottom() >= height as f32) {
             self.clips.push(self.clips.last().cloned().flatten());
@@ -217,7 +198,6 @@ impl Painter {
 
     pub(crate) fn gradient_rect(&mut self, shape: &Shape, kind: u8, at: &[f32], stops: &[Stop]) {
         let Some(path) = rounded(shape) else { return };
-        // The renderer gives a radial gradient's two radii: the circle is squeezed into its ellipse.
         let shader = match (kind, at) {
             (2, [x, y, rx, ry]) if *rx > 0.0 && *ry > 0.0 => gradient(2, &[0.0, 0.0, 0.0, 0.0, 0.0, 1.0], stops, Transform::from_row(*rx, 0.0, 0.0, *ry, *x, *y)),
             (3, [x, y, angle, ..]) => gradient(3, &[*angle - 90.0, *x, *y], stops, Transform::identity()),
@@ -282,29 +262,24 @@ impl Painter {
         self.clipped(shape, |painter| painter.fill(&path, &Paint { shader, anti_alias: true, ..Paint::default() }, FillRule::Winding));
     }
 
-    /// Opens a bitmap for what a filter goes over: `with_backdrop` with what is painted so far, else empty.
     pub(crate) fn filter_push(&mut self, with_backdrop: bool) {
         self.group_push(&[1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 1.0, false);
         if !self.is_drawing() || !self.has_room(self.pixels.data().len()) { return }
         let above = if with_backdrop { Some(self.pixels.clone()) } else { Pixmap::new(self.pixels.width(), self.pixels.height()) };
         if let (Some(above), Some(layer)) = (above, self.layers.last_mut()) { layer.below = Some((std::mem::replace(&mut self.pixels, above), 1.0)) }
-        // The clip around a filter cuts its result, not what goes into it.
         self.clips.push(None);
     }
 
-    /// The pixels of the filter that closes next; nothing when it got no bitmap.
     pub(crate) fn filter_pixels(&mut self) -> &mut [u8] {
         if self.layers.last().is_some_and(|layer| layer.below.is_some()) { self.pixels.data_mut() } else { &mut [] }
     }
 
-    /// Closes a filter: its result is seen inside `shape`, over what was there, or in its place for a backdrop.
     pub(crate) fn filter_pop(&mut self, shape: &Shape, is_backdrop: bool) {
         let Some(layer) = self.layers.pop() else { return };
         self.clips.truncate(layer.clips);
         (self.transform, self.is_hidden, self.refused_clips) = (layer.transform, layer.is_hidden, layer.refused_clips);
         let Some((below, _)) = layer.below else { return };
         let above = std::mem::replace(&mut self.pixels, below);
-        // Without room for the shape a filter's result is cut by the clip around it alone; a backdrop stays as it was.
         if !self.intersect(rounded(shape), FillRule::Winding) {
             if is_backdrop { return }
             self.clips.push(self.clips.last().cloned().flatten());
@@ -317,7 +292,6 @@ impl Painter {
     pub fn width(&self) -> u32 { self.pixels.width() }
     pub fn height(&self) -> u32 { self.pixels.height() }
 
-    /// The factor from CSS px to device px, for blurs and filters.
     pub(crate) fn scale(&self) -> f32 {
         let (x, y) = self.transform.get_scale();
         ((x + y) / 2.0).clamp(0.0, 64.0)
@@ -332,7 +306,6 @@ impl Painter {
             y: shape.y + dy - grown,
             w: shape.w + grown * 2.0,
             h: shape.h + grown * 2.0,
-            // A sharp corner stays sharp.
             radii: shape.radii.map(|radius| if radius > 0.0 { (radius + grown).max(0.0) } else { 0.0 }),
             ..*shape
         });
@@ -342,7 +315,6 @@ impl Painter {
         if is_inset { mask.invert() }
         blur_mask(&mut mask, blur / 2.0 * self.scale());
         inside.fill_path(&border, FillRule::Winding, true, self.transform);
-        // An outer shadow is not drawn under its box, an inset one only inside it.
         if !is_inset { inside.invert() }
         multiply(&mut mask, &inside);
         if let Some(clip) = self.clips.last().and_then(Option::as_deref) { multiply(&mut mask, clip) }
@@ -357,7 +329,6 @@ pub(crate) fn multiply(mask: &mut Mask, by: &Mask) {
     }
 }
 
-/// A Gaussian of `sigma` px as three box blurs; past an edge the edge goes on.
 pub(crate) fn blur_mask(mask: &mut Mask, sigma: f32) {
     if sigma.is_nan() || sigma < 0.5 { return }
     let (width, height) = (mask.width() as usize, mask.height() as usize);

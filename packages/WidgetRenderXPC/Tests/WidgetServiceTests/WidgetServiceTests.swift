@@ -17,7 +17,6 @@ private final class Surface: PlatformSurface {
     var childSurfaces: [PlatformSurface] { [] }
 }
 
-/// The place of a widget in a chat, which keeps the frames it is given.
 private final class Host: PlatformRemoteWidgetHost {
     weak var owner: PlatformRemoteWidgetOwner?
     var frame = CGRect(x: 0, y: 0, width: 320, height: 200)
@@ -49,7 +48,6 @@ private final class Host: PlatformRemoteWidgetHost {
     func observeLayout(_: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
 
-/// The app's own client against the real, locked-down program.
 final class WidgetServiceTests: XCTestCase {
     private var programs: URL!
     private var channels: IsolatedChannels!
@@ -83,12 +81,10 @@ final class WidgetServiceTests: XCTestCase {
         XCTAssertTrue(isDone(), what)
     }
 
-    /// The address space of a helper program, in MB.
     private func mapped(_ helper: HelperProcesses.ID) -> Int {
         (try? HelperProcesses.status("\(helper)"))?["VmSize"].flatMap { $0.split(separator: " ").first }.flatMap { Int($0) }.map { $0 / 1024 } ?? Int.max / 2
     }
 
-    /// The pixel in the middle of a frame: blue, green, red, alpha.
     private func middle(_ frame: PlatformFrameSurface?) -> [UInt8] {
         guard let frame, let bytes = frame.copyBytes(offset: 100 * frame.bytesPerRow + 160 * 4, count: 4) else { return [] }
         return [UInt8](bytes)
@@ -149,7 +145,6 @@ final class WidgetServiceTests: XCTestCase {
         wait("the neighbour goes on") { other.frames.count > count && middle(other.frames.last) == [255, 0, 0, 255] }
     }
 
-    /// A widget with a canvas of 64 MB.
     private static let canvas = """
     {"type":"ops","ops":[{"op":"el","id":2,"tag":"html","adopt":"html","attrs":[]},{"op":"el","id":4,"tag":"body","adopt":"body","attrs":[]},
     {"op":"el","id":20,"tag":"canvas","attrs":[["width","4096"],["height","4096"],["style","width:64px;height:64px"]]},{"op":"ins","parent":4,"id":20,"before":null},
@@ -177,7 +172,6 @@ final class WidgetServiceTests: XCTestCase {
             wait("the ones that took too much end") { large.contains { $0.widget.deathReason != nil } }
             XCTAssertTrue(large.contains { $0.widget.deathReason == nil })
             for item in large { item.widget.destroy() }
-            // Each widget ends by a message on a channel of its own: the next round starts when the helper has given the room back.
             wait("the helper gives the room back after round \(round)") { mapped(process) < filled - 100 }
         }
         small.send(##"{"type":"ops","ops":[{"op":"style","id":10,"name":"background","value":"#00f"}]}"##)

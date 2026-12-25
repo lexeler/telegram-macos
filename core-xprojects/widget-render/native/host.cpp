@@ -29,7 +29,6 @@ Shape shape(const twlite::Command& c) {
     return {c.rect.x, c.rect.y, c.rect.w, c.rect.h, {q.tlx, q.tly, q.trx, q.try_, q.brx, q.bry, q.blx, q.bly}, c.has_clip, {c.clip.x, c.clip.y, c.clip.w, c.clip.h}};
 }
 
-/// An SVG gradient's x1, y1, x2, y2, r, fx, fy as the painter takes them: a radial one runs from its focus to its circle.
 std::array<float, 6> gradient(int kind, const float (&g)[7]) {
     if (kind == 2) return {g[5], g[6], 0, g[0], g[1], g[4]};
     return {g[0], g[1], g[2], g[3], 0, 0};

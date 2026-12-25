@@ -2,7 +2,6 @@ mod support;
 
 use support::{element, host, page, send};
 
-/// The widths the renderer gives to `inline-block` elements with these styles and texts.
 fn widths(elements: &[(&str, &str)]) -> Vec<f64> {
     let mut host = host(2.0);
     let mut ops = page("span { display: inline-block; white-space: pre }");

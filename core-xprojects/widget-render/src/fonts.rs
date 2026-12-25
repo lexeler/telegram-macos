@@ -16,28 +16,21 @@ const MONOSPACE: [&str; 5] = ["Noto Sans Mono", "DejaVu Sans Mono", "Liberation 
 const EMOJI: [&str; 5] = ["Noto Color Emoji", "Apple Color Emoji", "Twemoji", "JoyPixels", "OpenMojiColor"];
 
 const MAXIMUM_FACES: usize = 2048;
-/// The mapped font files together: a mapping counts towards the memory a helper may have.
 const MAXIMUM_FONT_BYTES: u64 = 192 << 20;
 const MAXIMUM_FONTS: usize = 4096;
 const MAXIMUM_SIZE: f32 = 4096.0;
-/// Longer text is measured in pieces, so one call never shapes more than this at once.
 const MAXIMUM_PIECE: usize = 1 << 14;
-/// The kept glyphs of one widget together.
 const MAXIMUM_GLYPH_BYTES: usize = 16 << 20;
-/// Coloured glyphs are kept no larger than this and scaled when they are drawn.
 const MAXIMUM_PICTURE_SIZE: f32 = 256.0;
 
 static SHARED: Mutex<Option<FontSystem>> = Mutex::new(None);
 
-/// Maps every installed font of `directories`. The helper calls it before it gives up its files: afterwards no font
-/// can be opened, only the mapped ones are used. Returns how many faces there are.
 pub fn prepare<P: AsRef<Path>>(directories: &[P], locale: &str) -> usize {
     let mut database = fontdb::Database::new();
     for directory in directories {
         database.load_fonts_dir(directory);
     }
     let mut system = FontSystem::new_with_locale_and_db(locale.to_owned(), database);
-    // The app's own families first, then the small files, so that a large collection leaves room for them.
     let mut faces: Vec<_> = system
         .db()
         .faces()
@@ -57,7 +50,6 @@ pub fn prepare<P: AsRef<Path>>(directories: &[P], locale: &str) -> usize {
     kept
 }
 
-/// Which faces fit, given the file of each and its size, faces of one file next to each other.
 fn fitting<'a>(faces: impl Iterator<Item = (&'a Path, u64)>) -> Vec<bool> {
     let (mut count, mut bytes, mut last) = (0, 0, None);
     faces
@@ -88,7 +80,6 @@ impl Font {
     }
 }
 
-/// A glyph as it is drawn: an outline at the font's size, or the picture of a coloured one with its place.
 #[derive(Clone)]
 enum Glyph {
     Outline(Arc<Outline>),
@@ -107,7 +98,6 @@ impl Glyph {
     }
 }
 
-/// The fonts of one widget, by the handles the renderer holds.
 #[derive(Default)]
 pub struct Platform {
     fonts: HashMap<i32, Font>,
@@ -150,7 +140,6 @@ impl Platform {
 }
 
 impl Platform {
-    /// Draws `text` with its baseline at the origin of `transform`; with a `stroke`, its outlines.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw(&mut self, font: i32, text: &[u8], transform: Transform, paint: &Paint, stroke: Option<&Stroke>, pixels: &mut Pixmap, clip: Option<&Mask>) {
         let mut shared = shared();
@@ -190,7 +179,6 @@ impl Platform {
     }
 }
 
-/// Keeps a glyph for the next paint; the ones before make room when there is none.
 fn keep(glyphs: &mut HashMap<CacheKey, Glyph>, bytes: &mut usize, key: CacheKey, glyph: Glyph) {
     if *bytes + glyph.bytes() > MAXIMUM_GLYPH_BYTES { (*glyphs, *bytes) = (HashMap::new(), 0) }
     *bytes += glyph.bytes();
@@ -209,7 +197,6 @@ fn load(key: CacheKey, system: &mut FontSystem) -> Glyph {
     let Some(commands) = cache.get_outline_commands_uncached(system, key) else { return Glyph::Empty };
     let mut path = PathBuilder::new();
     for command in &commands {
-        // Fonts count upwards from the baseline.
         match command {
             Command::MoveTo(p) => path.move_to(p.x, -p.y),
             Command::LineTo(p) => path.line_to(p.x, -p.y),
@@ -227,7 +214,6 @@ fn width(font: &Font, text: &str, system: &mut FontSystem) -> f32 {
         .sum()
 }
 
-/// `text` in pieces of bounded length. A line break would end the paragraph; the renderer breaks lines itself.
 fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
     let mut rest = text;
     std::iter::from_fn(move || {
@@ -261,7 +247,6 @@ fn measure(font: &Font, system: &mut FontSystem) -> Option<Metrics> {
     })?
 }
 
-/// The first family of a CSS `font-family` list that is installed; the app's text font when none is.
 fn family(list: &str, database: &fontdb::Database) -> Option<String> {
     let installed = |name: &str| database.faces().flat_map(|face| &face.families).find(|(family, _)| family.eq_ignore_ascii_case(name)).map(|(family, _)| family.clone());
     let first = |names: &[&str]| names.iter().find_map(|name| installed(name));
@@ -277,7 +262,6 @@ fn family(list: &str, database: &fontdb::Database) -> Option<String> {
     named.or_else(|| first(&SANS)).or_else(|| database.faces().next().and_then(|face| face.families.first()).map(|(name, _)| name.clone()))
 }
 
-/// `tag=value` pairs joined by commas, as the renderer writes them; anything else is left out.
 fn parse_features(list: &str) -> FontFeatures {
     let mut features = FontFeatures::new();
     for (tag, value) in list.split(',').filter_map(|pair| pair.split_once('=')).take(32) {
@@ -293,7 +277,6 @@ mod tests {
     #[test]
     fn mapped_fonts_stay_within_their_bytes() {
         let [own, large, small] = ["own", "large", "small"].map(Path::new);
-        // Two faces of one file take its room once.
         assert_eq!(fitting([(own, 100 << 20), (own, 100 << 20), (large, 93 << 20), (small, 92 << 20), (small, 92 << 20)].into_iter()), [true, true, false, true, true]);
         assert_eq!(fitting((0..MAXIMUM_FACES + 5).map(|_| (small, 1))).iter().filter(|fits| **fits).count(), MAXIMUM_FACES);
         assert_eq!(fitting([(large, u64::MAX)].into_iter()), [false]);

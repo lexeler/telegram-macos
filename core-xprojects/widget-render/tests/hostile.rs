@@ -6,7 +6,6 @@ const STYLE: &str = "body { font: 16px sans-serif } .a { display: flex; gap: 4px
     .b { display: grid; grid-template-columns: repeat(3, 1fr); transform: rotate(3deg) scale(1.1); opacity: .7; filter: blur(2px) hue-rotate(20deg) } .c { position: absolute; left: 10px; box-shadow: 1px 2px 3px 4px #0008, inset 0 0 5px red }
     table { border-collapse: collapse } td { border: 1px solid green } @keyframes k { from { opacity: 0 } to { transform: translate(10px, 5px) } } .d { animation: k 1s infinite; clip-path: polygon(0 0, 100% 0, 50% 100%) }";
 
-/// A page that uses many parts of the renderer, and what a running widget sends after it.
 fn messages() -> Vec<String> {
     let mut ops = page(STYLE);
     for (id, tag, class, text) in [(10, "div", "a", "One two"), (20, "div", "b", "\u{633}\u{644}\u{627}\u{645} abc"), (30, "p", "c", "\u{1F600} text"), (40, "div", "d", "moving")] {
@@ -27,7 +26,6 @@ fn messages() -> Vec<String> {
     ]
 }
 
-/// The same numbers in every run.
 struct Numbers(u64);
 
 impl Numbers {
@@ -55,7 +53,6 @@ fn damaged_messages_are_refused_or_drawn() {
                 match numbers.next(4) {
                     0 => bytes[at] = CHARACTERS[numbers.next(CHARACTERS.len())],
                     1 => drop(bytes.drain(at..(at + 1 + numbers.next(12)).min(bytes.len()))),
-                    // A value in place of another.
                     _ => {
                         let start = bytes[at..].iter().position(|byte| *byte == b':' || *byte == b',').map_or(at, |found| at + found + 1);
                         let end = bytes[start..].iter().position(|byte| b",}]".contains(byte)).map_or(start, |found| start + found);
@@ -74,7 +71,6 @@ fn damaged_messages_are_refused_or_drawn() {
 fn a_page_without_end_stays_bounded() {
     let mut host = host(1.0);
     let mut ops = page("div { padding: 1px; border: 1px solid red }");
-    // One inside the other, much deeper than a page needs.
     for index in 0..3000 { ops.extend(element(10 + index, if index == 0 { 4 } else { 9 + index }, "div", &[], "")) }
     send(&mut host, &ops);
     Picture::of(&mut host, 1.0);

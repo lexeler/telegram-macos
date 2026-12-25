@@ -88,7 +88,6 @@ public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
         post(.frame) { $0.put(Int64(number)); $0.put(Int32(slot)); $0.put(width); $0.put(height); $0.put(top); $0.put(Int64(sizes)) }
     }
 
-    /// A frame that brings its own pixels, where the two processes share no surface.
     public func picture(_ picture: WidgetFramePicture) { channel?.send(Kind.picture.rawValue, picture.encoded) }
 
     public func state(_ data: Data) { post(.state) { $0.put(data) } }

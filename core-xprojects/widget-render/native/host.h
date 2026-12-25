@@ -12,13 +12,11 @@ namespace widget_renderer {
 struct Platform;
 struct Painter;
 
-/// twidget's renderer of one widget, on the fonts of `Platform`.
 class Host {
 public:
     Host(rust::Box<Platform> platform, double width, double scale, bool dark);
     ~Host();
 
-    /// A message of the engine (JSON) in, the renderer's messages for the app (a JSON array) out.
     rust::String receive(rust::Slice<const uint8_t> json);
     std::vector<twidget::Json> take(rust::Slice<const uint8_t> json);
     double width() const { return renderer_->width(); }

@@ -28,7 +28,6 @@ final class WidgetFramePictureTests: XCTestCase {
         let encoded = try XCTUnwrap(picture()).encoded
         for count in 0 ..< encoded.count { XCTAssertNil(WidgetFramePicture(encoded.prefix(count)), "\(count) bytes") }
         XCTAssertNil(WidgetFramePicture(encoded + [0]))
-        // The width of the pixels is the last but one number of the head.
         let width = encoded.range(of: Data([0, 0, 0, 3, 0, 0, 0, 2])) ?? encoded.range(of: Data([3, 0, 0, 0, 2, 0, 0, 0]))
         for byte in try XCTUnwrap(width) {
             var changed = encoded

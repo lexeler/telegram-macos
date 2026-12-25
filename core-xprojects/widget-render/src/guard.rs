@@ -1,5 +1,3 @@
-//! What a message may hold before the renderer, which is C++, reads it. The app has checked the widget's operations
-//! already; these bounds hold even when it has not.
 
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use std::{cell::Cell, fmt};
@@ -7,13 +5,10 @@ use std::{cell::Cell, fmt};
 pub const MAXIMUM_BYTES: usize = 4 << 20;
 pub const MAXIMUM_DEPTH: usize = 32;
 pub const MAXIMUM_VALUES: usize = 1 << 19;
-/// The renderer turns most numbers into an `int`.
 const MAXIMUM_NUMBER: f64 = i32::MAX as f64;
-/// Times are milliseconds, and may count from 1970.
 const MAXIMUM_TIME: f64 = 1e15;
 const TIMES: [&str; 2] = ["now", "startTime"];
 
-/// Whether `json` is one JSON object within the bounds.
 pub fn admits(json: &[u8]) -> bool {
     if json.len() > MAXIMUM_BYTES { return false }
     let values = Cell::new(0);

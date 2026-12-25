@@ -6,7 +6,6 @@ import WidgetRenderContract
 import WidgetRenderCore
 
 ProcessIsolatedHelper.run(WidgetServiceHelper.helper, prepare: { WidgetRenderer.prepare(fonts: LinuxFonts.directories()) }, channels: WidgetServiceHelper.host { role, channel in
-    // The widget's scripts need an engine, which this program does not have yet.
     guard role == .renderer else { return nil }
     let session = WidgetSession(client: WidgetRenderClientChannel(channel)) { [weak channel] in channel?.close() }
     return IsolatedChannel.Handlers(onMessage: { [weak channel] message in

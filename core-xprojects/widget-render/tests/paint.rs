@@ -71,7 +71,6 @@ fn filters_change_what_is_under_them() {
     assert_eq!(picture.at(50, picture.height - 50), [0, 255, 255, 255]);
 }
 
-/// Two pixels, red and half-transparent blue, as a PNG.
 fn png() -> Vec<u8> {
     let mut pixmap = tiny_skia::Pixmap::new(2, 1).unwrap();
     pixmap.pixels_mut()[0] = tiny_skia::ColorU8::from_rgba(255, 0, 0, 255).premultiply();
@@ -111,7 +110,6 @@ fn a_damaged_picture_is_no_picture() {
         changed[cut] ^= 0xFF;
         picture_of(&url(&changed));
     }
-    // A header that claims 65535 x 65535 px.
     let mut huge = whole.clone();
     huge[16..24].copy_from_slice(&[0, 0, 255, 255, 0, 0, 255, 255]);
     assert!(picture_of(&url(&huge)).data.iter().all(|value| *value == 0));

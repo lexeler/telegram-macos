@@ -1,9 +1,7 @@
 import Foundation
 
-/// The one thread all widgets are drawn on. A locked-down helper can't use dispatch queues: their workers read `/proc`.
 final class WidgetThread {
     static let shared = WidgetThread()
-    /// The renderer walks a page as deep as it is nested.
     private static let stackBytes = 16 << 20
 
     private let condition = NSCondition()
@@ -25,7 +23,6 @@ final class WidgetThread {
         }
     }
 
-    /// Runs `job` once the system's uptime reaches `due`, unless it is cancelled before.
     func schedule(at due: Double, _ job: @escaping () -> Void) -> Int {
         condition.withLock {
             lastTimer += 1
@@ -42,7 +39,6 @@ final class WidgetThread {
         defer { condition.unlock() }
         while true {
             let now = ProcessInfo.processInfo.systemUptime, first = timers.min { $0.value.due < $1.value.due }
-            // Timers and messages take turns, so that neither holds the other up without end.
             if let first, first.value.due <= now, !ranTimer || jobs.isEmpty {
                 ranTimer = true
                 timers[first.key] = nil

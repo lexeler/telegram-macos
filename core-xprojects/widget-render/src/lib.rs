@@ -1,5 +1,3 @@
-//! The Linux side of twidget's portable renderer: its fonts, text widths, pictures, canvases and painting, in safe Rust
-//! on the text and drawing libraries the app's own screens use there. `native/host.cpp` hands the renderer to it.
 
 mod canvas;
 mod fonts;
@@ -22,7 +20,6 @@ fn prepare_fonts(directories: &[u8]) -> usize {
 
 #[cxx::bridge(namespace = "widget_renderer")]
 mod ffi {
-    /// A font's measures in CSS px, and its typographic ascent and descent in the font's own units.
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
     struct Metrics {
         ascent: f32,
@@ -48,7 +45,6 @@ mod ffi {
         color: Color,
     }
 
-    /// A box with its corners (x and y of each, clockwise from the top left) and the clip of its layer (x, y, w, h).
     #[derive(Clone, Copy, Debug, Default)]
     struct Shape {
         x: f32,
@@ -60,7 +56,6 @@ mod ffi {
         clip: [f32; 4],
     }
 
-    /// `cap`: butt, round, square. `join`: miter, round, bevel.
     #[derive(Clone, Copy, Debug, Default)]
     struct Stroke {
         width: f32,
@@ -70,7 +65,6 @@ mod ffi {
         dash_offset: f32,
     }
 
-    /// What every drawing of a canvas has: its matrix, opacity, `globalCompositeOperation` and shadow.
     #[derive(Clone, Copy, Debug, Default)]
     struct CanvasStyle {
         matrix: [f32; 6],
@@ -83,10 +77,8 @@ mod ffi {
     }
 
     extern "Rust" {
-        /// Whether a message is within the bounds the renderer is given.
         fn admits(json: &[u8]) -> bool;
 
-        /// Maps the fonts of the directories, one in each line.
         fn prepare_fonts(directories: &[u8]) -> usize;
         type Platform;
         fn new_platform() -> Box<Platform>;
@@ -119,7 +111,6 @@ mod ffi {
         fn scale(self: &Painter) -> f32;
         fn fill_rect(self: &mut Painter, shape: &Shape, color: &Color);
         fn stroke_rect(self: &mut Painter, shape: &Shape, color: &Color, width: f32);
-        /// Filled when `width` is 0.
         fn ellipse(self: &mut Painter, shape: &Shape, color: &Color, width: f32);
         fn gradient_rect(self: &mut Painter, shape: &Shape, kind: u8, at: &[f32], stops: &[Stop]);
         fn fill_path(self: &mut Painter, steps: &[u8], points: &[f32], is_even_odd: bool, color: &Color, kind: u8, at: &[f32], stops: &[Stop]);
@@ -140,11 +131,9 @@ mod ffi {
         include!("host.h");
         type Host;
         fn new_host(platform: Box<Platform>, width: f64, scale: f64, dark: bool) -> UniquePtr<Host>;
-        /// The renderer's messages for the app (a JSON array), or an error for a message it was not given.
         fn receive(self: Pin<&mut Host>, json: &[u8]) -> Result<String>;
         fn width(self: &Host) -> f64;
         fn height(self: &Host) -> i32;
-        /// Draws `height` rows of the document from `top` on, in device px.
         fn paint(self: Pin<&mut Host>, top: u32, height: u32) -> Result<Box<Painter>>;
     }
 }

@@ -4,12 +4,10 @@ use std::{io::Cursor, sync::Arc};
 use tiny_skia::{IntSize, Pixmap};
 
 const MAXIMUM_SIDE: u32 = 4096;
-/// The decoded pictures of one widget together.
 const MAXIMUM_BYTES: usize = 24 << 20;
 const MAXIMUM_IMAGES: usize = 1024;
 
 impl Platform {
-    /// Decodes a `data:` picture and keeps it for the painter. False for anything else and past the bounds.
     pub(crate) fn load_image(&mut self, id: i32, url: &[u8], width: &mut f32, height: &mut f32) -> bool {
         self.images.remove(&id);
         let kept: usize = self.images.values().map(|image| image.data().len()).sum();

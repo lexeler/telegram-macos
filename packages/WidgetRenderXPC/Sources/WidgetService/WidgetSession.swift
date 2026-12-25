@@ -5,7 +5,6 @@ import PlatformServices
 import WidgetRenderContract
 import WidgetRenderCore
 
-/// One widget of the app: its messages go to the renderer, and what the renderer paints goes back as frames.
 final class WidgetSession: WidgetRenderServiceXPC {
     private let client: WidgetRenderClientChannel
     private let end: () -> Void
@@ -24,7 +23,6 @@ final class WidgetSession: WidgetRenderServiceXPC {
 
     init(client: WidgetRenderClientChannel, end: @escaping () -> Void) { (self.client, self.end) = (client, end) }
 
-    /// Runs `body` on the renderer's thread and shows what came of it. A failure closes the channel, and the app then ends the widget.
     private func perform(_ body: @escaping (WidgetSession, WidgetRenderer) throws -> Void) {
         WidgetThread.shared.async { [weak self] in
             guard let self, !isDestroyed, let renderer else { return }
@@ -130,7 +128,6 @@ final class WidgetSession: WidgetRenderServiceXPC {
             case .up: try pointer(.up)
             case .move: try pointer(.move)
             case .exit: try pointer(.exit)
-            // The app counts a scroll as the Mac does: positive is to the left and up.
             case .scroll: try renderer.wheel(x: input.x, y: input.y, dx: -input.deltaX, dy: -input.deltaY, modifiers: modifiers)
             }
             if [.down, .drag, .up].contains(input.kind) { session.report(renderer) }
@@ -164,7 +161,6 @@ final class WidgetSession: WidgetRenderServiceXPC {
         return (try? LoomAssetJSONParser.parse(json, limits: limits, requiresRecord: false)).flatMap { try? LoomAssetValuePayload.encode($0, limits: limits) }
     }
 
-    /// Hands on the renderer's messages; the state goes ahead of the size it belongs to.
     private func deliver(from renderer: WidgetRenderer) {
         while let json = renderer.nextMessage() {
             let limits = LoomAssetValuePayload.Limits.widgetRenderMessage
@@ -183,7 +179,6 @@ final class WidgetSession: WidgetRenderServiceXPC {
         client.state(Self.encode(state))
     }
 
-    /// One frame when it is time for it, and the next look when it is not.
     private func frame() throws {
         guard !startup.waitsForContent, let renderer, let stage, isVisible || !pacing.produced else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -195,7 +190,6 @@ final class WidgetSession: WidgetRenderServiceXPC {
         switch slots.decide(changed: renderer.isDirty, available: slots.free { _ in false }) {
         case .unchanged: pacing.unblocked()
         case .blocked:
-            // The app has not shown the last frames yet; it says so when it has.
             guard pacing.blocked(now: now, slots: slots.count), slots.grow() != nil else { return }
             return look(at: now)
         case let .draw(slot):
@@ -214,7 +208,6 @@ final class WidgetSession: WidgetRenderServiceXPC {
         look(at: now + renderer.secondsToTick)
     }
 
-    /// The pixels in the colors of the app's theme.
     private func colored(_ pixels: Data) -> Data {
         guard let matrix = WidgetColorMatrix(settings.colorMatrix) else { return pixels }
         var bytes = [UInt8](pixels)

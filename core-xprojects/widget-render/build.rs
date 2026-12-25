@@ -1,6 +1,5 @@
 use std::{env, fs, path::Path};
 
-/// twidget's portable renderer and the glue around it, compiled as they are from the pinned submodules.
 fn main() {
     let root = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..").canonicalize().unwrap();
     let (twidget, sandbox) = (root.join("third-party/twidget"), root.join("third-party/widget-sandbox"));
@@ -19,7 +18,6 @@ fn main() {
         files.sort();
         files
     };
-    // As twidget's own CMakeLists.txt: no fused multiply-add, so a layout is the same on every processor.
     cc::Build::new().files(sources(&litehtml.join("src/gumbo"), "c")).includes(&headers).flag_if_supported("-ffp-contract=off").warnings(false).compile("twidget_gumbo");
     let mut core = cxx_build::bridge("src/lib.rs");
     core.std("c++20").includes(&headers).include(twidget.join("core/src")).include(sandbox.join("packages/desktop/sandbox/include")).include(&generated).include("native");

@@ -1,7 +1,6 @@
 import Foundation
 import WidgetRendererNative
 
-/// twidget's renderer of one widget. A failure inside it, or a message it does not take, ends the widget.
 final class WidgetRenderer {
     struct Failure: Error {}
 

@@ -18,7 +18,6 @@ struct widget_render {
     std::deque<std::string> messages;
     std::string text;
     std::vector<uint8_t> pixels;
-    /// What the heap grew by in this widget's calls.
     int64_t held = 0;
 };
 
@@ -26,8 +25,6 @@ namespace {
 
 constexpr double MAXIMUM_WIDTH = 4096, MAXIMUM_HEIGHT = 16384, MAXIMUM_SCALE = 4, MAXIMUM_PLACE = 1 << 20;
 
-/// All widgets share one process of 1 GiB. The program itself maps about 270 MB of it and the fonts up to 192 MB; this is
-/// what the documents, canvases and pictures may hold together, and the rest is for the one call that runs.
 constexpr int64_t MAXIMUM_HEAP = int64_t(288) << 20;
 
 std::vector<widget_render*> widgets;
@@ -37,7 +34,6 @@ int64_t heap() {
     return int64_t(info.uordblks) + int64_t(info.hblkhd);
 }
 
-/// Counts what a call leaves behind towards its widget. Past the limit the largest widget ends, and the others go on.
 struct Account {
     widget_render* widget;
     int64_t before = heap();
@@ -55,7 +51,6 @@ struct Account {
     }
 };
 
-/// Runs `body` on the renderer. An exception ends the widget and never leaves this library.
 template <typename Body>
 bool guarded(widget_render* widget, Body body) {
     widget->pixels = {};
@@ -81,7 +76,6 @@ widget_render_bytes view(const std::string& text) { return {reinterpret_cast<con
 extern "C" {
 
 size_t widget_render_prepare(const uint8_t* directories, size_t count) {
-    // One arena, so that the heap can be measured as a whole.
     mallopt(M_ARENA_MAX, 1);
     return widget_renderer::prepare_fonts({directories, count});
 }
@@ -90,7 +84,6 @@ widget_render* widget_render_new(double width, double scale, bool dark) {
     if (!fits(width, MAXIMUM_WIDTH) || width <= 0 || !fits(scale, MAXIMUM_SCALE) || scale < 1) return nullptr;
     auto widget = std::make_unique<widget_render>();
     widget->host = widget_renderer::new_host(widget_renderer::new_platform(), width, scale, dark);
-    // The app limits the height of a bubble itself.
     std::vector<twidget::Json> out;
     widget->host->renderer().set_max_height(MAXIMUM_HEIGHT, out);
     widgets.push_back(widget.get());
@@ -149,7 +142,6 @@ widget_render_bytes widget_render_next(widget_render* widget) {
 
 double widget_render_next_tick(widget_render* widget) {
     widget->pixels = {};
-    // An ended widget is due at once: its next tick says so.
     if (!widget->host) return 0;
     auto& renderer = widget->host->renderer();
     return renderer.wants_tick() ? 0 : std::max(renderer.next_tick_in(), 0.0);
