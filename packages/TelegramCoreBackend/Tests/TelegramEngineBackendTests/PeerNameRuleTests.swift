@@ -5,7 +5,6 @@ import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
 
-/// The name of a person is written by one rule; the records of the engine backend must repeat it for every kind of peer.
 final class PeerNameRuleTests: XCTestCase {
     private let records = LoomAppDataRecords(accountPeerId: PeerId(1), avatarName: { "peer:\($0.toInt64())" })
 
