@@ -3,13 +3,16 @@ import LoomCore
 import LoomDesktop
 import PlatformServices
 import TelegramStart
-#if os(Linux)
+#if os(macOS)
+import PlatformMac
+#elseif os(Linux)
 #if canImport(LinuxPortal)
 import LinuxPortal
 #endif
 import LinuxServices
 #elseif os(Windows)
 import PlatformWindows
+import WindowsServices
 #endif
 
 #if os(Windows)
@@ -31,28 +34,33 @@ func takeFlag(_ name: String) -> Bool {
     return arguments.count < count
 }
 
-let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Telegram Desktop Loom")
-let folder = take("--root").map { URL(fileURLWithPath: $0) } ?? home
+let folder = take("--root").map { URL(fileURLWithPath: $0) } ?? TelegramStart.home
 let screen = take("--open")
 let sample = take("--sample")
 let peer = take("--peer").flatMap(Int.init)
-let production = takeFlag("--production")
+let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sample == nil
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
+var windowButtons: CGPoint?
 
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 do {
-    #if os(Linux)
-    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
+    #if os(macOS)
+    Platform.install(MacPlatform(input: WindowInput.start()))
+    windowButtons = CGPoint(x: 19, y: 19)
+    #elseif os(Linux)
+    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make()))
+    StartSound.install()
+    #elseif os(Windows)
+    WindowsServices.install(options: WindowsServices.Options(input: WindowInput.start(), films: StartFilms.make()))
     #else
-    Platform.install(Platform.headless(input: WindowInput.start()))
+    Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
     #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     #if os(Linux) && canImport(LinuxPortal)
     LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
     #endif
-    LinuxPlatform.install(searchProvider: (busName: "org.telegram.loom.SearchProvider", objectPath: "/org/telegram/loom/SearchProvider"))
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
@@ -61,7 +69,7 @@ do {
     } else {
         start.start()
     }
-    let finished = try program.run(start.window, title: "Telegram")
+    let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
     start.finish()
     exit(finished && start.unopened == nil ? 0 : 1)
 } catch is TelegramStart.LinksHandedOver {
