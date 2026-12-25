@@ -172,7 +172,7 @@ let waitingTests = [
 for target in package.targets {
     target.dependencies.removeAll {
         guard case let .productItem(name, from, _, _) = $0 else { return false }
-        return ["ImageDecodeServer", "MediaDecodeServer", "TelegramCoreBackend"].contains(name) || testPackages.contains(from ?? "")
+        return ["ImageDecodeServer", "MediaDecodeServer"].contains(name) || testPackages.contains(from ?? "")
     }
     if target.name == "ChatUITests" {
         target.dependencies.append(.product(name: "ThemeTestSupport", package: "TelegramTheme"))
