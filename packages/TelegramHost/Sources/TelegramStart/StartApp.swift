@@ -147,7 +147,6 @@ final class StartApp {
         if context?.account.id == found.recordId { openRequestedChat() } else { shared.switchToAccount(id: found.recordId, action: nil) }
     }
 
-    /// The chat that a result of the desktop search names, once its account is the open one.
     func openRequestedChat() {
         guard let found = requestedChat, let context, context.account.id == found.recordId, main != nil else { return }
         requestedChat = nil

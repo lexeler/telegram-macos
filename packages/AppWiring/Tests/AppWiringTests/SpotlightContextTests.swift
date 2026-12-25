@@ -43,7 +43,6 @@ final class SpotlightContextTests: XCTestCase {
         initializeAccountManagement()
     }()
 
-    // A closed account still opens the files of its storage a moment later, so the folders of all tests go together, after the last one.
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spotlight-" + UUID().uuidString)
     private let root = SpotlightContextTests.folder.appendingPathComponent(UUID().uuidString).path
 

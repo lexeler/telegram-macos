@@ -1,7 +1,6 @@
 import Foundation
 import XCTest
 
-/// The program answers the search of GNOME Shell on a private session bus: `Tests/search/check.py` plays the Shell.
 final class DesktopSearchTests: XCTestCase {
     private static let search = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Tests/search").standardizedFileURL
     private var folder = URL(fileURLWithPath: "/")
