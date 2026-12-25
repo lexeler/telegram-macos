@@ -72,7 +72,6 @@ public final class TelegramStart {
         if let app { action(app) } else { waiting.append(action) }
     }
 
-    /// A run that ends with an error no longer leaves a crash report for the exit.
     public static func disarmCrashReports() { disarmCrashMarker() }
 
     public func finish() { app?.finish() }
