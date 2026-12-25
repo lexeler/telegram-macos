@@ -125,6 +125,9 @@ public enum OfflineAccountSeed {
         add("That's all", media: [], tags: [], incoming: false)
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: friendId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        for mask in [MessageTags.photo, .video, .gif, .file, .music] {
+            transaction.replaceMessageTagSummary(peerId: friendId, threadId: nil, tagMask: mask, namespace: Namespaces.Message.Cloud, customTag: nil, count: Int32(messages.filter { $0.tags.contains(mask) }.count), maxId: Int32(messages.count))
+        }
         if let unread = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_UNREAD"].flatMap(Int32.init), unread > 0 {
             let last = Int32(messages.count)
             transaction.resetIncomingReadStates([friendId: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: max(0, last - unread), maxOutgoingReadId: last, maxKnownId: last, count: unread, markedUnread: false)]])
@@ -195,6 +198,8 @@ public enum OfflineAccountSeed {
         }
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: groupId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        let members: [GroupParticipant] = [.creator(id: selfId, rank: nil), .member(id: friendId, invitedBy: selfId, invitedAt: timestamp - 7000, rank: nil), .member(id: secondFriendId, invitedBy: selfId, invitedAt: timestamp - 7000, rank: nil)]
+        transaction.updatePeerCachedData(peerIds: [groupId], update: { _, _ in CachedGroupData().withUpdatedParticipants(CachedGroupParticipants(participants: members, version: 0)) })
     }
 
     private static func populateChannel(transaction: Transaction, timestamp: Int32) {

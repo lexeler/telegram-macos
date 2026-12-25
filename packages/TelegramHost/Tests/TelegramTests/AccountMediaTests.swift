@@ -444,4 +444,13 @@ final class AccountMediaTests: XCTestCase {
         AppHooks.install()
         VideoRecorderPresentationHooks.shared.closeModal()
     }
+    func testTheOfflineAccountHoldsTheMediaCountsOfAFriendAndTheMembersOfAGroup() throws {
+        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_100))
+        let held = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction -> (counts: [Int32], members: Int) in
+            let counts = [MessageTags.photo, .video, .gif, .file, .music].map { transaction.getMessageTagSummary(peerId: Self.friend, threadId: nil, tagMask: $0, namespace: Namespaces.Message.Cloud, customTag: nil)?.count ?? -1 }
+            return (counts, (transaction.getPeerCachedData(peerId: group) as? CachedGroupData)?.participants?.participants.count ?? 0)
+        }, 120).value)
+        XCTAssertEqual(held.counts, [2, 1, 1, 1, 1])
+        XCTAssertEqual(held.members, 3)
+    }
 }
