@@ -114,8 +114,6 @@ public final class OpenAccounts {
         }))
     }
 
-    /// The average progress of all accounts, and whether one of them is really upgrading: the engine reports an account that failed to open as an upgrade at 0,
-    /// and a failure can come after progress, so only a value above 0 now counts, and one ready account must not hide a failed one.
     static func upgrade(of results: [Opened]) -> (progress: Float, running: Bool) {
         var progress: Float = 0, running = false
         for result in results {

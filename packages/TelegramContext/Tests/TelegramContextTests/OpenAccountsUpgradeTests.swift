@@ -13,7 +13,6 @@ final class OpenAccountsUpgradeTests: XCTestCase {
     }
 
     func testAnAccountThatFailedToOpenIsNotAnUpgradeUnderWay() {
-        // The engine reports a failure as an upgrade at 0, and the average of a ready and a failed account is 0.5.
         let alone = OpenAccounts.upgrade(of: [.upgrading(0)])
         XCTAssertEqual(alone.progress, 0)
         XCTAssertFalse(alone.running)

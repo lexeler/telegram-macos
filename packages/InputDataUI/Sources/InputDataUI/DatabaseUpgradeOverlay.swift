@@ -27,7 +27,6 @@ public final class DatabaseUpgradeOverlay {
         return shown.first { $0.screen.view.window === window }
     }
 
-    /// What an app does with the answer of `OpenAccounts`: the overlay stands while some account really upgrades and goes when none does.
     public static func update(_ progress: Float, upgrading: Bool, in window: PlatformWindow) {
         if upgrading { show(progress, in: window) } else { existing(in: window)?.dismiss() }
     }
