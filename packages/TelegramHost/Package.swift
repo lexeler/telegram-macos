@@ -4,7 +4,7 @@ import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AuthUI", "InputDataUI", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AuthUI", "InputDataUI", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "PeerMediaUI", "PremiumUI", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils"]
 
 let package = Package(
     name: "TelegramHost",
@@ -26,12 +26,16 @@ let package = Package(
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "MTProtoRustEngine", package: "TelegramEngine"),
+            .product(name: "PeerMediaPaging", package: "PeerMediaUI"),
+            .product(name: "PeerMediaUI", package: "PeerMediaUI"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PremiumUI", package: "PremiumUI"),
             .product(name: "SettingsUI", package: "SettingsUI"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
+            .product(name: "TelegramMedia", package: "TelegramMedia"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),

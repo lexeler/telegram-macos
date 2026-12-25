@@ -8,6 +8,7 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
+import PremiumUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -28,12 +29,22 @@ final class StartLibraries {
             case .mediaHistory: nil
             }
         })
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in window }, menu: { [unowned self] _ in (context(), nil) }))
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in window }, menu: { [unowned self] _ in (context(), nil) }, opens: { [unowned self] id, _ in
+            guard LoomScreenRegistry.entry(id) == nil else { return false }
+            unavailable()
+            return true
+        }))
+        PremiumLoomScreens.install(libraries, window: { [unowned self] _ in window }, account: { Self.account(of: $0) })
+        for name in libraries.unimplemented where name.hasPrefix("navigate.") && libraries.function(name, kind: .action) != nil {
+            libraries.implementAction(name) { [unowned self] _, _ in unavailable() }
+        }
         return libraries
     }()
 
     init(_ accounts: AccountManager<TelegramAccountManagerTypes>, window: PortableWindow) {
         self.window = window
+        PremiumLoomScreens.register()
+        StartPeerMedia.install()
         data = LoomAppDataAppBackend(accountManager: accounts, hooks: LoomAppDataAppHooks(
             theme: appearanceSignal |> map { StartTheme.facts($0.presentation) } |> distinctUntilChanged,
             locale: appearanceSignal |> map {
@@ -46,6 +57,8 @@ final class StartLibraries {
             },
             liteModeChanged: { DispatchQueue.main.async { telegramUpdateTheme(theme.new(), animated: false) } }, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false])), hostObject: { _, _ in nil })
     }
+
+    private func unavailable() { LoomAppUI.info(_NSLocalizedString("Error.AnError"), for: window) }
 
     private static func account(of call: LoomCall) -> StartContext? { (call.origin as? PlatformHost).flatMap { LoomScreenController.account(of: $0) as? StartContext } }
 
