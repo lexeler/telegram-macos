@@ -122,6 +122,10 @@ public enum OfflineAccountSeed {
             default: break
             }
         }
+        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_MAP"] == "1" {
+            add("", media: [TelegramMediaMap(latitude: 37.7749, longitude: -122.4194, heading: nil, accuracyRadius: nil, venue: nil)], tags: [], incoming: true)
+            add("", media: [TelegramMediaMap(latitude: 48.8584, longitude: 2.2945, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Eiffel Tower", address: "Champ de Mars, Paris", provider: nil, id: nil, type: nil))], tags: [], incoming: false)
+        }
         add("That's all", media: [], tags: [], incoming: false)
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: friendId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)

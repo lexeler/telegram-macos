@@ -439,7 +439,7 @@ extension ChatLoomDrawnPoll {
     }
 
     private static func mapImage(_ map: TelegramMediaMap, key: String, size: CGSize, radius: CGFloat, account: Account) -> String {
-        let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(size.width) * 2, height: Int32(size.height) * 2, zoom: 15)
+        let resource = MapSnapshotMediaResource(map: map, width: Int32(size.width) * 2, height: Int32(size.height) * 2, zoom: 15)
         let arguments = TransformImageArguments(corners: LoomImageOptions(radius: radius), imageSize: size, boundingSize: size)
         let name = "\(ChatLoomDrawnWebpage.imagePrefix)\(key):\(map.latitude),\(map.longitude):\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
         return ChatLoomDrawnWebpage.store(name, .transform(signal: { _ in chatMapSnapshotImage(account: account, resource: resource) }, arguments: arguments))

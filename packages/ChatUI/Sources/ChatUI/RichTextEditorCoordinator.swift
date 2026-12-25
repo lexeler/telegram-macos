@@ -202,7 +202,7 @@ final class RichTextEditorCoordinator {
             height = Int(CGFloat(height) * CGFloat(maxWidth) / CGFloat(width))
             width = maxWidth
         }
-        let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(width), height: Int32(height), zoom: 15)
+        let resource = MapSnapshotMediaResource(map: map, width: Int32(width), height: Int32(height), zoom: 15)
         return ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: .make(theme: theme),
                                             automaticDownload: true, execute: {}, imageSize: size)
     }

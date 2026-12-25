@@ -315,6 +315,18 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(Self.files.fileExists(atPath: outside.path))
     }
 
+    func testAPlaceWithAHashIsDrawnFromThePictureThatTheServerGave() throws {
+        let place = MapSnapshotMediaResource(latitude: 52.52, longitude: 13.405, width: 640, height: 240, zoom: 15, serverPoint: MapSnapshotServerPoint(accessHash: 77, accuracyRadius: nil))
+        let request = try XCTUnwrap(StartMapPictures.request(place, try XCTUnwrap(place.serverPoint)))
+        box.storeResourceData(request.id, data: Self.photo, synchronous: true)
+        StartMapPictures.install()
+        defer { MapPictureHooks.install(nil) }
+        let drawn = Self.outcome(fetchMapSnapshotResource(account: Self.account, resource: place))
+        guard case let .value(.tempFile(file)) = drawn else { return XCTFail("the picture of the place was not drawn") }
+        defer { TempBox.shared.dispose(file) }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: file.path)), Self.photo)
+    }
+
     func testAReceivedPDFEndsTheWaitForItsPicture() throws {
         let report = HttpReferenceMediaResource(url: "https://example.org/report.pdf", size: nil), answer = try XCTUnwrap(box.fetchCachedResourceRepresentation)
         box.storeResourceData(report.id, data: Data("%PDF-1.4".utf8), synchronous: true)
