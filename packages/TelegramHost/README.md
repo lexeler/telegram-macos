@@ -23,6 +23,16 @@ It connects through the SOCKS5 proxy of the system, unless the user chose a prox
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
 
+The chats that were searched for last and the frequent contacts of every open account go into the search of the desktop (`SpotlightAccounts` in `AppWiring`, the same code as on the Mac). Hidden chats never do, and the entries of an account go when it signs out. The program answers GNOME Shell on the bus name and path of `StartSearch`; a chosen result brings the window to the front, switches to the account of the result and opens its chat. GNOME Shell asks only programs that are running, that have an installed desktop file and whose provider file lies in a system folder (`/usr/share/gnome-shell/search-providers`): a package for a distribution has to bring this one (`BusName` and `ObjectPath` are those of `StartSearch`). There is no D-Bus service file on purpose: with it GNOME would start Telegram, window included, as soon as somebody types into the search.
+
+```ini
+[Shell Search Provider]
+DesktopId=<the desktop file of the package>
+BusName=org.telegram.loom.SearchProvider
+ObjectPath=/org/telegram/loom/SearchProvider
+Version=2
+```
+
 `Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
 
 ## Build and run

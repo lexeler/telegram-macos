@@ -4,6 +4,9 @@ import LoomDesktop
 import PlatformServices
 import TelegramStart
 #if os(Linux)
+#if canImport(LinuxPortal)
+import LinuxPortal
+#endif
 import LinuxServices
 #elseif os(Windows)
 import PlatformWindows
@@ -46,6 +49,10 @@ do {
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
+    #if os(Linux) && canImport(LinuxPortal)
+    LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
+    #endif
+    LinuxPlatform.install(searchProvider: (busName: "org.telegram.loom.SearchProvider", objectPath: "/org/telegram/loom/SearchProvider"))
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)

@@ -7,6 +7,7 @@ import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
 import AppAnalytics
+import AppWiring
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine

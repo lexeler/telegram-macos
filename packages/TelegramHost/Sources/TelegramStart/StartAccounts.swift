@@ -1,6 +1,7 @@
 import ApiCredentials
 import EncryptionProvider
 import Foundation
+import HiddenChats
 import MTProtoRustEngine
 import PlatformServices
 import Postbox
@@ -39,8 +40,9 @@ enum StartAccounts {
             accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root,
                           beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptsDatabase: true)
         }
+        HiddenChatsStorage.accountManager = manager
         let shared = StartShared(accountManager: manager, key: key, lock: lock, listener: listener, systemProxy: systemProxy)
-        shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
+        shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, closed: { HiddenChatsContext.remove(accountId: $0) }, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
         return shared

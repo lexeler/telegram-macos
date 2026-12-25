@@ -30,6 +30,8 @@ let package = Package(
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "PollResultsUI", package: "PollResultsUI"),
             .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "HiddenChats", package: "HiddenChats"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
     ]
 )

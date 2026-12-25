@@ -7,11 +7,11 @@ import TelegramCore
 import TelegramLinks
 import TelegramUtils
 
-struct SpotlightIdentifier: Hashable {
-    let recordId: AccountRecordId
-    let peerId: PeerId
+public struct SpotlightIdentifier: Hashable {
+    public let recordId: AccountRecordId
+    public let peerId: PeerId
 
-    fileprivate var stringValue: String {
+    var stringValue: String {
         "accountId=\(recordId.int64)&source=peerId:\(peerId.toInt64())"
     }
 }
@@ -21,11 +21,12 @@ final class SpotlightContext {
 
     let engine: TelegramEngine
     private let disposable = DisposableSet()
-    private let publisher = PlatformSearchPublisher(index: Platform.current.searchIndex)
+    private let publisher: PlatformSearchPublisher
 
-    init(engine: TelegramEngine, thumbnail: PlatformImage) {
+    init(engine: TelegramEngine, thumbnail: PlatformImage?, index: PlatformSearchIndex) {
         self.engine = engine
-        let publisher = self.publisher
+        let publisher = PlatformSearchPublisher(index: index)
+        self.publisher = publisher
         let accountId = engine.account.id
         let accountPeer = engine.account.postbox.loadedPeerWithId(engine.account.peerId)
 
@@ -57,7 +58,23 @@ final class SpotlightContext {
     }
 }
 
-func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
+public final class SpotlightAccounts {
+    private let index: PlatformSearchIndex
+    private var contexts: [AccountRecordId: SpotlightContext] = [:]
+
+    public init(index: PlatformSearchIndex = Platform.current.searchIndex) {
+        self.index = index
+    }
+
+    public func show(_ accounts: [Account], thumbnail: @autoclosure () -> PlatformImage?) {
+        contexts = contexts.filter { _, context in accounts.contains { $0 === context.engine.account } }
+        for account in accounts where contexts[account.id] == nil {
+            contexts[account.id] = SpotlightContext(engine: TelegramEngine(account: account), thumbnail: thumbnail(), index: index)
+        }
+    }
+}
+
+public func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
     let (vars, _) = urlVars(with: unique)
     guard let account = vars["accountid"].flatMap(Int64.init), let source = vars["source"] else { return nil }
     let parts = source.components(separatedBy: ":")

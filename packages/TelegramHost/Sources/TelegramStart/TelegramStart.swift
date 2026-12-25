@@ -41,6 +41,8 @@ public final class TelegramStart {
     private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
+    private let spotlights = SpotlightAccounts()
+    private var requestedChat: SpotlightIdentifier?
     private var signIn: SignIn?
     private var context: StartContext?
     private var main: MainWindow?
@@ -122,7 +124,24 @@ public final class TelegramStart {
             #endif
         }))
         subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, first: screen, state: state) }))
+        subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [spotlights] in spotlights.show($0.accounts.map { $0.1 }, thumbnail: PlatformImage(theme.icons[.appUpdate])) }))
+        Platform.current.searchIndex.onRequest = { [weak self] in self?.open($0) }
         accounts.start()
+    }
+
+    private func open(_ request: PlatformSearchRequest) {
+        Platform.current.application.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        guard case let .open(id, _) = request, let found = parseSpotlightIdentifier(id) else { return }
+        requestedChat = found
+        if context?.account.id == found.recordId { openRequestedChat() } else { shared.switchToAccount(id: found.recordId, action: nil) }
+    }
+
+    /// The chat that a result of the desktop search names, once its account is the open one.
+    func openRequestedChat() {
+        guard let found = requestedChat, let context, context.account.id == found.recordId, main != nil else { return }
+        requestedChat = nil
+        if !open("chat.screen", state: ["peerId": .string(String(found.peerId.toInt64()))]) { warn("the chat of the search result can't be opened") }
     }
 
     private func show(_ account: Account?, first screen: String?, state: [String: Value]) {
@@ -138,6 +157,7 @@ public final class TelegramStart {
         main = context.map { MainWindow($0, window: window) }
         navigation.view.isHidden = main != nil
         if main == nil { window.rootController = navigation }
+        openRequestedChat()
         guard context != nil, let screen, !open(screen, state: state) else { return }
         unopened = screen
         warn("\(screen) can't be opened")
