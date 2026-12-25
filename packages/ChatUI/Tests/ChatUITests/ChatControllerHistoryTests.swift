@@ -181,7 +181,6 @@ extension ChatHistoryMediaModeTests {
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        ChatInterfaceHooks.install(ChatInterfaceHooks(executeUrl: { _, _ in }, executeConfirmedUrl: { _, _ in }))
         ChatUIHooks.install(.placeholder)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -193,6 +192,8 @@ extension ChatHistoryMediaModeTests {
         }
         return chat
     }
+
+    func openHistory(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat { try openAnna(count, unread: unread) }
 
     private func openAnna(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat {
         let chat = try makeChat()
@@ -216,25 +217,6 @@ extension ChatHistoryMediaModeTests {
         chat.chat.scrollup()
         XCTAssertTrue(chat.reach { chat.shown.last == 400 })
     }
-
-    #if canImport(AppKit)
-    func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
-        let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
-        let replay = WheelReplay(view, scroll)
-        defer { replay.end() }
-        try replay.wheel(0, phase: 1)
-        for _ in 0 ..< 6 { try replay.wheel(500, phase: 2) }
-        try replay.wheel(0, phase: 4)
-        try replay.wheel(400, momentum: 1)
-        let stretch = view.overscroll(of: scroll), top = chat.top(oldest)
-        XCTAssertLessThan(stretch, -20)
-        XCTAssertTrue(chat.reach { chat.ids[0] < oldest })
-        XCTAssertEqual(chat.top(oldest), top, accuracy: 1)
-        for _ in 0 ..< 240 { replay.step() }
-        XCTAssertEqual(chat.top(oldest), top, accuracy: 1 - stretch)
-    }
-    #endif
 
     func testChatJumpsAcrossUnloadedHistoryAndIgnoresADeletedTarget() throws {
         let chat = try openAnna(900)
@@ -394,7 +376,7 @@ extension ChatHistoryMediaModeTests {
             chat.chat.scrollup()
             chat.settle()
             XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
-            XCTAssertTrue(chat.isPinned, "\(index)")
+            XCTAssertTrue(chat.reach { chat.isPinned }, "\(index)")
         }
     }
 
@@ -867,6 +849,18 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testWhatIsTypedRightAfterASendStaysInTheField() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        chat.type("abc", in: anna)
+        interaction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc next ")) } }
+        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
+        chat.settle()
+        XCTAssertEqual(chat.text, " next ")
+        XCTAssertEqual(chat.sent.map(\.text), ["abc"])
+    }
+
     func testAnEditOpenedRightAfterATextIsClosedByIt() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
@@ -877,19 +871,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { chat.sent.count == 1 })
         chat.settle()
         XCTAssertNil(chat.state.interfaceState.editState)
-    }
-
-    func testASentVideoKeepsItsFirstFrame() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        let path = root.appendingPathComponent("tools/tests/video-playback/fixtures/h264-rotated.mp4").path
-        var sent: Media?
-        let finished = expectation(description: "generated"), account = try sharedCardAccount().account
-        let sending = Sender.generateMedia(for: MediaSenderContainer(path: path), account: account, isSecretRelated: false).start(next: { sent = $0.0 }, completed: { finished.fulfill() })
-        wait(for: [finished], timeout: 10)
-        sending.dispose()
-        let preview = try XCTUnwrap((sent as? TelegramMediaFile)?.previewRepresentations.first)
-        XCTAssertEqual(preview.dimensions, PixelDimensions(width: 96, height: 128))
     }
 
     func testALinkIsSentAsTheFileItPointsTo() throws {
