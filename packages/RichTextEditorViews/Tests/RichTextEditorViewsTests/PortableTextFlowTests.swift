@@ -125,7 +125,7 @@ final class PortableTextFlowTests: AppKitTestCase {
     }
 
     func testTheCaretAtTheEndOfAWrappedLineAndAfterABreak() throws {
-        let flow = flow("abc def\nghi\n", width: 45), found = lines(flow)
+        let word = try XCTUnwrap(self.flow("abc ").segments(in: NSRange(location: 0, length: 4)).first).width, flow = flow("abc def\nghi\n", width: word + 4), found = lines(flow)
         XCTAssertGreaterThan(found.count, 2)
         func caret(_ index: Int) throws -> CGRect { try XCTUnwrap(flow.segments(in: NSRange(location: index, length: 0)).first) }
         XCTAssertEqual(try caret(4).minY, found[1].bounds.minY, accuracy: 0.01)
@@ -147,6 +147,15 @@ final class PortableTextFlowTests: AppKitTestCase {
         let string = "abc \u{5E9}\u{5DC}\u{5D5}\u{5DD}", flow = flow(string, width: 300), line = try XCTUnwrap(lines(flow).first)
         XCTAssertEqual(line.index(CGPoint(x: line.bounds.width + 90, y: 5)), 4)
         XCTAssertEqual(line.index(CGPoint(x: -90, y: 5)), 0)
+    }
+
+    func testAReplacedPartIsLaidOutAnew() throws {
+        let layout = BlockLayout(attributedString: text("one two three"), width: 300), height = layout.boundingHeight
+        layout.replace(start: 4, end: 7, with: text("2\nand a much longer part that needs lines of its own"))
+        XCTAssertGreaterThan(layout.boundingHeight, height * 2)
+        XCTAssertEqual(layout.caretRect(atOffset: layout.length).minY, layout.boundingHeight - layout.caretRect(atOffset: 0).height, accuracy: 3)
+        layout.replace(start: 0, end: layout.length, with: text("one"))
+        XCTAssertEqual(layout.boundingHeight, height, accuracy: 0.01)
     }
 
     func testAHiddenRangeKeepsItsRoom() throws {
@@ -175,9 +184,10 @@ final class PortableTextFlowTests: AppKitTestCase {
         let layout = Layout(), flow = HostedTextFlow(layout), first = NSRange(location: 1, length: 2), second = NSRange(location: 4, length: 6)
         flow.hide([first, NSRange(location: 9, length: 2)])
         flow.hide([second])
+        layout.text.setAttributedString(NSAttributedString(string: "012345"))
+        flow.hide([second])
+        XCTAssertEqual(layout.calls, [[[first], []], [[second], [first]], [[], [NSRange(location: 4, length: 2)]]])
         layout.text.setAttributedString(NSAttributedString(string: "0"))
-        flow.hide([])
-        XCTAssertEqual(layout.calls, [[[first], []], [[second], [first]], [[], []]])
         XCTAssertEqual(flow.segments(in: NSRange(location: 1, length: 0)).count, 1)
         XCTAssertEqual(flow.segments(in: NSRange(location: 1, length: 1)), [])
         XCTAssertEqual(flow.segments(in: NSRange(location: NSNotFound, length: 0)), [])

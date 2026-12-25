@@ -105,6 +105,7 @@ final class BlockLayoutTests: AppKitTestCase {
             for pt in points {
                 let found = l.closestOffset(toPoint: pt), expected = referenceClosestOffset(in: l, toPoint: pt)
                 XCTAssertTrue(found == expected || l.caretRect(atOffset: found) == l.caretRect(atOffset: expected), "\(sample) @ \(pt): \(found), not \(expected)")
+                XCTAssertTrue(found == l.length || (sample as NSString).rangeOfComposedCharacterSequence(at: found).location == found, "\(sample) @ \(pt): \(found) is inside a letter")
             }
             let step = max(1, l.length / 12)
             for offset in stride(from: 0, through: l.length, by: step) {

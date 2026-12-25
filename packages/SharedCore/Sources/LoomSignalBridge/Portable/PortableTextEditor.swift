@@ -88,7 +88,7 @@ final class PortableTextFlow: TextFlowLayout {
         get { laid.width }
         set { laid.width = newValue }
     }
-    func invalidate() { laid.invalidate() }
+    func invalidate() {}
     func hide(_ ranges: [NSRange], insteadOf _: [NSRange]) { laid.hide(ranges) }
     func segments(in range: NSRange) -> [CGRect] { laid.segments(of: range) }
 

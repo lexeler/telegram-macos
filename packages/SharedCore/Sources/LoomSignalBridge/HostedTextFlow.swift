@@ -38,8 +38,8 @@ public final class HostedTextFlow: PlatformTextFlow {
     public func invalidate() { layout.invalidate() }
 
     public func hide(_ ranges: [NSRange]) {
-        let ranges = ranges.filter(holds)
-        layout.hide(ranges, insteadOf: hidden.filter(holds))
+        let whole = NSRange(location: 0, length: text.length), ranges = ranges.filter(holds)
+        layout.hide(ranges, insteadOf: hidden.map { NSIntersectionRange($0, whole) }.filter { $0.length > 0 })
         hidden = ranges
     }
 
