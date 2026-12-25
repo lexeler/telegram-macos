@@ -1,0 +1,37 @@
+test "the button asks first and starts nothing while a conversion runs" {
+    set(peerId: "5")
+    handle("primary")
+    expectCall("ui.confirm", count: 1)
+    expectCall("chats.convertToBroadcastGroup", count: 0)
+    set(phase: "converting")
+    handle("primary")
+    expectCall("ui.confirm", count: 1)
+}
+
+test "a confirmed conversion runs once and finishes the sheet" {
+    set(peerId: "5")
+    handle("confirmed")
+    expectCall("chats.convertToBroadcastGroup", args: ["5"], count: 1)
+    expect(phase == "done")
+    expectCall("ui.done", count: 1)
+    handle("confirmed")
+    expectCall("chats.convertToBroadcastGroup", count: 1)
+}
+
+test "a failed conversion gives the button back and tells the user" {
+    scenario("fails")
+    set(peerId: "5")
+    handle("confirmed")
+    expect(phase == "idle")
+    expect(button.loading == false)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a cancelled conversion shows no error" {
+    scenario("cancelled")
+    set(peerId: "5")
+    handle("confirmed")
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+}

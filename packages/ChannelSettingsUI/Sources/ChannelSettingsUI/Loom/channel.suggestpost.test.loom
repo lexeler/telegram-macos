@@ -82,3 +82,17 @@ test "direct link follows the channel address and becomes unavailable when disab
     expectCall("ui.copy", count: 1)
     expectCall("ui.modal", count: 1)
 }
+
+test "a price from the picker is taken only when it is positive and within the maximum" {
+    set(maximum: 500)
+    handle("priceSelected", args: [100])
+    expect(customPrice == 100)
+    handle("priceSelected", args: [500])
+    expect(customPrice == 500)
+    handle("priceSelected", args: [501])
+    expect(customPrice == 500)
+    handle("priceSelected", args: [0])
+    expect(customPrice == 500)
+    handle("priceSelected", args: [nil])
+    expect(customPrice == 500)
+}

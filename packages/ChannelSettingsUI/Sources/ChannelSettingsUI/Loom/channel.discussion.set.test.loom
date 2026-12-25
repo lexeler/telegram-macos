@@ -1,0 +1,27 @@
+test "two public peers get the text for a public channel with a public group" {
+    expect(messageKey() == "Discussion.Set.Modal.Text.PublicChannelPublicGroup")
+}
+
+test "a private group gets its own text whatever the channel is" {
+    scenario("privateGroup")
+    expect(messageKey() == "Discussion.Set.Modal.Text.ChannelPrivateGroup")
+}
+
+test "a private channel with a public group has its own text" {
+    scenario("privateChannelPublicGroup")
+    expect(messageKey() == "Discussion.Set.Modal.Text.PrivateChannelPublicGroup")
+}
+
+test "an unnamed peer shows its fallback name and an empty name keeps a space" {
+    scenario("fallbackTitles")
+    expect(displayTitle(channel) == "Deleted Channel")
+    expect(displayTitle(group) == " ")
+    expect(displayTitle(["title": "Team", "fallbackTitle": "x"]) == "Team")
+}
+
+test "the button confirms with true and cancel answers false" {
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+    handle("cancel")
+    expectCall("ui.done", args: [false], count: 1)
+}

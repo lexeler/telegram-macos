@@ -82,3 +82,18 @@ test "free topic emoji are allowed without Premium while other premium emoji sta
     handle("pick", args: [["kind": "emoji", "fileId": "99", "isPremiumEmoji": true, "effectId": "99"]])
     expect(iconSpec() == "emoji:99")
 }
+
+test "a topic name is savable from one to 128 UTF-16 units and not beyond" {
+    set(purpose: "create", name: "")
+    expect(!savable())
+    set(name: "a")
+    expect(savable())
+    set(name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(savable())
+    set(name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(!savable())
+    set(name: "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀")
+    expect(savable())
+    set(name: "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀")
+    expect(!savable())
+}

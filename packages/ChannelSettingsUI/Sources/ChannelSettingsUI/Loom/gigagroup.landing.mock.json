@@ -1,0 +1,6 @@
+{
+  "scenarios": {
+    "fails": {"libraries": {"chats.convertToBroadcastGroup": {"error": "failed"}}},
+    "cancelled": {"libraries": {"chats.convertToBroadcastGroup": {"error": "cancelled"}}}
+  }
+}
