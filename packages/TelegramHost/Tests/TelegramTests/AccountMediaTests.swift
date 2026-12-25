@@ -444,4 +444,25 @@ final class AccountMediaTests: XCTestCase {
         AppHooks.install()
         VideoRecorderPresentationHooks.shared.closeModal()
     }
+
+    func testTheOfflineAccountHoldsStickersEmojiAndGifs() throws {
+        struct Held { var packs: [String], stickers: Int, premium: Int, emojiSets: [String], emoji: Int, recent: Int, favourites: Int, gifs: Int }
+        let held = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction -> Held in
+            let packs = transaction.getItemCollectionsInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks).compactMap { $0.1 as? StickerPackCollectionInfo }
+            let sets = transaction.getItemCollectionsInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks).compactMap { $0.1 as? StickerPackCollectionInfo }
+            let stickers = packs.flatMap { transaction.getItemCollectionItems(collectionId: $0.id).compactMap { $0 as? StickerPackItem } }
+            let emoji = sets.flatMap { transaction.getItemCollectionItems(collectionId: $0.id).compactMap { $0 as? StickerPackItem } }
+            return Held(packs: packs.map(\.title), stickers: stickers.count, premium: stickers.filter { $0.file.isPremiumSticker }.count, emojiSets: sets.map(\.title), emoji: emoji.filter { $0.file.isCustomEmoji }.count,
+                        recent: transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentStickers).count, favourites: transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers).count,
+                        gifs: transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs).count)
+        }, 120).value)
+        XCTAssertEqual(held.packs, ["Lab Stickers"])
+        XCTAssertEqual(held.stickers, 6)
+        XCTAssertEqual(held.premium, 1)
+        XCTAssertEqual(held.emojiSets, ["Lab Emoji"])
+        XCTAssertEqual(held.emoji, 4)
+        XCTAssertEqual(held.recent, 3)
+        XCTAssertEqual(held.favourites, 2)
+        XCTAssertEqual(held.gifs, 2)
+    }
 }
