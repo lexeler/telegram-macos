@@ -24,15 +24,18 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let input: PlatformInput
     let network: PlatformNetwork
     let passkeys: PlatformPasskeys
-    let glass: PlatformGlassFactory
+    let glass: PlatformGlassFactory = HeadlessGlass()
     let geocoder: PlatformGeocoder
     let captureProtection: PlatformCaptureProtection
     let screenSharing: PlatformScreenSharing?
-    let codeSigning: PlatformCodeSigning
+    private let ownCodeSigning: PlatformCodeSigning?
+    var codeSigning: PlatformCodeSigning { ownCodeSigning ?? Platform.installedCodeSigning ?? UnsignedCode() }
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
     private let ownAudio: PlatformAudio?
     var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
+    private let ownSystemProxy: PlatformSystemProxy?
+    var systemProxy: PlatformSystemProxy { ownSystemProxy ?? Platform.installedSystemProxy ?? NoopSystemProxy() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
     private let films: PlatformFilms?
@@ -54,9 +57,10 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
-         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil) {
+         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
+         systemProxy: PlatformSystemProxy? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -72,6 +76,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.videoEncoder = videoEncoder
         self.speech = speech
         ownAudio = audio
+        ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
         self.films = films
@@ -80,9 +85,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()
         self.sharing = sharing ?? HeadlessFilePanels()
-        self.glass = glass ?? HeadlessGlass()
         self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
-        self.codeSigning = codeSigning ?? UnsignedCode()
+        ownCodeSigning = codeSigning
         self.screenSharing = screenSharing
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
@@ -195,7 +199,6 @@ public final class MemoryPasteboard: PlatformPasteboard {
         }
     }
 
-    public func clearContents() -> Int { declareTypes([]) }
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(types, urls: []) }
 
     private func replace(_ types: [PlatformPasteboardType], urls: [URL]) -> Int {
@@ -213,10 +216,6 @@ public final class MemoryPasteboard: PlatformPasteboard {
             for type in types where !declared.contains(type) { declared.append(type) }
             return count
         }
-    }
-
-    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
-        setData(Data(string.utf8), forType: type)
     }
 
     public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
