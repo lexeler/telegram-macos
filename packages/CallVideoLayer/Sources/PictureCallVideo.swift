@@ -61,7 +61,7 @@ public final class PictureCallVideo {
     private func watch() {
         stopWatching?()
         stopWatching = nil
-        guard let slot, !playback.received || slot.isShown else { return }
+        guard let slot, playback.wantsFrames(shown: slot.isShown) else { return }
         let size = slot.layer.bounds.size, scale = max(1, slot.scale)
         var behind: ((LoomPixelImage) -> Void)?
         if watchesBackdrop { behind = { [weak self] picture in self?.backdrop.contents = picture } }

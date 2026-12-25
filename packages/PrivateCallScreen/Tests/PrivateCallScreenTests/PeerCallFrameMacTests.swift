@@ -41,7 +41,7 @@ extension PeerCallFrameTests {
                 XCTAssertTrue(wait { drawn(view).elementsEqual(shown) { abs($0 - $1) <= 3 } }, "turns \(turns) mirror \(mirror.rawValue): \(drawn(view)) is not \(shown)")
                 pipe.putNext(.init(pixels: frame().pixels, turns: turns, isMirroredHorizontally: mirror.contains(.horizontal), isMirroredVertically: mirror.contains(.vertical)))
                 let (_, slot) = PictureCallVideo.make(video)
-                let group = MetalVideoMakeView(slot)
+                let group = CallVideoMakeView(slot)
                 group.frame = view.bounds
                 group.updateNow()
                 XCTAssertTrue(wait { drawn(group).elementsEqual(shown) { abs($0 - $1) <= 3 } }, "group call: turns \(turns) mirror \(mirror.rawValue): \(drawn(group)) is not \(shown)")

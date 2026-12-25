@@ -36,81 +36,9 @@ private func size(_ layer: SimpleLayer) -> [Int] {
 private func quadrants(_ x: Int, _ y: Int) -> UInt8 { [40, 90, 150, 220][(y < 4 ? 0 : 2) + (x < 8 ? 0 : 1)] }
 
 final class CallVideoLayerTests: XCTestCase {
-    private func shown(_ picture: CallPicture, in bounds: CGSize = CGSize(width: 64, height: 64)) -> (video: MetalCallVideo, frames: ValuePipe<CallPicture>) {
-        let frames = ValuePipe<CallPicture>()
-        let video = MetalVideoMakeVideo(videoSource: MetalVideoMakeSource(videoStreamSignal: frames.signal()))
-        video.resize(to: bounds, curve: nil)
-        video.setShown(true)
-        frames.putNext(picture)
-        pump(until: { video.layers.content.contents != nil })
-        return (video, frames)
-    }
-
-    func testATurnedAndMirroredFrameIsDrawnByTheRuleOfTheMacShader() throws {
-        let video = shown(frame(16, 8, turns: 1, mirrored: true, luma: quadrants)).video
-        XCTAssertEqual(size(video.layers.content), [8, 16])
-        XCTAssertEqual(video.videoMetrics?.turns, 1)
-        XCTAssertEqual(video.videoMetrics?.displayResolution, CGSize(width: 8, height: 16))
-        let angle = -(video.videoMetrics?.rotationAngle ?? 0)
-        for (column, row) in [(1, 3), (6, 3), (1, 12), (6, 12)] {
-            let quad = (x: (Float(column) + 0.5) / 8 - 0.5, y: 1 - (Float(row) + 0.5) / 16 - 0.5)
-            let turned = (x: quad.x * cos(angle) + quad.y * sin(angle) + 0.5, y: -quad.x * sin(angle) + quad.y * cos(angle) + 0.5)
-            let uv = (x: 1 - turned.x, y: 1 - turned.y)
-            let luma = Int(quadrants(Int(uv.x * 16), Int(uv.y * 8)))
-            XCTAssertEqual(pixel(video.layers.content, column, row)?[1], luma - 1, "at \(column), \(row)")
-        }
-    }
-
-    func testTheBackdropIsTheBlurredPictureOfTheMacShader() throws {
-        let video = shown(frame(64, 36, luma: { _, _ in 235 })).video
-        XCTAssertEqual(size(video.layers.backdrop), [128, 128])
-        XCTAssertEqual(pixel(video.layers.backdrop, 64, 64), [120, 120, 120, 255])
-        XCTAssertEqual(video.layers.backdrop.opacity, 0.2)
-        XCTAssertFalse(video.layers.backdrop.isHidden)
-        XCTAssertEqual(video.layers.backdrop.frame.height, 64)
-        XCTAssertEqual(video.layers.backdrop.frame.width, 64 * 64 / 36, accuracy: 0.001)
-    }
-
-    func testTheBackdropOfATurnedFrameIsTurnedWithIt() throws {
-        let video = shown(frame(16, 8, turns: 1, mirrored: true, luma: quadrants)).video
-        let corners = [(2, 2), (125, 2), (2, 125), (125, 125)]
-        let backdrop = corners.map { pixel(video.layers.backdrop, $0.0, $0.1)?[1] ?? 0 }
-        let picture = [(1, 2), (6, 2), (1, 13), (6, 13)].map { pixel(video.layers.content, $0.0, $0.1)?[1] ?? 0 }
-        XCTAssertEqual(backdrop.indices.sorted { backdrop[$0] < backdrop[$1] }, picture.indices.sorted { picture[$0] < picture[$1] })
-    }
-
-    func testTheBackdropHidesWhenThePictureCoversTheView() {
-        let video = shown(frame(64, 64, luma: { _, _ in 100 })).video
-        XCTAssertTrue(video.layers.backdrop.isHidden)
-        video.resize(to: CGSize(width: 128, height: 64), curve: nil)
-        XCTAssertFalse(video.layers.backdrop.isHidden)
-        XCTAssertEqual(video.layers.backdrop.frame, CGRect(x: 0, y: -32, width: 128, height: 128))
-        video.setGravity(fills: true)
-        XCTAssertTrue(video.layers.backdrop.isHidden)
-        XCTAssertEqual(video.layers.content.contentsGravity, .resizeAspectFill)
-    }
-
-    func testAPausedOrCoveredVideoTakesNoFramesAndCatchesUpAfterwards() {
-        let (video, frames) = shown(frame(64, 36, luma: { _, _ in 50 }))
-        let first = pixel(video.layers.content, 0, 0)
-        video.isPaused = true
-        frames.putNext(frame(64, 36, luma: { _, _ in 200 }))
-        pump(0.3)
-        XCTAssertEqual(pixel(video.layers.content, 0, 0), first)
-        video.isPaused = false
-        frames.putNext(frame(64, 36, luma: { _, _ in 200 }))
-        pump(until: { pixel(video.layers.content, 0, 0) != first })
-        XCTAssertEqual(pixel(video.layers.content, 0, 0)?[1], 199)
-        video.video = nil
-        XCTAssertNil(video.layers.content.contents)
-        XCTAssertNil(video.videoMetrics)
-        XCTAssertTrue(video.layers.backdrop.isHidden)
-    }
-
     func testTheDocumentShowsTheVideoLayerItsCallerSizes() {
-        let video = MetalCallVideo()
-        let view = MetalVideoMakeView(video)
-        XCTAssertTrue(view.passesThroughNonInteractive)
+        let (_, slot) = PictureCallVideo.make(CallVideoPictures(frames: .never()))
+        XCTAssertTrue(CallVideoMakeView(slot).passesThroughNonInteractive)
     }
 
     func testPicturesOfACallAreTurnedAndMirroredInTheirSlot() throws {

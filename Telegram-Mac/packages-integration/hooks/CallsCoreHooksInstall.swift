@@ -1,4 +1,3 @@
-import Metal
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramMedia
@@ -30,7 +29,7 @@ func installCallsCoreUIHooks() {
     }, isCallVideoOptimized: {
         CallVideoTuning.isOptimized
     }, makeVideoSource: { stream in
-        MTLCreateSystemDefaultDevice() == nil ? CallVideoPictures(frames: stream) as AnyObject : MetalVideoMakeSource(videoStreamSignal: stream)
+        CallVideoPictures(frames: stream)
     }, streamPlayer: LiveMediaPartsPlayer.self))
 }
 

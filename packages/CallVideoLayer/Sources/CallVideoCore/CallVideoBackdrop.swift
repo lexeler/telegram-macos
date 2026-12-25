@@ -18,9 +18,9 @@ public enum CallVideoBackdrop {
     }
 
     /// The backdrop of a frame as the picture maker holds it: the frame is reduced first, so a 1080p frame costs the same as a small one.
-    public static func pixels(of source: CallVideoSource) -> [UInt8]? {
+    public static func pixels(of source: CallVideoSource, order: CallVideoBitmap.Order = .bgra) -> [UInt8]? {
         let reduced = CallVideoPictureSizes.fitted(source.frame.resolution, covering: CGSize(width: side, height: side))
-        return source.upright(reduced).map(pixels(of:))
+        return source.upright(reduced, order: order).map(pixels(of:))
     }
 
     private static func sample(_ pixels: [UInt8], _ width: Int, _ height: Int, _ x: Double, _ y: Double, _ result: inout (Double, Double, Double), weight: Double) {

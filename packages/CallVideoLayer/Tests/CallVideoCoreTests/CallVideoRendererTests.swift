@@ -22,24 +22,6 @@ final class CallVideoRendererTests: XCTestCase {
         XCTAssertNil(CallVideoFrame(pixelLayout: .bgra(.init(width: 3, height: 2)))?.render(.init(y: [], strideY: 3, u: [], strideU: 2, v: [], strideV: 2)))
     }
 
-    func testStopDuringSynchronousFirstFrame() {
-        let subscription = CallVideoSubscription()
-        var stops = 0
-        var values: [Int] = []
-        let needsInitial = subscription.start({ send in
-            send(1)
-            send(2)
-            return { stops += 1 }
-        }, receive: { value in
-            values.append(value)
-            subscription.stop()
-        })
-        XCTAssertFalse(needsInitial)
-        XCTAssertEqual(values, [1])
-        subscription.stop()
-        XCTAssertEqual(stops, 1)
-    }
-
     func testCancellingOpeningIgnoresReentrantAndLateCompletion() throws {
         var done: (() -> Void)?
         var events: [String] = []

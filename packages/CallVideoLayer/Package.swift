@@ -33,7 +33,6 @@ let package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
         .package(name: "YuvConversion", path: "../../submodules/telegram-ios/submodules/YuvConversion"),
@@ -49,12 +48,11 @@ let package = Package(
                            .product(name: "LoomAppKit", package: "LoomAppKit", condition: onMac),
                            .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "CallParts", package: "CallsMediaIsolation"),
-                           .product(name: "MetalEngine", package: "MetalEngine", condition: onMac),
+                           .product(name: "PlatformRasterMac", package: "PlatformMac", condition: onMac),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: onMac),
                            .product(name: "YuvConversion", package: "YuvConversion", condition: onMac)],
             path: "Sources/",
             exclude: ["Loom", "CallVideoCore", portableOnly ? "Mac" : "Portable"],
-            resources: [.copy("CallScreenShaders.metal")],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
 )
@@ -67,7 +65,7 @@ if portableOnly {
         package.dependencies.removeAll { $0.name != "PlatformServices" }
         package.targets = videoCoreTargets
     } else {
-        let native = ["PlatformMac", "LoomAppKit", "MetalEngine", "TgVoipWebrtc", "YuvConversion"]
+        let native = ["PlatformMac", "LoomAppKit", "TgVoipWebrtc", "YuvConversion"]
         let added: [Target.Dependency] = [.product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "SwiftSignalKit", package: "TelegramEngine")]
         package.dependencies.removeAll { native.contains($0.name ?? "") }
         package.dependencies.append(.package(name: "TelegramEngine", path: engine))

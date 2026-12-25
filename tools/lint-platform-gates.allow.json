@@ -1,12 +1,8 @@
 {
   "allow": [
     {
-      "path": "packages/CallVideoLayer/Sources/Portable/CallVideoLayers.swift",
-      "reason": "shows call pictures in Loom's layers; the Mac's file drives Metal layers and the cover rule is shared in CallVideoCore"
-    },
-    {
       "path": "packages/CallVideoLayer/Sources/Portable/CallVideoPixels.swift",
-      "reason": "turns call planes into Loom pictures; the Mac makes Metal textures of them, and the frame rules are shared in CallVideoCore"
+      "reason": "turns call planes into Loom pictures and the backdrop; the Mac makes its pictures from pixel buffers, and the frame, size and backdrop rules are shared in CallVideoCore"
     },
     {
       "path": "packages/ChatModeTypes/Sources/ChatModeTypes/Portable/PortableTextLine.swift",

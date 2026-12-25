@@ -14,19 +14,10 @@ import TelegramTheme
 public enum CallsLoomScreens {
     public static func register() {
         LoomNativeSlots.register("call.video") { (source: AnyObject) in
-            if let pictures = source as? CallVideoPictures {
-                let (video, slot) = PictureCallVideo.make(pictures)
-                let player = PresentationCallVideoView(holder: slot, view: MetalVideoMakeView(slot), setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) },
-                    setOnIsMirroredUpdated: { _ in }, setIsPaused: { video.isPaused = $0 }, renderToSize: { size, _ in slot.resize(to: size, curve: nil) })
-                return LoomViewSlot(player.view, owner: player)
-            }
-            guard let source = source as? VideoSource else { return nil }
-            let video = MetalVideoMakeVideo(videoSource: source)
-            let player = PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video),
-                setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) }, setOnIsMirroredUpdated: { _ in },
-                setIsPaused: { video.isPaused = $0 }, renderToSize: { size, animated in
-                    video.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
-                })
+            guard let pictures = source as? CallVideoPictures else { return nil }
+            let (video, slot) = PictureCallVideo.make(pictures)
+            let player = PresentationCallVideoView(holder: slot, view: CallVideoMakeView(slot), setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) },
+                setOnIsMirroredUpdated: { _ in }, setIsPaused: { video.isPaused = $0 }, renderToSize: { size, _ in slot.resize(to: size, curve: nil) })
             return LoomViewSlot(player.view, owner: player)
         }
         LoomScreenConfiguration.layerSources["callCamera"] = { element in

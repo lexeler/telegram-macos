@@ -11,8 +11,8 @@ public struct CallVideoSource {
 
     public var isComplete: Bool { CallVideoPlanes(frame, pixels) != nil }
 
-    public func upright(_ size: CallVideoPictureSize) -> CallVideoBitmap? {
-        CallVideoFrame(pixelLayout: frame.pixelLayout)?.bitmap(pixels, size: size)
+    public func upright(_ size: CallVideoPictureSize, order: CallVideoBitmap.Order = .bgra) -> CallVideoBitmap? {
+        CallVideoFrame(pixelLayout: frame.pixelLayout)?.bitmap(pixels, size: size, order: order)
     }
 }
 

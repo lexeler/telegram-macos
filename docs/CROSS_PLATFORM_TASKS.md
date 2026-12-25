@@ -512,9 +512,9 @@ AvatarVideoFrameSequence selects input frames and output timestamps for a trimme
 
 ## 15. Describe incoming call video planes independently of Metal
 
-VideoSourceOutput exposes Metal textures for bi-planar and BGRA frames. Consumers that only need layout, mirroring and frame dimensions should not require a GPU.
+`VideoSourceOutput` exposed Metal textures for bi-planar and BGRA frames; it is gone and every call video is drawn from pictures by `PictureCallVideo`. Consumers that only need layout, mirroring and frame dimensions should not require a GPU.
 
-**Files** [`packages/CallVideoLayer/Sources/CallVideoStream.swift`](../packages/CallVideoLayer/Sources/CallVideoStream.swift), [`packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift`](../packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift)
+**Files** [`packages/CallVideoLayer/Sources/PictureCallVideo.swift`](../packages/CallVideoLayer/Sources/PictureCallVideo.swift), [`packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift`](../packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift)
 
 **Acceptance criteria**
 

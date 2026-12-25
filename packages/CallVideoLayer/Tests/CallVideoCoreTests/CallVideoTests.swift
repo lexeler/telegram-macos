@@ -25,22 +25,12 @@ final class CallVideoTests: XCTestCase {
         XCTAssertEqual([[], .horizontal, .vertical, [.horizontal, .vertical]].map { metrics(1, $0).isMirrored }, [false, true, true, false])
     }
 
-    func testHiddenStreamWaitsForOneFrameThenRendersItOnceWhilePaused() {
+    func testAHiddenVideoWaitsForOneFrameAndThenForNobody() {
         var state = CallVideoPlayback()
-        XCTAssertTrue(state.wantsFrames(shown: false, playing: false, optimized: true))
+        XCTAssertTrue(state.wantsFrames(shown: false))
+        XCTAssertTrue(state.wantsFrames(shown: true))
         state.received = true
-        XCTAssertFalse(state.wantsFrames(shown: false, playing: true, optimized: true))
-        XCTAssertFalse(state.shouldRender(shown: false, playing: true, hasOutput: true, optimized: true))
-        XCTAssertFalse(state.shouldRender(shown: true, playing: false, hasOutput: false, optimized: true))
-        XCTAssertTrue(state.shouldRender(shown: true, playing: false, hasOutput: true, optimized: true))
-        XCTAssertFalse(state.shouldRender(shown: true, playing: false, hasOutput: true, optimized: true))
-        XCTAssertTrue(state.wantsFrames(shown: true, playing: true, optimized: true))
-        XCTAssertTrue(state.shouldRender(shown: true, playing: true, hasOutput: true, optimized: true))
-    }
-
-    func testLegacyRenderingDoesNotGateHiddenStreams() {
-        var state = CallVideoPlayback()
-        XCTAssertTrue(state.wantsFrames(shown: false, playing: false, optimized: false))
-        XCTAssertTrue(state.shouldRender(shown: false, playing: false, hasOutput: false, optimized: false))
+        XCTAssertFalse(state.wantsFrames(shown: false))
+        XCTAssertTrue(state.wantsFrames(shown: true))
     }
 }

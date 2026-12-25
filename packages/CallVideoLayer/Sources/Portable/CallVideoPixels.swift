@@ -13,41 +13,6 @@ private extension CallVideoSource {
     }
 }
 
-public final class VideoSourceOutput: CallVideoOutput<LoomPixelImage, Never> {
-    public final class PictureBuffer: DataBuffer {
-        public let picture: LoomPixelImage
-        public let backdrop: LoomPixelImage
-
-        public init(picture: LoomPixelImage, backdrop: LoomPixelImage) {
-            (self.picture, self.backdrop) = (picture, backdrop)
-            super.init()
-        }
-    }
-}
-
-final class CallVideoOutputMaker {
-    private static let backdropInterval = 0.1
-    private var backdrop: (picture: LoomPixelImage, metrics: CallVideo.VideoMetrics, time: Double)?
-
-    func output(of picture: CallPicture) -> VideoSourceOutput? {
-        guard let source = CallVideoSource(picture), let bitmap = source.frame.bitmap(source.pixels),
-              let shown = LoomPixelImage(width: bitmap.width, height: bitmap.height, bytesPerRow: bitmap.width * 4, pixels: bitmap.bytes),
-              let backdrop = backdrop(of: bitmap, source.frame.metrics) else { return nil }
-        return VideoSourceOutput(frame: source.frame, textureLayout: .bgra(.init(bgra: shown)), dataBuffer: VideoSourceOutput.PictureBuffer(picture: shown, backdrop: backdrop), textureReferences: [])
-    }
-
-    private func backdrop(of bitmap: CallVideoBitmap, _ metrics: CallVideo.VideoMetrics) -> LoomPixelImage? {
-        let time = ProcessInfo.processInfo.systemUptime
-        if let backdrop, backdrop.metrics == metrics, time - backdrop.time < Self.backdropInterval { return backdrop.picture }
-        let side = CallVideoBackdrop.side
-        guard let picture = LoomPixelImage(width: side, height: side, bytesPerRow: side * 4, pixels: CallVideoBackdrop.pixels(of: bitmap)) else { return nil }
-        backdrop = (picture, metrics, time)
-        return picture
-    }
-
-    func clear() { backdrop = nil }
-}
-
 typealias CallPictureMaker = CallVideoPictureMaker<CallPicture, CallVideoSource, LoomPixelImage>
 
 extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoSource, Picture == LoomPixelImage {

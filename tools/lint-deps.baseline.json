@@ -89,7 +89,7 @@
     "AuthUI": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "AvatarEditorUI": ["InputDataUI", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "BusinessUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "InputView", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
-    "CallVideoLayer": ["InputDataUI", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TgVoipWebrtc", "YuvConversion"],
+    "CallVideoLayer": ["InputDataUI", "LoomCore", "LoomUI", "SharedCore", "TgVoipWebrtc", "YuvConversion"],
     "CallsUI": ["AppAnalytics", "CallVideoLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "MediaPlayerCore", "OnDeviceSpeech", "PrivateCallScreen", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TgVoipWebrtc"],
     "ChannelSettingsUI": ["AppAnalytics", "ChatModeTypes", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramUtils"],
     "ChatCompactRows": ["AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatModeTypes", "HTMLBubbles", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LocalAnimations", "LoomAppKit", "LoomCore", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground"],

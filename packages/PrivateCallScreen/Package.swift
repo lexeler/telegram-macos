@@ -28,7 +28,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let macTests = ["CallVideoSourceDemandTests.swift", "CallWindowSourceTests.swift", "MetalCallVideoTests.swift", "PeerCallChromeLazyMacTests.swift",
+let macTests = ["CallWindowSourceTests.swift", "PeerCallChromeLazyMacTests.swift",
                 "PeerCallFrameMacTests.swift", "PeerCallLoomAvatarMacTests.swift", "PeerCallScreenAccessibilityTests.swift", "TestImagesMac.swift"]
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "TelegramCallsCore", path: "../TelegramCallsCore"), .package(name: "LoomAppKit", path: "../LoomAppKit")]
 let macModules: [Target.Dependency] = portableOnly ? [] : [.product(name: "CallEngine", package: "TelegramCallsCore"), .product(name: "LoomAppKit", package: "LoomAppKit")]

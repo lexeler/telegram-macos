@@ -25,13 +25,11 @@ final class CallVideoGeometryTests: XCTestCase {
         XCTAssertNil(CallVideoFrame(pixelLayout: pixels, turns: 4, deviceTurns: nil, horizontal: false, vertical: false))
     }
 
-    func testTextureEdgesAndBlurThreshold() {
-        let edge = CallVideoRenderLayout.textureInset(width: 638, height: 358, inset: 1)
-        XCTAssertEqual(edge, SIMD2<Float>(1 / 640, 1 / 360))
+    func testAPictureCoversTheViewWithinHalfAPoint() {
         let bounds = CGSize(width: 100, height: 50)
-        XCTAssertTrue(CallVideoRenderLayout.covers(bounds, fitted: CGSize(width: 99.5, height: 50)))
-        XCTAssertFalse(CallVideoRenderLayout.covers(bounds, fitted: CGSize(width: 99, height: 50)))
-        XCTAssertFalse(CallVideoRenderLayout.covers(.zero, fitted: .zero))
+        XCTAssertTrue(CallVideoBackdropLayout.covers(bounds, fitted: CGSize(width: 99.5, height: 50)))
+        XCTAssertFalse(CallVideoBackdropLayout.covers(bounds, fitted: CGSize(width: 99, height: 50)))
+        XCTAssertFalse(CallVideoBackdropLayout.covers(.zero, fitted: .zero))
     }
 
     func testWindowOnSecondaryDisplayAndPointAnchor() {

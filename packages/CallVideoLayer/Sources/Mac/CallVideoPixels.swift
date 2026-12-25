@@ -1,10 +1,11 @@
+import CallParts
+import CallVideoCore
 import Foundation
 import LoomCore
 import PlatformMac
+import PlatformRasterMac
+import PlatformServices
 import TgVoipWebrtc
-import MetalEngine
-import Metal
-import CallParts
 import YuvConversion
 
 private func copyI420BufferToNV12Buffer(buffer: CallPicture.Planes, layout: CallVideoFrame.I420Layout, pixelBuffer: CVPixelBuffer) -> Bool {
@@ -43,36 +44,6 @@ private func biPlanarLayout(_ pixelBuffer: CVPixelBuffer) -> CallVideoFrame.Pixe
         y: .init(width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 0), height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)),
         uv: .init(width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 1), height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 1))
     )
-}
-
-public final class VideoSourceOutput: CallVideoOutput<MTLTexture, CVMetalTexture> {
-    public final class NativeDataBuffer: DataBuffer {
-        private let pixelBuffer: AnyObject
-
-        public init(pixelBuffer: AnyObject) { self.pixelBuffer = pixelBuffer }
-    }
-
-    private let textureCache: CVMetalTextureCache?
-
-    public init(frame: CallVideoFrame, textureLayout: TextureLayout, dataBuffer: DataBuffer, textureReferences: [CVMetalTexture] = [], textureCache: CVMetalTextureCache? = nil) {
-        self.textureCache = textureCache
-        super.init(frame: frame, textureLayout: textureLayout, dataBuffer: dataBuffer, textureReferences: textureReferences)
-    }
-}
-
-private func makeTextures(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, colorFormat: MTLPixelFormat, textureCache: CVMetalTextureCache) -> (layout: VideoSourceOutput.TextureLayout, references: [CVMetalTexture])? {
-    VideoSourceOutput.textures(for: frame) { plane, channel, index in
-        let format: MTLPixelFormat
-        switch channel {
-        case .color: format = colorFormat
-        case .luma: format = .r8Unorm
-        case .chroma: format = .rg8Unorm
-        }
-        var reference: CVMetalTexture?
-        let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, format, plane.width, plane.height, index, &reference)
-        guard status == kCVReturnSuccess, let reference, let texture = CVMetalTextureGetTexture(reference) else { return nil }
-        return (reference, texture)
-    }
 }
 
 private final class PixelBufferPool {
@@ -121,22 +92,20 @@ final class CallVideoPixelPool {
         return .converted(pixelBuffer)
     }
 
-    func pixels(of picture: CallPicture, copies: Bool = true) -> CallVideoPixels? {
+    func pixels(of picture: CallPicture) -> CallVideoPixels? {
         let buffer: CVPixelBuffer?
         let layout: CallVideoFrame.PixelLayout
-        var colorFormat = MTLPixelFormat.bgra8Unorm
         switch picture.pixels {
         case let .native(handle):
             let native = handle as! CVPixelBuffer
             let format = CVPixelBufferGetPixelFormatType(native)
-            if format == kCVPixelFormatType_32ARGB { colorFormat = .rgba8Unorm }
             let isColor = format == kCVPixelFormatType_32ARGB || format == kCVPixelFormatType_32BGRA
             guard let planes = isColor ? .bgra(.init(width: CVPixelBufferGetWidth(native), height: CVPixelBufferGetHeight(native))) : biPlanarLayout(native) else { return nil }
             (buffer, layout) = (native, planes)
         case let .planes(source):
             guard let planes = CallVideoFrame.I420Layout(width: source.width, height: source.height),
                   planes.acceptsI420(y: (source.y.count, source.strideY), u: (source.u.count, source.strideU), v: (source.v.count, source.strideV)) else { return nil }
-            switch copies ? copy(of: source, layout: planes) : .software {
+            switch copy(of: source, layout: planes) {
             case let .converted(copy):
                 guard let planes = biPlanarLayout(copy) else { return nil }
                 (buffer, layout) = (copy, planes)
@@ -146,7 +115,7 @@ final class CallVideoPixelPool {
         }
         return CallVideoFrame(pixelLayout: layout, turns: picture.turns, deviceTurns: picture.deviceTurns,
                               horizontal: picture.isMirroredHorizontally, vertical: picture.isMirroredVertically)
-            .map { CallVideoPixels(frame: $0, buffer: buffer, colorFormat: colorFormat, source: picture) }
+            .map { CallVideoPixels(frame: $0, buffer: buffer, source: picture) }
     }
 
     func clear() { pool = nil }
@@ -155,36 +124,11 @@ final class CallVideoPixelPool {
 struct CallVideoPixels {
     let frame: CallVideoFrame
     let buffer: CVPixelBuffer?
-    let colorFormat: MTLPixelFormat
     let source: CallPicture
 
     var software: CallVideoFrame.Pixels? {
         guard case let .planes(buffer) = source.pixels else { return nil }
         return .init(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
-    }
-}
-
-final class CallVideoOutputMaker {
-    private let pool = CallVideoPixelPool()
-    private var textureCache: CVMetalTextureCache?
-
-    init() { CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &textureCache) }
-
-    func output(of picture: CallPicture) -> VideoSourceOutput? {
-        guard let pixels = pool.pixels(of: picture, copies: textureCache != nil),
-              let result = VideoSourceOutput.presentation(for: pixels.frame, hardware: {
-                  guard let textureCache, let buffer = pixels.buffer else { return nil }
-                  return makeTextures(frame: pixels.frame, pixelBuffer: buffer, colorFormat: pixels.colorFormat, textureCache: textureCache)
-              }, pixels: { pixels.software }) else { return nil }
-        if case .software = result.layout { return VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.DataBuffer()) }
-        return pixels.buffer.map {
-            VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: $0), textureReferences: result.references, textureCache: textureCache)
-        }
-    }
-
-    func clear() {
-        pool.clear()
-        if let textureCache { CVMetalTextureCacheFlush(textureCache, 0) }
     }
 }
 
@@ -194,10 +138,25 @@ extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoP
     static func platform() -> CallPictureMaker {
         let pool = CallVideoPixelPool()
         var converters: [CallVideoPictureSize: MacVideoPictures] = [:]
+        var small: (size: CallVideoPictureSize, converter: MacVideoPictures)?
         return CallPictureMaker(source: { pool.pixels(of: $0) }, frame: { $0.frame }, picture: { pixels, size in
             guard let buffer = pixels.buffer else { return pixels.software.flatMap { CallVideoFrame(pixelLayout: pixels.frame.pixelLayout)?.render($0) }?.cgImage }
             if converters[size] == nil { converters[size] = MacVideoPictures(width: size.width, height: size.height) }
             return converters[size]?.picture(of: buffer)
-        }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } })
+        }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } }, backdrop: { pixels in
+            // The blur is made on the CPU by the rule every system shares. A frame that is only a pixel buffer is first brought to a small bitmap.
+            var blurred: [UInt8]?
+            if let software = pixels.software {
+                blurred = CallVideoBackdrop.pixels(of: CallVideoSource(frame: pixels.frame, pixels: software), order: .rgba)
+            } else if let buffer = pixels.buffer {
+                let size = CallVideoPictureSizes.fitted(pixels.frame.resolution, covering: CGSize(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side))
+                if small?.size != size { small = MacVideoPictures(width: size.width, height: size.height).map { (size, $0) } }
+                if let image = small?.converter.picture(of: buffer), let data = image.bytes(in: CGColorSpaceCreateDeviceRGB(), .rgba, limit: .max),
+                   let bitmap = CallVideoBitmap(width: size.width, height: size.height, order: .rgba, packed: [UInt8](data)) {
+                    blurred = CallVideoBackdrop.pixels(of: bitmap)
+                }
+            }
+            return blurred.flatMap { PlatformImage(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side, pixels: PlatformPixels(premultipliedRGBA: Data($0)))?.cgImage }
+        })
     }
 }

@@ -42,19 +42,15 @@ public extension CallVideoFrame {
     }
 }
 
+/// Which frames a call video asks for: one frame to have something to show, then frames only while it is on screen.
 public struct CallVideoPlayback {
     public var received = false
-    private var rendered = false
 
     public init() {}
 
-    public func wantsFrames(shown: Bool, playing: Bool, optimized: Bool) -> Bool {
-        !optimized || !received || (shown && playing)
-    }
+    public func wantsFrames(shown: Bool) -> Bool { !received || shown }
+}
 
-    public mutating func shouldRender(shown: Bool, playing: Bool, hasOutput: Bool, optimized: Bool) -> Bool {
-        guard !optimized || (shown && (playing || (!rendered && hasOutput))) else { return false }
-        if hasOutput { rendered = true }
-        return true
-    }
+public enum CallVideoTuning {
+    public static let isOptimized: Bool = !ProcessInfo.processInfo.arguments.contains("-CallVideoLegacy")
 }

@@ -21,9 +21,14 @@ public enum CallVideoBackdropLayout {
         guard display.width > 0, display.height > 0, bounds.width > 0, bounds.height > 0, !fills else { return nil }
         let fit = min(bounds.width / max(1, display.width), bounds.height / max(1, display.height))
         let fitted = CGSize(width: (display.width * fit).rounded(.down), height: (display.height * fit).rounded(.down))
-        guard !CallVideoRenderLayout.covers(bounds, fitted: fitted) else { return nil }
+        guard !covers(bounds, fitted: fitted) else { return nil }
         let fill = max(bounds.width / display.width, bounds.height / display.height)
         let size = CGSize(width: display.width * fill, height: display.height * fill)
         return CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+    }
+
+    /// The picture reaches the edges of the view, within half a point.
+    public static func covers(_ bounds: CGSize, fitted: CGSize) -> Bool {
+        bounds.width > 0 && bounds.height > 0 && bounds.width - fitted.width < 1 && bounds.height - fitted.height < 1
     }
 }
