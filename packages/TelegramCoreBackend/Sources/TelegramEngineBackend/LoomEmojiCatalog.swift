@@ -16,7 +16,7 @@ public final class LoomEmojiCatalog {
     struct Index {
         var frame = EmojiesFrame(), clear: MediaId?
         var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:], owners: [MediaId: ItemCollectionId] = [:]
-        var search: [(MediaId, Set<String>)] = []
+        var search: [(MediaId, Set<String>)] = [], searched: [MediaId: Int] = [:]
 
         func file(_ id: String) -> (file: File, pack: ItemCollectionId?, clear: Bool)? {
             guard let key = EmojiesItem.parseKey(id), let file = frame.items[key]?.attached?.file._parse() else { return nil }
@@ -30,7 +30,6 @@ public final class LoomEmojiCatalog {
             return .record(record.merging(["clear": true]))
         }
 
-        /// The item records of one snapshot. The items go into the index first and the index is returned afterwards: a tuple `(index, [... index.add ...])` would copy the index before the items arrive.
         mutating func fill(status: Bool, defaults: [File], lists: LoomEmojiWindow.Lists, reactions: AvailableReactions?, clear file: () -> File,
                            isDefault: (File) -> Bool) -> [String: Value] {
             func files(_ name: String) -> [File] { (lists.media[name] ?? []).map { $0.media._parse() } }
@@ -54,9 +53,9 @@ public final class LoomEmojiCatalog {
                 if !installed { packs[key] = (info, files) }
                 let values = files.map { item -> Value in
                     let entry = EmojiesItem(item)
-                    owners[entry.fileId] = info.id
+                    if owners[entry.fileId] == nil { owners[entry.fileId] = info.id }
                     let keys = Set(item.getStringRepresentationsOfIndexKeys())
-                    if let at = search.firstIndex(where: { $0.0 == entry.fileId }) { search[at].1.formUnion(keys) } else { search.append((entry.fileId, keys)) }
+                    if let at = searched[entry.fileId] { search[at].1.formUnion(keys) } else { searched[entry.fileId] = search.count; search.append((entry.fileId, keys)) }
                     return frame.add(entry)
                 }
                 result.append(["id": .string("pack." + key), "title": .string(info.title), "installed": .bool(installed),

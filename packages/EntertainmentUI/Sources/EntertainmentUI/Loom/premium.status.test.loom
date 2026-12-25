@@ -222,13 +222,14 @@ test "raw reaction kinds drive the recent heading and custom lock badge" {
     expect(categoryEmoji(["identifiers": []]) == "")
     expect(categoryEmoji([:]) == "")
     set(mode: "reaction")
-    expect(isItemLocked("recent", ["id": "0_42", "stickerText": nil], false))
-    expect(isItemLocked("recentlyUsed", ["id": "0_42", "stickerText": nil], false))
-    expect(!isItemLocked("recent", ["id": "0_42", "stickerText": nil], true))
-    expect(!isItemLocked("recent", ["id": "0_3", "stickerText": "👍"], false))
-    expect(!isItemLocked("pack.1", ["id": "0_42", "stickerText": nil], false))
+    expect(isItemLocked("recent", ["id": "0_42", "stickerText": nil, "isCustomEmoji": true], false))
+    expect(isItemLocked("recentlyUsed", ["id": "0_42", "stickerText": nil, "isCustomEmoji": true], false))
+    expect(!isItemLocked("recent", ["id": "0_42", "stickerText": nil, "isCustomEmoji": true], true))
+    expect(!isItemLocked("recent", ["id": "0_3", "stickerText": "👍", "isCustomEmoji": false], false))
+    expect(!isItemLocked("recent", ["id": "0_4", "stickerText": nil, "isCustomEmoji": false], false))
+    expect(!isItemLocked("pack.1", ["id": "0_42", "stickerText": nil, "isCustomEmoji": true], false))
     set(mode: "status")
-    expect(!isItemLocked("recent", ["id": "0_42", "stickerText": nil], false))
+    expect(!isItemLocked("recent", ["id": "0_42", "stickerText": nil, "isCustomEmoji": true], false))
 }
 
 test "raw groups become ordered sections with gaps, titles and expiry" {

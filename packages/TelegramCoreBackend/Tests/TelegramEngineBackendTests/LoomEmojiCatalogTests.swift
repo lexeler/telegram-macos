@@ -67,4 +67,16 @@ final class LoomEmojiCatalogTests: XCTestCase {
         XCTAssertEqual(items.map { $0["isPremium"] }, [.bool(true), .bool(false)])
         XCTAssertEqual(items.map { $0["isCustomEmoji"] }, [.bool(true), .bool(true)])
     }
+
+    func testOnlyACustomEmojiFileIsMarkedCustomAndAReactionAnimationWithoutStickerTextIsNot() {
+        var index = LoomEmojiCatalog.Index()
+        let animation = file(7), custom = file(8, alt: "🔥")
+        let fields = index.fill(status: false, defaults: [], lists: lists(top: [RecentReactionItem(.custom(.init(custom)))]), reactions: nil, clear: { self.file(0) }, isDefault: { _ in false })
+        guard case let .record(reaction)? = records(fields["topReactions"]).first?["item"] else { return XCTFail("no reaction item") }
+        XCTAssertEqual(reaction["isCustomEmoji"], .bool(true))
+        let plain = index.frame.files([animation])
+        guard case let .record(item)? = plain.asList?.first else { return XCTFail("no item") }
+        XCTAssertEqual(item["isCustomEmoji"], .bool(false))
+        XCTAssertEqual(item["stickerText"], .null)
+    }
 }

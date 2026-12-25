@@ -53,7 +53,7 @@ func itemMedia(item) = item.media != nil ? item.media : ("sticker:" + itemRules.
 func isItemSelected(sectionId, item, selectedId) = item.selected != nil ? item.selected : (sectionId != "collectibles" && selectedId != nil && selectedId == itemRules.fileId(item))
 func isItemLocked(sectionId, item, premium) {
     let reaction = mode == "reaction" && (sectionId == "recent" || sectionId == "recentlyUsed")
-    let locked = item.locked == true || (!premium && reaction && rules.reactionIsCustom(item))
+    let locked = item.locked == true || (!premium && reaction && item.isCustomEmoji == true)
     return locked || (sectionId == "matches" && !premium && rules.reactionIsCustom(item))
 }
 func isSectionLocked(section, premium) = section.hasPremium != nil ? (section.hasPremium && !premium) : (section.locked == true)
