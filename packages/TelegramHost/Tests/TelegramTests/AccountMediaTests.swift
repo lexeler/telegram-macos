@@ -2,6 +2,7 @@ import ApiCredentials
 import AppWiring
 import Foundation
 import ImageDecodeXPC
+import InAppSettings
 import InputDataUI
 import IsolatedProcess
 import LoomCore
@@ -11,6 +12,7 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import ThemeSettings
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaResources
@@ -434,6 +436,24 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(hooks.currentModal() === second)
         XCTAssertFalse(first === second)
         XCTAssertNil(values["sendRecorded"])
+    }
+
+    func testTheSettingsMenuOfTheMainWindowSwitchesTheNightMode() throws {
+        StartTheme.install { .standart }
+        let manager = Self.shared.accountManager
+        func isDark() -> Bool? { Self.outcome(themeSettingsView(accountManager: manager)).value?.palette.isDark }
+        _ = Self.outcome(manager.transaction { $0.updateSharedData(ApplicationSharedPreferencesKeys.autoNight) { PreferencesEntry(($0?.get(AutoNightThemePreferences.self) ?? .defaultSettings).withUpdatedSystemBased(false).withUpdatedSchedule(nil)) } })
+        let window = PortableWindow(size: CGSize(width: 800, height: 600))
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let main = MainWindow(StartContext(Self.account, shared: Self.shared, window: window, environment: environment), window: window)
+        defer { main.close() }
+        let before = try XCTUnwrap(isDark())
+        main.shell.performSettingsAction("somethingElse")
+        XCTAssertEqual(isDark(), before)
+        main.shell.performSettingsAction("toggleDark")
+        XCTAssertTrue(Self.wait(10) { isDark() == !before }, "the night mode stayed \(before)")
+        main.shell.performSettingsAction("toggleDark")
+        XCTAssertTrue(Self.wait(10) { isDark() == before }, "the night mode did not come back")
     }
 
     func testTheStartInstallsTheRecorder() throws {

@@ -10,12 +10,12 @@ import WindowChrome
 
 final class MainWindow {
     let pages: LoomNavigationHost
-    private let shell: MainShellCore<StartContext>
+    let shell: MainShellCore<StartContext>
     private let columns: WindowColumns
 
     init(_ context: StartContext, window: PortableWindow) {
         let empty = LoomScreens.controller("widget.emptychat", context: context) as? LoomScreenHost ?? Self.blank()
-        let pages = LoomNavigationHost(empty, window), shell = MainShellCore(context)
+        let pages = LoomNavigationHost(empty, window), shell = StartShell(context)
         let columns = WindowColumns(frame: window.root.bounds, list: { shell.root }, content: pages,
                                     settings: .init(width: { FastSettings.leftColumnWidth }, setWidth: FastSettings.updateLeftColumnWidth,
                                                     isNarrow: { FastSettings.isMinimisize }, setNarrow: { FastSettings.isMinimisize = $0 }), cursor: { _ in "resizeLeftRight" })
