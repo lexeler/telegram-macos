@@ -38,6 +38,18 @@ public func isImportableImageFile(_ url: URL) -> Bool {
     return importableImageTypes.contains { application.typeIdentifier(type, conformsTo: $0) }
 }
 
+/// The size of a file in bytes, looking through symbolic links; nil when it cannot be read.
+public func localFileSize(_ path: String) -> Int? {
+    try? URL(fileURLWithPath: path).resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize
+}
+
+/// The one importable image of at most `limit` bytes among the dropped paths; several files or a larger one are no single picture to take.
+public func droppedImageFile(_ paths: [String], limit: Int) -> URL? {
+    guard paths.count == 1, let size = localFileSize(paths[0]), size <= limit else { return nil }
+    let url = URL(fileURLWithPath: paths[0])
+    return isImportableImageFile(url) ? url : nil
+}
+
 private func imagePasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {
     guard let url = anyPasteboardURL(pasteboard), isImportableImageFile(url) else { return nil }
     return url
