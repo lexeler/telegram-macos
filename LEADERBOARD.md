@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7233 | Legend | 332 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
-| 7 | [@vedma1337](https://github.com/vedma1337) | 4227 | Legend | 133 | 32 | 614 |
+| 7 | [@vedma1337](https://github.com/vedma1337) | 4317 | Legend | 135 | 33 | 614 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3325 | Legend | 68 | 31 | 96 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2692 | Legend | 52 | 26 | 121 |
@@ -52,7 +52,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@set-night](https://github.com/set-night) | 2028 | Legend | 71 | 10 | 334 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 15 | [@CBEPX](https://github.com/CBEPX) | 1876 | Legend | 29 | 18 | 12 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 1850 | Legend | 44 | 18 | 57 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 18 | [@fizicore](https://github.com/fizicore) | 1721 | Legend | 33 | 19 | 51 |
 | 19 | [@Breakdownx](https://github.com/Breakdownx) | 1575 | Legend | 39 | 19 | 18 |
@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@scarexx](https://github.com/scarexx) | 1389 | Legend | 51 | 17 | 154 |
 | 26 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1331 | Legend | 20 | 13 | – |
-| 28 | [@adirov](https://github.com/adirov) | 1230 | Legend | 18 | 12 | 3 |
+| 28 | [@adirov](https://github.com/adirov) | 1280 | Legend | 19 | 13 | 3 |
 | 29 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
 | 30 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 31 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
@@ -92,8 +92,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 54 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 55 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 56 | [@govbss-spec](https://github.com/govbss-spec) | 557 | Core | 11 | 7 | 6 |
-| 57 | [@lickovan2](https://github.com/lickovan2) | 545 | Core | 13 | 7 | – |
+| 56 | [@lickovan2](https://github.com/lickovan2) | 583 | Core | 14 | 7 | – |
+| 57 | [@govbss-spec](https://github.com/govbss-spec) | 557 | Core | 11 | 7 | 6 |
 | 58 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 59 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 60 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
@@ -125,11 +125,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 86 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
 | 87 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 88 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 89 | [@niikmynick](https://github.com/niikmynick) | 216 | Regular | 9 | 2 | – |
-| 90 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
-| 91 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 92 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 93 | [@SrlDnk](https://github.com/SrlDnk) | 181 | Regular | 11 | 0 | – |
+| 89 | [@SrlDnk](https://github.com/SrlDnk) | 219 | Regular | 12 | 0 | – |
+| 90 | [@niikmynick](https://github.com/niikmynick) | 216 | Regular | 9 | 2 | – |
+| 91 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
+| 92 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 93 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 94 | [@amrual](https://github.com/amrual) | 176 | Regular | 5 | 1 | – |
 | 95 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 96 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
