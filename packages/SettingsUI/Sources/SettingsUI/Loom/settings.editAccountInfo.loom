@@ -17,6 +17,7 @@ import account
 import ui
 import app
 import "./settings.namecolors.loom"
+import "telegram:avatar"
 
 state sidebar = nil from settingsRoot.state()
 state layout = 0
@@ -43,7 +44,6 @@ state birthdayField = ""
 state visible = true
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false]
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func profileUsername(profile) {
     let username = first(profile.usernames, entry => entry.isActive).username ?? profile.username
     return username == nil ? "" : "@" + username

@@ -7,6 +7,7 @@ import app
 import motion
 import text
 import ui
+import "telegram:starbadge"
 
 state locale = nil from app.locale()
 state bar = [
@@ -195,14 +196,11 @@ let storyInputPendingStars = "#ffac04ff"
 let storyInputNoStars = ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "count": ["on": false, "text": "", "w": 0, "bg": ""]]
 let storyInputNoPaid = ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]
 
-func storyInputStarTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20"
-    : amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
-
 func storyInputAmountText(amount) = formatCompactNumber(amount) ?? str(amount)
 
 func storyInputPriceBadge(amount) {
     let label = storyInputAmountText(amount)
-    return [...storyInputNoStars, "on": true, "h": 40, "bg": storyInputStarTier(amount), "text": label,
+    return [...storyInputNoStars, "on": true, "h": 40, "bg": amountTier(amount), "text": label,
         "w": max(40, text.measure(label, storyInputStarFont)[0] + 19 + storyInputIcon("starSmall").w)]
 }
 

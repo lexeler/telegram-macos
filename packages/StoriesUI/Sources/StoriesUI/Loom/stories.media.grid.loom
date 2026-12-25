@@ -14,6 +14,7 @@ import dates from "telegram:dates"
 import stories
 import storyGrid
 import ui
+import "./stories.spoken.loom"
 
 state session = ""
 state width = 600
@@ -209,9 +210,6 @@ on press(item) {
     }
 }
 
-func spokenValue(story) = story.seenCount == nil ? (spokenDuration(story) ?? "")
-    : (spokenDuration(story) == nil ? "" : spokenDuration(story) + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
-
 component Duration(item) {
     StoryGridDuration(text: durationText(item), live: item.streamable)
 }
@@ -251,7 +249,7 @@ component Tile(item, corners, g) {
             BusyIndicator(variant: .thumbnail).alignSelf(.center).id("busy." + item.id)
         }
     }.frame(width: g.tileWidth, height: g.tileHeight).pressOpacity(1).busy(pending)
-        .accessibility(l10n("VoiceOver.Common.Story") + ", " + dates.fullDate(item.timestamp), role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item))
+        .accessibility(l10n("VoiceOver.Common.Story") + ", " + dates.fullDate(item.timestamp), role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item, spokenDuration(item)))
         .onTap { emit("press", item) }
         .onMenu { if mutation == nil && data.isMy && !data.selecting { storyGrid.perform(["action": "storyMenu", "key": item.id]) } }
         .id(item.id)

@@ -24,6 +24,7 @@ import "./settings.search.text.loom"
 import haptic
 import app
 import theme
+import "telegram:avatar"
 
 state data = ["ready": false] from settingsRoot.state()
 state expandedPreferences = false
@@ -101,8 +102,6 @@ func statusImage(peer, big) {
     let gift = peer.emojiStatusGiftId == nil ? "" : "-gift-\(peer.emojiStatusGiftId)-\(peer.emojiStatusGiftColor ?? "")"
     return peer.statusKey == nil ? peer.mark : "settingsRootStatus:\(peer.statusKey):\(big ? 1 : 0):\(data.g):\(flags):\(emoji)\(gift)"
 }
-
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 
 func shownPhone(phone) {
     let formatted = phone == "" ? "" : app.formatPhone(phone) ?? ""

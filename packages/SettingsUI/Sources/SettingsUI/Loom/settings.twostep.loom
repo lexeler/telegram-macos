@@ -14,6 +14,7 @@ import ui
 import text
 import time
 import account
+import "./settings.twostep.shared.loom"
 
 state mode = "access"
 state config = ["set": nil, "resetAt": 0]
@@ -29,7 +30,6 @@ state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": true]
 state now = 0 from time.now(1000, config.resetAt > floor(now))
 
-func notSet() = ["ready": true, "set": false, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
 func passwordSet(email) = ["ready": true, "set": true, "hint": "", "hasRecoveryEmail": email, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
 func manage(email, isPending, pattern, length, secure) = ["mode": "manage", "emailSet": email, "pending": isPending, "pendingPattern": pattern, "pendingCodeLength": length, "hasSecureValues": secure]
 func entry(m, s) = ["mode": m, "stage": s, "change": emailSet, "codeLength": pendingCodeLength, "pattern": pendingPattern, "hasSecureValues": hasSecureValues]

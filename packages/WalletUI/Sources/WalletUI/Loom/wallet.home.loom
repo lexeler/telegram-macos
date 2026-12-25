@@ -35,6 +35,7 @@ import "./wallet.collectible.tile.loom"
 import "./wallet.sticker.rules.loom"
 import "./wallet.transfer.motion.loom"
 import motion
+import "telegram:avatar"
 
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state platform = ["arch": "arm64"] from app.info()
@@ -109,7 +110,6 @@ state gramTipShown = false
 state gramTipDelay = nil
 state gramTipDismissal = nil
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func gramTipEligible() = home.ready && gramTipReady && gramTipVisibleIcon && gramTipAddress != ""
 
 func requestGramTip() {

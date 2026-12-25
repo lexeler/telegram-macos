@@ -13,6 +13,7 @@ import ui
 import text
 import account
 import "./settings.date-format.loom"
+import "./settings.twostep.shared.loom"
 
 state pattern = ""
 state code = ""
@@ -21,7 +22,6 @@ state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": false]
 
 func doneBar() = ["title": "Navigation.Done", "enabled": code != "", "loading": checking, "hidden": false]
-func notSet() = ["ready": true, "set": false, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
 
 on appear() { bar = doneBar() }
 

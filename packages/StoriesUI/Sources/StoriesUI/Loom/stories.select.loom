@@ -15,6 +15,7 @@ import app
 import format
 import stories
 import ui
+import "./stories.spoken.loom"
 
 state source = ""
 state backingScale = 2
@@ -86,8 +87,6 @@ on scrollEnd() {
 func viewsText(count) = count == nil ? "" : (formatCompactNumber(count) ?? "")
 
 func spokenDuration(story) = story.duration == nil || story.duration < 1 ? nil : formatDuration(floor(story.duration), "full")
-func spokenValue(story) = story.seenCount == nil ? (spokenDuration(story) ?? "")
-    : (spokenDuration(story) == nil ? "" : spokenDuration(story) + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
 
 component SelectStoryTile(story, smoothText, tileWidth, tileHeight, storyLabel) {
     ZStack(alignment: .topLeading) {
@@ -111,7 +110,7 @@ component SelectStoryTile(story, smoothText, tileWidth, tileHeight, storyLabel) 
         Checkbox(selected: isSelected(story.id), selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected", role: "none")
             .margin(top: 5, trailing: 5).alignSelf(.topTrailing).id("select.\(story.id)")
     }.frame(width: tileWidth, height: tileHeight).id(story.id).pressOpacity(1)
-        .accessibility(storyLabel + app.fullDate(story.timestamp), role: "button", value: spokenValue(story), selected: isSelected(story.id))
+        .accessibility(storyLabel + app.fullDate(story.timestamp), role: "button", value: spokenValue(story, spokenDuration(story)), selected: isSelected(story.id))
         .onTap { emit("toggle", story.id) }
 }
 

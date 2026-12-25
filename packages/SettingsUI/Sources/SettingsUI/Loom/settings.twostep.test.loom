@@ -12,3 +12,9 @@ test "a forgotten password still uses the recovery email" {
     expectCall("account.twoStepRecoveryCode", count: 1)
     expectCall("account.twoStepReset", count: 0)
 }
+
+test "no password set is a ready configuration with nothing pending" {
+    expect(notSet().ready == true && notSet().set == false && notSet().hint == "")
+    expect(notSet().hasRecoveryEmail == false && notSet().hasSecureValues == false && notSet().resetAt == 0)
+    expect(notSet().pending == false && notSet().pendingPattern == "" && notSet().pendingCodeLength == 0)
+}

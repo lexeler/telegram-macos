@@ -14,6 +14,7 @@ import "telegram:giftcard"
 import "./settings.color.shared.loom"
 import "./settings.selectcolor.purchase.shared.loom"
 import "./settings.peer-title.shared.loom"
+import "telegram:avatar"
 
 state screenWidth = 600
 state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
@@ -54,7 +55,6 @@ state data = [
 ] from selectColor.state()
 state beforeGift = nil
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func previewSample() = [
     "first": l10n("SelectColor.Message1"),
     "second": l10n("SelectColor.Message2"),

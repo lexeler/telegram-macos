@@ -29,6 +29,7 @@ import gifts
 import "./wallet.gram-format.loom"
 import "./wallet.gift-deposit-width.loom"
 import "./wallet.error.text.loom"
+import "telegram:avatar"
 
 state deposit = nil
 state appearance = ["dark": false, "monochrome": false] from app.theme()
@@ -43,7 +44,6 @@ state moving = false
 state closable = true
 state button = ["loading": false]
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func depositProfileName(name) = name == "" ? l10n("AccountSettings.MyProfile") : name
 func depositPhone(number) = number == "" ? "" : "+" + number
 
