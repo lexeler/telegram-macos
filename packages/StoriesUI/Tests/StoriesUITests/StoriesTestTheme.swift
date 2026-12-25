@@ -1,6 +1,7 @@
 import ColorPalette
 import Colors
 import Foundation
+import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import TelegramTheme
@@ -8,6 +9,7 @@ import ThemeSettings
 
 enum StoriesTestTheme {
     private static let installed: Void = {
+        Hosts.prepare()
         let pixels = PlatformPixels(premultipliedRGBA: Data((0 ..< 24 * 24).flatMap { _ in [0, 0, 0, 255] as [UInt8] }))
         let image = LoomImage(PlatformImage(width: 24, height: 24, pixels: pixels)!.cgImage!, size: CGSize(width: 24, height: 24))
         TelegramThemeHooks.install(TelegramThemeHooks(

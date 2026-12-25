@@ -38,7 +38,7 @@ let screenPackages = [
     "LottiePlayer", "TelegramMediaImages", "TelegramMedia", "ChatCore", "ChatModeTypes", "ChatHistoryModel", "TelegramCallsCore",
 ]
 let macOnlyScreenTests = [
-    "StoriesMacTestSupport.swift", "StoryCaptionAccessibilityTests.swift", "StoryCreationActionsTests.swift", "StoryMorphTests.swift", "StorySharingTests.swift", "StoryViewerLoomMenusTests.swift",
+    "StoriesMacTestSupport.swift", "StoryCaptionAccessibilityTests.swift", "StoryMorphTests.swift", "StorySharingTests.swift", "StoryViewerLoomMenusTests.swift",
     "StoryViewerScrollTests.swift", "StoryViewerWiringTests.swift", "StoryVolumeLoomMenuTests.swift",
 ]
 let systemPackages: [Package.Dependency] = portableOnly
