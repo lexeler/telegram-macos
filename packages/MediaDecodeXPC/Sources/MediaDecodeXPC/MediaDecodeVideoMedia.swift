@@ -27,7 +27,13 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
     public func makeFrameReader(path: String, pathExtension _: String, targetFps: Int,
                                 openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? {
         guard targetFps > 0, let cursor = open(path, openByteSource), cursor.info.durationSeconds > 0 else { return nil }
-        return MediaDecodeVideoFrameReader(cursor, targetFps: targetFps)
+        let info = cursor.info
+        return SteppedVideoFrameReader(duration: info.durationSeconds, frameRate: info.frameRate, targetFps: targetFps,
+                                       rewind: { PlatformVideoTime(ticks: 0, timescale: 1).map { cursor.seek(to: $0) } ?? false },
+                                       next: {
+                                           guard case let .next(shot) = cursor.read() else { return nil }
+                                           return { MediaDecodeVideoMedia.image(shot.frame, info, maximumSize: .zero) }
+                                       })
     }
 
     public func makeFrameWriter(url _: URL, size _: CGSize, fps _: Int) -> PlatformVideoFrameWriter? { nil }
@@ -73,35 +79,6 @@ private final class MediaDecodeByteInput: MediaDecodeInputSource {
             guard length > 0 else { return reply(Data()) }
             reply(source.read(offset, length).flatMap { $0.count <= length ? $0 : nil })
         }
-    }
-}
-
-private final class MediaDecodeVideoFrameReader: PlatformVideoFrameReader {
-    let frameCount: Int
-    private let cursor: MediaDecodeCursor
-    private let rate: Double
-    private let targetFps: Int
-    private var position = -1
-    private var current: PlatformImage?
-
-    init(_ cursor: MediaDecodeCursor, targetFps: Int) {
-        (self.cursor, self.targetFps) = (cursor, targetFps)
-        rate = cursor.info.frameRate > 0 ? cursor.info.frameRate : Double(targetFps)
-        frameCount = max(1, Int(min(cursor.info.durationSeconds * Double(targetFps), Double(Int32.max))))
-    }
-
-    func image(at index: Int) -> PlatformImage? {
-        let target = Int(Double(index) * rate / Double(targetFps))
-        if target < position {
-            guard let start = PlatformVideoTime(ticks: 0, timescale: 1), cursor.seek(to: start) else { return nil }
-            position = -1
-        }
-        var latest: MediaDecodeVideoFrame?
-        while position < target, case let .next(shot) = cursor.read() {
-            (position, latest) = (position + 1, shot.frame)
-        }
-        if let latest { current = MediaDecodeVideoMedia.image(latest, cursor.info, maximumSize: .zero) }
-        return current
     }
 }
 #endif

@@ -47,33 +47,17 @@ private func makeVideoAsset(path: String, pathExtension: String, openByteSource:
     return AssetFile(url: url, loader: loader).urlAsset
 }
 
-private final class MacVideoFrameReader: PlatformVideoFrameReader {
+private final class MacVideoFrames {
     private let asset: AVURLAsset
     private var reader: AVAssetReader?
     private var output: AVAssetReaderTrackOutput?
-    private var position: Int = -1
-    private var current: PlatformImage?
-    private let fps: Double
-    private let targetFps: Int
-    let frameCount: Int
 
-    init?(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) {
-        guard targetFps > 0 else { return nil }
-        self.asset = makeVideoAsset(path: path, pathExtension: pathExtension, openByteSource: openByteSource)
-        guard let track = asset.tracks(withMediaType: .video).first, asset.duration.seconds > 0 else {
-            return nil
-        }
-        let nominal = Double(track.nominalFrameRate)
-        self.fps = nominal > 0 ? nominal : Double(targetFps)
-        self.targetFps = targetFps
-        self.frameCount = max(1, Int(asset.duration.seconds * Double(targetFps)))
-    }
+    init(_ asset: AVURLAsset) { self.asset = asset }
 
-    private func restart() {
+    func restart() {
         reader?.cancelReading()
         reader = nil
         output = nil
-        position = -1
         guard let track = asset.tracks(withMediaType: .video).first, let reader = try? AVAssetReader(asset: asset) else {
             return
         }
@@ -86,19 +70,10 @@ private final class MacVideoFrameReader: PlatformVideoFrameReader {
         self.output = output
     }
 
-    func image(at index: Int) -> PlatformImage? {
-        let target = Int(Double(index) * fps / Double(targetFps))
-        if target < position || output == nil {
-            restart()
-        }
-        while position < target, let output {
-            guard let sample = output.copyNextSampleBuffer() else { break }
-            position += 1
-            if position == target, let buffer = CMSampleBufferGetImageBuffer(sample) {
-                current = PlatformImage(videoFrame: buffer)
-            }
-        }
-        return current
+    func next() -> (() -> PlatformImage?)? {
+        if output == nil { restart() }
+        guard let sample = output?.copyNextSampleBuffer() else { return nil }
+        return { CMSampleBufferGetImageBuffer(sample).flatMap { PlatformImage(videoFrame: $0) } }
     }
 
     deinit {
@@ -193,7 +168,16 @@ final class MacVideoMedia: PlatformVideoMedia {
     }
 
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? {
-        MacVideoFrameReader(path: path, pathExtension: pathExtension, targetFps: targetFps, openByteSource: openByteSource)
+        guard targetFps > 0 else { return nil }
+        let asset = makeVideoAsset(path: path, pathExtension: pathExtension, openByteSource: openByteSource)
+        guard let track = asset.tracks(withMediaType: .video).first, asset.duration.seconds > 0 else { return nil }
+        let frames = MacVideoFrames(asset)
+        return SteppedVideoFrameReader(duration: asset.duration.seconds, frameRate: Double(track.nominalFrameRate), targetFps: targetFps,
+                                       rewind: {
+                                           frames.restart()
+                                           return true
+                                       },
+                                       next: { frames.next() })
     }
 
     func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
