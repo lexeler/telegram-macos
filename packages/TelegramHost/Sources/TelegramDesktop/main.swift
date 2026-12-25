@@ -45,7 +45,7 @@ do {
     #else
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
-    let program = try LoomHostProgram(arguments, size: TelegramStart.size)
+    let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
     let start: TelegramStart
     do {
         start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
