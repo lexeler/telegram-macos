@@ -35,7 +35,7 @@ public final class TelegramStart {
     private let folder: URL
     private let warn: (String) -> Void
     private let language: AppLanguage
-    private let shared: StartShared
+    let shared: StartShared
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
     private let settings = StartSettings()
@@ -92,6 +92,9 @@ public final class TelegramStart {
         window.root.addSubview(navigation.view)
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
+        shared.showUpgrade = { [window] progress, running in
+            if running { DatabaseUpgradeOverlay.show(progress, in: window) } else { DatabaseUpgradeOverlay.existing(in: window)?.dismiss() }
+        }
         shared.observeSettings()
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark)
@@ -113,6 +116,7 @@ public final class TelegramStart {
     public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil) {
         let accounts = shared.openAccounts!
         presence = AccountPresence(accounts)
+        subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [window] _ in DatabaseUpgradeOverlay.existing(in: window)?.dismiss() }))
         subscriptions.add(accounts.signIns.start(next: { [weak self] request in
             self?.show(request)
             #if DEBUG

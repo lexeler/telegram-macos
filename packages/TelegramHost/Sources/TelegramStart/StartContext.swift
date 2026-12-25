@@ -17,6 +17,7 @@ import TelegramUtils
 final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
     let appEncryptionValue: AppEncryptionParameters
     let hasActiveCall = false
+    var showUpgrade: (Float, Bool) -> Void = { _, _ in }
     private let lock: PlatformFileLock
     private let listener: AnyObject?
     let systemProxy: SystemProxyFollower

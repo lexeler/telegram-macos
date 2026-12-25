@@ -40,7 +40,7 @@ enum StartAccounts {
                           beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptsDatabase: true)
         }
         let shared = StartShared(accountManager: manager, key: key, lock: lock, listener: listener, systemProxy: systemProxy)
-        shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
+        shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, upgrading: { [weak shared] in shared?.showUpgrade($0, $1) }, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
         return shared
