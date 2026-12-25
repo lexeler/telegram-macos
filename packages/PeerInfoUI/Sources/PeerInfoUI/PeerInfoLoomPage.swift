@@ -2,6 +2,7 @@ import Foundation
 import HostedRows
 import FoundationUtils
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import InputDataUI
 import TelegramContext
@@ -694,20 +695,20 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             return view
         }
         view.onHostSecondaryPointer = { [weak self] event, _ in
-            guard let self, self.takesClaim(event) else { return false }
+            guard let self, let event = event.platformEvent, self.takesClaim(event) else { return false }
             _ = self.showCardMenu(event, control: false)
             return true
         }
         view.onHostPrimaryPointer = { [weak self] event, _ in
-            guard let self else { return false }
-            if event.type == .leftMouseDown {
+            guard let self, let event = event.platformEvent else { return false }
+            if event.kind == .mouseDown {
                 guard self.takesClaim(event) else { return false }
                 self.swallowsPress = true
                 _ = self.showCardMenu(event, control: true)
                 return true
             }
             guard self.swallowsPress else { return false }
-            if event.type == .leftMouseUp { self.swallowsPress = false }
+            if event.kind == .mouseUp { self.swallowsPress = false }
             return true
         }
         view.onUnconsumedScrollWheel = { [weak self] event in
@@ -1214,7 +1215,8 @@ extension PeerInfoLoomPage {
         let items = LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
             if let selected, interactions?.copy?() != true { Platform.current.pasteboard.copy(selected) }
         }
-        LoomMenuHost.present(items, event: request.event, for: view)
+        guard let event = request.event.platformEvent else { return false }
+        LoomMenuHost.present(items, event: event, for: view)
         return true
     }
 

@@ -850,7 +850,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     private func showMyStoriesMenu() -> Bool {
-        guard let stories = myStoriesController, let event = Platform.current.input.nativeEvent, let anchor = screenProvider()?.navigationBarSurface ?? event.window?.contentView else { return false }
+        guard let stories = myStoriesController, let event = Platform.current.input.currentEvent, let anchor = screenProvider()?.navigationBarSurface ?? event.hostWindow?.contentHost else { return false }
         LoomMenuHost.present(PeerMediaMyStories.menu(for: stories), event: event, for: anchor)
         return true
     }
