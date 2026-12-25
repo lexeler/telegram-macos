@@ -25,6 +25,7 @@ let package = Package(
         .library(name: "TelegramCoreBackend", targets: ["TelegramCoreBackend"]),
         .library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"]),
         .library(name: "TelegramScreenBackend", targets: ["TelegramScreenBackend"]),
+        .library(name: "TelegramWalletBackend", targets: ["TelegramWalletBackend"]),
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -55,23 +56,30 @@ let package = Package(
         ),
         .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
         .target(
+            name: "TelegramWalletBackend",
+            dependencies: [
+                "TelegramEngineBackend",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "WalletContext", package: "WalletContext"),
+            ]
+        ),
+        .target(
             name: "TelegramCoreBackend",
             dependencies: [
                 "TelegramEngineBackend",
                 "TelegramScreenBackend",
+                "TelegramWalletBackend",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "WalletContext", package: "WalletContext"),
             ]
         ),
         .testTarget(
@@ -101,6 +109,8 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
     ]
 #if os(Linux)
 let securityKeys: [Target.Dependency] = ["PlatformLinux", "SecurityKeyFixtures"].map { .product(name: $0, package: "PlatformServices") }
+#elseif os(Windows)
+let securityKeys: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 #else
 let securityKeys: [Target.Dependency] = []
 #endif
@@ -122,4 +132,13 @@ if portableOnly {
             + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
             + ["InAppSettings", "Strings", "ThemeSettings"].map { .product(name: $0, package: $0) }),
     ]
+    if String(decoding: FileManager.default.contents(atPath: engine + "/Package.swift") ?? Data(), as: UTF8.self).contains("let hasWalletEngine = true") {
+        let walletDependencies = portableDependencies + ["PasscodeCore", "WalletContext"].map { .product(name: $0, package: "TelegramEngine") }
+            + [.product(name: "TelegramUtils", package: "TelegramUtils")]
+        package.products.append(.library(name: "TelegramWalletBackend", targets: ["TelegramWalletBackend"]))
+        package.targets += [
+            .target(name: "TelegramWalletBackend", dependencies: ["TelegramEngineBackend"] + walletDependencies),
+            .testTarget(name: "TelegramWalletBackendTests", dependencies: ["TelegramWalletBackend", .product(name: "EncryptionProvider", package: "TelegramEngine")] + walletDependencies),
+        ]
+    }
 }
