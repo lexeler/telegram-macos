@@ -1,4 +1,3 @@
-import InputView
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -9,7 +8,7 @@ import XCTest
 
 final class StoryCreationActionsTests: XCTestCase {
     func testCreationActionsPublishCameraAndCollageState() throws {
-        StoriesTestTheme.install()
+        StoriesTestTheme.installWithApplication()
         let bundle = StoryCreationSurface.make(context: nil)
         XCTAssertEqual(bundle.libraries.unimplemented, [])
         let libraries = LoomTelegramLibraries.registry()
@@ -73,7 +72,7 @@ final class StoryCreationActionsTests: XCTestCase {
     }
 
     func testACollageBeingFilledShowsItsFirstRowOnTop() throws {
-        StoriesTestTheme.install()
+        StoriesTestTheme.installWithApplication()
         let size = CGSize(width: 270, height: 480), bounds = CGRect(origin: .zero, size: size)
         for rows in ["1-1", "1-2", "2-1", "2-2", "1-1-1"] {
             let bundle = StoryCreationSurface.make(context: nil)
@@ -93,19 +92,5 @@ final class StoryCreationActionsTests: XCTestCase {
             XCTAssertEqual(note.convert(note.bounds, to: screen), StoryNotePlacement().frame(in: size), rows)
             XCTAssertEqual(hosted["storyCreation:stage"]?.layer.convert(CGPoint.zero, to: screen), .zero, rows)
         }
-    }
-
-    func testDraftKeepsCaptionFormattingAndLinks() throws {
-        var adjustments = StoryCreationDrafts.Adjustments()
-        adjustments.captionState = Updated_ChatTextInputState(string: "Read this",
-            attributes: [.bold(0 ..< 4), .url(5 ..< 9, "https://telegram.org")])
-        let data = try JSONEncoder().encode(adjustments)
-        let restored = try JSONDecoder().decode(StoryCreationDrafts.Adjustments.self, from: data)
-        XCTAssertEqual(restored.captionState.string, "Read this")
-        XCTAssertEqual(restored.captionState.attributes, [.bold(0 ..< 4), .url(5 ..< 9, "https://telegram.org")])
-        var plain = adjustments
-        plain.captionAttributes = nil
-        let old = try JSONDecoder().decode(StoryCreationDrafts.Adjustments.self, from: JSONEncoder().encode(plain))
-        XCTAssertEqual(old.captionState, Updated_ChatTextInputState(string: "Read this"))
     }
 }

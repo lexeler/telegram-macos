@@ -62,6 +62,7 @@
     "RichTextEditorViews",
     "SharedCore",
     "StatisticsUI",
+    "StoriesUI",
     "TelegramCallsCore",
     "TelegramContext",
     "TelegramHelpers",
