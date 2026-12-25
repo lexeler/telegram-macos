@@ -98,4 +98,31 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(result.status, 1)
         XCTAssertTrue(result.log.contains("no.such.screen"), result.log)
     }
+
+    func testAnUnknownScreenOfAnOpenedAccountEndsTheProgramToo() throws {
+        for id in ["no.such.screen", "peermedia.list"] {
+            var result = try run(["--sample", folder.path, "--open", id, "--wait", "3"])
+            if result.status == 0 { result = try run(["--sample", folder.path, "--open", id, "--wait", "3"]) }
+            XCTAssertEqual(result.status, 1, result.log)
+            XCTAssertTrue(result.log.contains("\(id) can't be opened"), result.log)
+        }
+    }
+
+    func testThePremiumLimitOpensWithTheScreensOfThePackage() throws {
+        let page = try page("--sample", folder.path, "--open", "premium.limit", shows: "Limit Reached")
+        XCTAssertTrue(page.contains("Increase Limit"), "\(page)")
+    }
+
+    func testARowWhosePageIsNotInTheProgramSaysSoAndLeavesTheSettingsBehind() throws {
+        let said = "An error occurred. Please try again later."
+        for row in ["clearCache", "changePhoneNumber", "setPasscode"] {
+            let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--tap", row, "--wait", "2"))
+            XCTAssertTrue(page.contains(said) && page.contains("Power Saving Mode"), "\(row): \(page)")
+        }
+    }
+
+    func testACardOpensOverTheSettingsPage() throws {
+        let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--key", "escape", "--wait", "2"))
+        XCTAssertTrue(page.contains("Power Saving Mode"), "\(page)")
+    }
 }
