@@ -36,7 +36,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + (full ? [
-        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) } : []) + (portableOnly ? [] : [
         .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
     ]),
@@ -51,6 +51,7 @@ let package = Package(
         .target(
             name: "PeerInfoUI",
             dependencies: [
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),

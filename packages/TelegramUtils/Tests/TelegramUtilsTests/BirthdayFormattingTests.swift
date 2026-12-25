@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import TelegramCore
 @testable import TelegramUtils
 import XCTest
@@ -10,7 +11,7 @@ final class BirthdayFormattingTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
         let reference = DateFormatter()
-        reference.locale = .current
+        reference.locale = SystemLanguage.formats
         reference.calendar = calendar
         reference.timeZone = calendar.timeZone
         reference.dateStyle = .medium
@@ -20,7 +21,7 @@ final class BirthdayFormattingTests: XCTestCase {
         let leapDay = try XCTUnwrap(calendar.date(from: DateComponents(year: 2000, month: 2, day: 29)))
         let expectedDay = reference.string(from: leapDay)
 
-        for zone in ["UTC", "Asia/Kathmandu", "Pacific/Apia", "Pacific/Kiritimati", "America/Los_Angeles"] {
+        for zone in ["UTC", "Pacific/Chatham", "Pacific/Apia", "Pacific/Kiritimati", "America/Los_Angeles"] {
             NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
             XCTAssertEqual(formatBirthdayToString(day: 30, month: 12, year: 2011), expectedDate, zone)
             XCTAssertEqual(formatBirthdayToString(day: 29, month: 2, year: nil), expectedDay, zone)
