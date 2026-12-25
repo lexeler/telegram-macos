@@ -1,0 +1,228 @@
+From 28cb74cc012f9ea548203d509c33f544882ebdb6 Mon Sep 17 00:00:00 2001
+From: lexeler <114281916+lexeler@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 13:02:15 +0000
+Subject: [PATCH] Windows: processor time of a thread, search in bytes and a
+ short sleep without POSIX calls
+
+MainTimeMeter and QuickJSContext take the processor time of the thread from GetThreadTimes (the meter used the wall clock there, so its 40 ms/s rule counted a stalled thread).
+memmem becomes findBytes (memchr and memcmp where libc has no memmem). usleep becomes Thread.sleep.
+A small test target runs without an engine, so it runs on Windows.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ Package.swift                                 |  7 +++
+ .../WidgetSandbox/ElementBatchFastPath.swift  |  2 +-
+ .../ios/Sources/WidgetSandbox/FindBytes.swift | 26 +++++++++++
+ .../Sources/WidgetSandbox/IconExpansion.swift |  2 +-
+ .../Sources/WidgetSandbox/MainTimeMeter.swift | 12 ++++-
+ .../WidgetSandbox/QuickJSContext.swift        |  4 ++
+ .../WidgetSandbox/WidgetShellPool.swift       |  2 +-
+ .../FindBytesTests.swift                      | 44 +++++++++++++++++++
+ 8 files changed, 95 insertions(+), 4 deletions(-)
+ create mode 100644 packages/ios/Sources/WidgetSandbox/FindBytes.swift
+ create mode 100644 packages/ios/Tests/WidgetSandboxPlatformTests/FindBytesTests.swift
+
+diff --git a/Package.swift b/Package.swift
+index 6d61441..770be25 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -72,6 +72,8 @@ let package = Package(
+             dependencies: ["WidgetSandbox", "WidgetSandboxResources"] + novaDependencies,
+             path: "packages/ios/Sources/WidgetSandboxNova"
+         ),
++        // What every system has to do the same, without an engine: runs where Nova is not built, such as Windows.
++        .testTarget(name: "WidgetSandboxPlatformTests", dependencies: ["WidgetSandbox"], path: "packages/ios/Tests/WidgetSandboxPlatformTests"),
+         .testTarget(
+             name: "WidgetSandboxTests",
+             dependencies: ["WidgetSandbox", "WidgetSandboxNova"],
+@@ -82,6 +84,11 @@ let package = Package(
+     ]
+ )
+ 
++#if os(Windows)
++// The engine tests need Nova, which is not built there yet.
++package.targets.removeAll { $0.name == "WidgetSandboxTests" }
++#endif
++
+ if optimizesDebug {
+     for target in package.targets where target.type == .regular {
+         target.swiftSettings = (target.swiftSettings ?? []) + [.unsafeFlags(["-O"], .when(configuration: .debug))]
+diff --git a/packages/ios/Sources/WidgetSandbox/ElementBatchFastPath.swift b/packages/ios/Sources/WidgetSandbox/ElementBatchFastPath.swift
+index d614439..1443cda 100644
+--- a/packages/ios/Sources/WidgetSandbox/ElementBatchFastPath.swift
++++ b/packages/ios/Sources/WidgetSandbox/ElementBatchFastPath.swift
+@@ -329,7 +329,7 @@ struct MixedStyleBatch {
+     private static func containsStyleOp(_ b: UnsafeBufferPointer<UInt8>) -> Bool {
+         let needle: StaticString = "{\"op\":\"style\",\"id\":"
+         guard let base = b.baseAddress else { return false }
+-        return memmem(base, b.count, needle.utf8Start, needle.utf8CodeUnitCount) != nil
++        return findBytes(base, b.count, needle.utf8Start, needle.utf8CodeUnitCount) != nil
+     }
+ 
+     func patch(_ output: String) -> String? {
+diff --git a/packages/ios/Sources/WidgetSandbox/FindBytes.swift b/packages/ios/Sources/WidgetSandbox/FindBytes.swift
+new file mode 100644
+index 0000000..4c99771
+--- /dev/null
++++ b/packages/ios/Sources/WidgetSandbox/FindBytes.swift
+@@ -0,0 +1,26 @@
++import Foundation
++
++/// Where `needle` first lies in `haystack`, like C's `memmem`, which Windows does not have. Looks at no byte outside
++/// the two ranges and allocates nothing; an empty needle is found at the start.
++func findBytes(_ haystack: UnsafeRawPointer, _ count: Int, _ needle: UnsafeRawPointer, _ length: Int) -> UnsafeRawPointer? {
++    #if os(Windows)
++    return scanBytes(haystack, count, needle, length)
++    #else
++    return memmem(haystack, count, needle, length).map { UnsafeRawPointer($0) }
++    #endif
++}
++
++/// The search of `findBytes` on its own (compiled everywhere so that the tests check it on every system).
++func scanBytes(_ haystack: UnsafeRawPointer, _ count: Int, _ needle: UnsafeRawPointer, _ length: Int) -> UnsafeRawPointer? {
++    guard length > 0 else { return haystack }
++    guard count >= length else { return nil }
++    let first = Int32(needle.load(as: UInt8.self))
++    var start = haystack, left = count - length + 1
++    while left > 0, let found = memchr(start, first, left) {
++        let hit = UnsafeRawPointer(found)
++        if memcmp(hit, needle, length) == 0 { return hit }
++        left -= hit - start + 1
++        start = hit + 1
++    }
++    return nil
++}
+diff --git a/packages/ios/Sources/WidgetSandbox/IconExpansion.swift b/packages/ios/Sources/WidgetSandbox/IconExpansion.swift
+index feb9932..4680a81 100644
+--- a/packages/ios/Sources/WidgetSandbox/IconExpansion.swift
++++ b/packages/ios/Sources/WidgetSandbox/IconExpansion.swift
+@@ -267,7 +267,7 @@ final class IconExpansion {
+             var copied = 0
+             var from = 0
+             while from + width <= b.count, !budget.spent {
+-                guard let hit = marker.withUnsafeBufferPointer({ memmem(base + from, b.count - from, $0.baseAddress!, $0.count) }) else { break }
++                guard let hit = marker.withUnsafeBufferPointer({ findBytes(base + from, b.count - from, $0.baseAddress!, $0.count) }) else { break }
+                 let at = base.distance(to: hit.assumingMemoryBound(to: UInt8.self))
+                 from = at + 1
+                 guard at + width <= b.count, let index = Self.index(b, at + marker.count), index < urls.count else { continue }
+diff --git a/packages/ios/Sources/WidgetSandbox/MainTimeMeter.swift b/packages/ios/Sources/WidgetSandbox/MainTimeMeter.swift
+index 619290a..36f64c1 100644
+--- a/packages/ios/Sources/WidgetSandbox/MainTimeMeter.swift
++++ b/packages/ios/Sources/WidgetSandbox/MainTimeMeter.swift
+@@ -2,6 +2,9 @@ import Foundation
+ #if canImport(QuartzCore)
+ import QuartzCore
+ #endif
++#if os(Windows)
++import WinSDK
++#endif
+ 
+ /// Main-thread CPU time spent on behalf of one widget (its renderer, engine and validator output). Every block a widget
+ /// runs on the main thread goes through `measure`, which charges the main thread's own CPU time for the block (so a
+@@ -65,7 +68,10 @@ public final class MainTimeMeter {
+         #if canImport(Darwin)
+         return TimeInterval(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000_000_000
+         #elseif os(Windows)
+-        return CACurrentMediaTime()
++        // The processor time of this thread (kernel and user, in 100 ns), not the wall clock: a stalled thread costs nothing, as elsewhere.
++        var created = FILETIME(), exited = FILETIME(), kernel = FILETIME(), user = FILETIME()
++        guard GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user) else { return CACurrentMediaTime() }
++        return TimeInterval(windowsTicks(kernel) + windowsTicks(user)) / 10_000_000
+         #else
+         var time = timespec()
+         clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+@@ -73,6 +79,10 @@ public final class MainTimeMeter {
+         #endif
+     }
+ 
++    #if os(Windows)
++    private static func windowsTicks(_ time: FILETIME) -> UInt64 { UInt64(time.dwHighDateTime) << 32 | UInt64(time.dwLowDateTime) }
++    #endif
++
+     /// Runs `body` on the main thread now and charges its main-thread CPU time to this widget.
+     public func measure(_ body: () -> Void) {
+         let started = MainTimeMeter.threadCPUTime()
+diff --git a/packages/ios/Sources/WidgetSandbox/QuickJSContext.swift b/packages/ios/Sources/WidgetSandbox/QuickJSContext.swift
+index 12ba695..32a0362 100644
+--- a/packages/ios/Sources/WidgetSandbox/QuickJSContext.swift
++++ b/packages/ios/Sources/WidgetSandbox/QuickJSContext.swift
+@@ -196,9 +196,13 @@ public final class QuickJSContext {
+ 
+     /// CPU time consumed by the calling thread, in seconds; unaffected by how busy the machine is.
+     public static func threadCPUTime() -> TimeInterval {
++        #if os(Windows)
++        return MainTimeMeter.threadCPUTime()
++        #else
+         var t = timespec()
+         clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+         return TimeInterval(t.tv_sec) + TimeInterval(t.tv_nsec) / 1e9
++        #endif
+     }
+ 
+     /// Interrupt deadline in `ProcessInfo.systemUptime` seconds; `.infinity` disables it.
+diff --git a/packages/ios/Sources/WidgetSandbox/WidgetShellPool.swift b/packages/ios/Sources/WidgetSandbox/WidgetShellPool.swift
+index 6fb6289..141b336 100644
+--- a/packages/ios/Sources/WidgetSandbox/WidgetShellPool.swift
++++ b/packages/ios/Sources/WidgetSandbox/WidgetShellPool.swift
+@@ -59,7 +59,7 @@ public final class WidgetShellPool {
+             if Thread.isMainThread || CACurrentMediaTime() >= deadline {
+                 return nil
+             }
+-            usleep(500)
++            Thread.sleep(forTimeInterval: 0.0005)
+         }
+     }
+ 
+diff --git a/packages/ios/Tests/WidgetSandboxPlatformTests/FindBytesTests.swift b/packages/ios/Tests/WidgetSandboxPlatformTests/FindBytesTests.swift
+new file mode 100644
+index 0000000..771948f
+--- /dev/null
++++ b/packages/ios/Tests/WidgetSandboxPlatformTests/FindBytesTests.swift
+@@ -0,0 +1,44 @@
++import XCTest
++@testable import WidgetSandbox
++
++final class FindBytesTests: XCTestCase {
++    private func index(_ hay: [UInt8], _ needle: [UInt8], search: (UnsafeRawPointer, Int, UnsafeRawPointer, Int) -> UnsafeRawPointer?) -> Int? {
++        hay.withUnsafeBytes { h in needle.withUnsafeBytes { n in
++            search(h.baseAddress ?? UnsafeRawPointer(bitPattern: 1)!, hay.count, n.baseAddress ?? UnsafeRawPointer(bitPattern: 1)!, needle.count).map { $0 - h.baseAddress! }
++        } }
++    }
++
++    private func brute(_ hay: [UInt8], _ needle: [UInt8]) -> Int? {
++        guard needle.count > 0 else { return 0 }
++        guard hay.count >= needle.count else { return nil }
++        return (0 ... hay.count - needle.count).first { Array(hay[$0 ..< $0 + needle.count]) == needle }
++    }
++
++    func testTheSearchFindsTheFirstPlaceAndOnlyWhatIsThere() {
++        var generator = SystemRandomNumberGenerator()
++        for _ in 0 ..< 3000 {
++            let hay = (0 ..< Int.random(in: 0 ... 40, using: &generator)).map { _ in UInt8.random(in: 0 ... 3, using: &generator) }
++            let needle = (0 ..< Int.random(in: 0 ... 5, using: &generator)).map { _ in UInt8.random(in: 0 ... 3, using: &generator) }
++            let expected = brute(hay, needle)
++            XCTAssertEqual(index(hay, needle, search: scanBytes), expected, "\(hay) \(needle)")
++            XCTAssertEqual(index(hay, needle, search: findBytes), expected, "\(hay) \(needle)")
++        }
++    }
++
++    func testTheMarkersOfTheFastPathsAreFound() {
++        let text = Array(#"[{"op":"add"},{"op":"style","id":7}]"#.utf8), marker = Array(#"{"op":"style","id":"#.utf8)
++        XCTAssertEqual(index(text, marker, search: findBytes), 14)
++        XCTAssertNil(index(Array(#"[{"op":"add"}]"#.utf8), marker, search: findBytes))
++    }
++
++    func testTheProcessorTimeOfAThreadGrowsOnlyWhileItWorks() {
++        let before = QuickJSContext.threadCPUTime()
++        Thread.sleep(forTimeInterval: 0.2)
++        XCTAssertLessThan(QuickJSContext.threadCPUTime() - before, 0.1, "sleeping is not work")
++        var sum = 0.0
++        let start = Date()
++        while Date().timeIntervalSince(start) < 0.2 { sum += sin(sum) + 1 }
++        XCTAssertGreaterThan(QuickJSContext.threadCPUTime() - before, 0.1)
++        XCTAssertGreaterThan(sum, 0)
++    }
++}
+-- 
+2.43.0
+
