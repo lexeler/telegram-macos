@@ -19,11 +19,12 @@ private func parseProfileDataFormat(_ value: String) -> Int? {
     return format
 }
 
-private func marker(in rootPath: String) -> URL { URL(fileURLWithPath: rootPath).appendingPathComponent(ProfileDataFormat.markerName, isDirectory: false) }
+private func profileDataFormatFile(_ rootPath: String) -> URL {
+    return URL(fileURLWithPath: rootPath, isDirectory: true).appendingPathComponent(ProfileDataFormat.markerName, isDirectory: false)
+}
 
 public func readProfileDataFormat(rootPath: String) -> Int? {
-    guard let file = Platform.current.regularFiles.readFile(marker(in: rootPath), maximumBytes: 64) else { return nil }
-    return String(bytes: file.bytes, encoding: .utf8).flatMap(parseProfileDataFormat)
+    return PlatformFiles.contents(profileDataFormatFile(rootPath), maximumLength: 64).flatMap { String(bytes: $0, encoding: .utf8) }.flatMap(parseProfileDataFormat)
 }
 
 public func profileDataAccess(rootPath: String, supported: Int = ProfileDataFormat.current) -> ProfileDataAccess {
@@ -37,39 +38,22 @@ public func recordProfileDataFormat(rootPath: String, format: Int = ProfileDataF
     guard format > 0 else {
         return false
     }
-    let isRecorded = { (readProfileDataFormat(rootPath: rootPath) ?? 0) >= format }
-    if isRecorded() {
+    if let current = readProfileDataFormat(rootPath: rootPath), current >= format {
         return true
     }
-    let files = Platform.current.regularFiles, path = marker(in: rootPath).path, staging = path + ".staging-" + UUID().uuidString
-    defer { files.removeFile(staging) }
-    guard FileManager.default.createFile(atPath: staging, contents: Data("\(format)\n".utf8), attributes: [.posixPermissions: 0o600]), writeToDisk(staging) else {
+    let file = profileDataFormatFile(rootPath)
+    let staging = URL(fileURLWithPath: file.path + ".staging-" + UUID().uuidString)
+    guard PlatformFiles.create(staging, with: [UInt8]("\(format)\n".utf8)) else {
         return false
     }
-    if isRecorded() {
+    if let current = readProfileDataFormat(rootPath: rootPath), current >= format {
+        PlatformFiles.remove(staging)
         return true
     }
-    guard files.moveFile(staging, replacing: path) else {
+    guard PlatformFiles.move(staging, over: file) else {
+        PlatformFiles.remove(staging)
         return false
     }
-    #if !os(Windows)
-    _ = writeToDisk(rootPath)
-    #endif
-    return isRecorded()
-}
-
-private func writeToDisk(_ path: String) -> Bool {
-    #if os(Windows)
-    guard let file = FileHandle(forWritingAtPath: path) else { return false }
-    defer { try? file.close() }
-    return (try? file.synchronize()) != nil
-    #else
-    let descriptor = open(path, O_RDONLY | O_CLOEXEC)
-    guard descriptor >= 0 else { return false }
-    defer { close(descriptor) }
-    #if canImport(Darwin)
-    if fcntl(descriptor, F_FULLFSYNC) == 0 { return true }
-    #endif
-    return fsync(descriptor) == 0
-    #endif
+    _ = PlatformFiles.synchronize(file.deletingLastPathComponent())
+    return (readProfileDataFormat(rootPath: rootPath) ?? 0) >= format
 }
