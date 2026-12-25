@@ -269,7 +269,7 @@ final class ScreensTests: XCTestCase {
     func testControlWClosesTheWindowAndWithoutATrayIconTheProgramEnds() throws {
         let process = Process()
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-        process.arguments = ["--root", folder.appendingPathComponent("root").path, "--day", "--open", "settings.general", "--wait", "3", "--key", "ctrl+w", "--wait", "300"]
+        process.arguments = ["--root", folder.appendingPathComponent("root").path, "--day", "--open", "settings.general", "--wait", "3", "--key", "ctrl+w", "--wait", "300", "--shot", folder.appendingPathComponent("shot.png").path]
         process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
         process.standardError = FileHandle.nullDevice
         let ended = DispatchSemaphore(value: 0)
