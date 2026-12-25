@@ -26,9 +26,9 @@ namespace {
 
 constexpr double MAXIMUM_WIDTH = 4096, MAXIMUM_HEIGHT = 16384, MAXIMUM_SCALE = 4, MAXIMUM_PLACE = 1 << 20;
 
-/// All widgets share one process of 1 GiB: beside the mapped fonts and one painter this is what their documents,
-/// canvases and pictures may take together.
-constexpr int64_t MAXIMUM_HEAP = int64_t(400) << 20;
+/// All widgets share one process of 1 GiB. The program itself maps about 270 MB of it and the fonts up to 192 MB; this is
+/// what the documents, canvases and pictures may hold together, and the rest is for the one call that runs.
+constexpr int64_t MAXIMUM_HEAP = int64_t(288) << 20;
 
 std::vector<widget_render*> widgets;
 

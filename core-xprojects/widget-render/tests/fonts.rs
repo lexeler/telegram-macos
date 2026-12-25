@@ -45,8 +45,9 @@ fn joined_letters_are_shaped_together() {
 fn a_message_out_of_bounds_never_reaches_the_renderer() {
     let mut host = host(1.0);
     let deep = format!(r#"{{"type":{}{}}}"#, "[".repeat(40), "]".repeat(40));
-    let many = format!(r#"{{"type":"ops","ops":[{}0]}}"#, "0,".repeat(1 << 21));
-    for message in ["", "[]", "7", "{", "{}x", r#"{"type":"query","qid":1e300}"#, r#"{"type":"anim","anims":[{"aid":4294967306}]}"#, r#"{"now":1e16}"#, &deep, &many] {
+    let many = format!(r#"{{"type":"ops","ops":[{}0]}}"#, "0,".repeat(1 << 19));
+    let long = format!(r#"{{"type":"{}"}}"#, "a".repeat(4 << 20));
+    for message in ["", "[]", "7", "{", "{}x", r#"{"type":"query","qid":1e300}"#, r#"{"type":"anim","anims":[{"aid":4294967306}]}"#, r#"{"now":1e16}"#, &deep, &many, &long] {
         assert!(host.pin_mut().receive(message.as_bytes()).is_err(), "{}", &message[..message.len().min(60)]);
     }
     assert!(host.pin_mut().receive(br#"{"type":"anim","now":1766636400000,"anims":[]}"#).is_ok());

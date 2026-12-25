@@ -4,9 +4,9 @@
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use std::{cell::Cell, fmt};
 
-pub const MAXIMUM_BYTES: usize = 33 << 20;
+pub const MAXIMUM_BYTES: usize = 4 << 20;
 pub const MAXIMUM_DEPTH: usize = 32;
-pub const MAXIMUM_VALUES: usize = 1 << 21;
+pub const MAXIMUM_VALUES: usize = 1 << 19;
 /// The renderer turns most numbers into an `int`.
 const MAXIMUM_NUMBER: f64 = i32::MAX as f64;
 /// Times are milliseconds, and may count from 1970.

@@ -17,7 +17,7 @@ const EMOJI: [&str; 5] = ["Noto Color Emoji", "Apple Color Emoji", "Twemoji", "J
 
 const MAXIMUM_FACES: usize = 2048;
 /// The mapped font files together: a mapping counts towards the memory a helper may have.
-const MAXIMUM_FONT_BYTES: u64 = 256 << 20;
+const MAXIMUM_FONT_BYTES: u64 = 192 << 20;
 const MAXIMUM_FONTS: usize = 4096;
 const MAXIMUM_SIZE: f32 = 4096.0;
 /// Longer text is measured in pieces, so one call never shapes more than this at once.
