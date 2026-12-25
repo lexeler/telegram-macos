@@ -5,7 +5,11 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+#if canImport(LoomAppKit)
+import LoomAppKit
+#endif
+import FoundationUtils
+import Colors
 @testable import PeerInfoUI
 
 final class PeerInfoEditPeerRowsTests: XCTestCase {

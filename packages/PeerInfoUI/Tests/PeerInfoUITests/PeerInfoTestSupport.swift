@@ -1,11 +1,17 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import BuildConfig
 import ColorPalette
 import HostedRows
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+#if canImport(LoomAppKit)
+import LoomAppKit
+#endif
+import FoundationUtils; import Colors
+import PlatformServices
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -97,10 +103,10 @@ enum PeerInfoEditPageRuntime {
 class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     var sharedContext: EntryTestContext { self }
     var account: Account { fatalError() }
-    private let testWindow: Window?
+    private let testWindow: PlatformWindow?
     private let fixturePeerId: PeerId?
     var hostWindow: PlatformWindow { testWindow! }
-    init(window: Window? = nil, fixturePeerId: PeerId? = nil) { self.testWindow = window; self.fixturePeerId = fixturePeerId }
+    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil) { self.testWindow = window; self.fixturePeerId = fixturePeerId }
     var engine: TelegramEngine { fatalError() }
     var peerId: PeerId { fixturePeerId! }
     var myPeer: Peer? { fatalError() }
@@ -172,5 +178,5 @@ class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     func dropCrossCall() { fatalError() }
     func endCurrentCall() -> Signal<Bool, NoError> { fatalError() }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { fatalError() }
-    func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) { fatalError() }
+    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { fatalError() }
 }

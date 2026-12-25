@@ -1,7 +1,11 @@
 import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+#if canImport(LoomAppKit)
+import LoomAppKit
+#endif
+import FoundationUtils
+import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramCore
