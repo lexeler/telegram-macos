@@ -3,6 +3,7 @@ import AvatarEditorUI
 import LoomCore
 import SettingsUI
 import SwiftSignalKit
+import TelegramContext
 import XCTest
 
 final class AvatarActionsWiringTests: XCTestCase {

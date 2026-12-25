@@ -12,6 +12,7 @@ import PlatformServices
 import Postbox
 import SettingsUI
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
