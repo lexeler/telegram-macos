@@ -98,6 +98,20 @@ private final class Screen: PlatformVideoSurface {
     func clear() { clears.change { $0 += 1 } }
 }
 
+private final class SlowScreen: PlatformVideoSurface {
+    let begun = DispatchSemaphore(value: 0), closed = DispatchSemaphore(value: 0)
+    let shown = Box(0), isInTime = Box(false)
+
+    func show(_ frame: PlatformVideoFrame) { shown.change { $0 += 1 } }
+    func clear() {}
+
+    func prepared(_ frame: PlatformVideoFrame) -> () -> Void {
+        begun.signal()
+        isInTime.change { $0 = closed.wait(timeout: .now() + 5) == .success }
+        return { self.show(frame) }
+    }
+}
+
 private final class Speaker {
     let audio = HeadlessAudio()
     let heard = Box(0)
@@ -312,5 +326,17 @@ final class PortableMoviePlaybackTests: XCTestCase {
         until { screen.shown.value.count > count + 3 }
         XCTAssertGreaterThan(screen.shown.value.count, count + 3)
         player.invalidate()
+    }
+
+    func testAFilmIsClosedWhileItsPictureIsStillMadeWithoutWaitingForIt() {
+        let movie = FakeMovie(), screen = SlowScreen(), player = PortableMediaPlayer(surface: screen, decoder: movie)
+        player.load(.url(URL(fileURLWithPath: "/film")))
+        XCTAssertEqual(screen.begun.wait(timeout: .now() + 5), .success)
+        player.clear()
+        screen.closed.signal()
+        until(10) { movie.readers.value == 0 }
+        XCTAssertEqual(movie.readers.value, 0)
+        XCTAssertTrue(screen.isInTime.value)
+        XCTAssertEqual(screen.shown.value, 0)
     }
 }

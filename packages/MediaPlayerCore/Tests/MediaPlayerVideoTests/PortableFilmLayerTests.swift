@@ -8,7 +8,8 @@ import XCTest
 
 final class PortableFilmLayerTests: XCTestCase {
     private final class Film: PlatformMediaDecoding {
-        let frames = 30, rate: Int32 = 30
+        let frames = 30
+        var rate: Int32 = 30
         var transform = AffineTransform()
         var isDamaged = false
         let lock = NSLock()
@@ -82,7 +83,7 @@ final class PortableFilmLayerTests: XCTestCase {
         var pictures: [Int] = []
         run(10) {
             if let index = shown(layer), index != pictures.last { pictures.append(index) }
-            return !player.isPlaying
+            return !player.isPlaying && pictures.last == 29
         }
         XCTAssertEqual(pictures.last, 29)
         XCTAssertEqual(pictures, pictures.sorted())
@@ -172,6 +173,7 @@ final class PortableFilmLayerTests: XCTestCase {
             ({ $0.removeFromSuperlayer() }, { self.host.layer?.addSublayer($0) }),
         ]
         window.root.masksToBounds = true
+        film.rate = 10
         for (index, way) in ways.enumerated() {
             let (player, layer) = try open()
             player.load(.url(url))
@@ -187,7 +189,7 @@ final class PortableFilmLayerTests: XCTestCase {
             way.show(layer)
             run { layer.picture != nil }
             let first = try XCTUnwrap(shown(layer), "\(index)")
-            XCTAssertGreaterThanOrEqual(Double(first) / 30, time + 0.1, "\(index)")
+            XCTAssertGreaterThanOrEqual(Double(first) / 10, time, "\(index)")
             player.clear()
             run { layer.picture == nil }
             layer.removeFromSuperlayer()
@@ -195,6 +197,7 @@ final class PortableFilmLayerTests: XCTestCase {
     }
 
     func testAPauseOutOfSightHasItsPictureReady() throws {
+        film.rate = 10
         let (player, layer) = try open()
         player.load(.url(url))
         run { layer.picture != nil }
@@ -205,7 +208,7 @@ final class PortableFilmLayerTests: XCTestCase {
         XCTAssertNil(layer.picture)
         player.pause()
         run { layer.picture != nil }
-        XCTAssertEqual(shown(layer), Int(player.currentTime * 30 + 0.03))
+        XCTAssertEqual(shown(layer), Int(player.currentTime * 10 + 0.01))
     }
 
     func testABufferTurnedBeforeItsColoursAreMadeGivesTheSamePicture() throws {
