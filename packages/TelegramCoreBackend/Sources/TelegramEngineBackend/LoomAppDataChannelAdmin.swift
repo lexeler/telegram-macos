@@ -54,19 +54,6 @@ final class LoomAppDataChannelAdminStore {
 }
 
 extension LoomAppDataAccountBackend {
-    static let channelAdminRightOrder: [(String, TelegramChatAdminRightsFlags)] = [
-        ("changeInfo", .canChangeInfo), ("postMessages", .canPostMessages), ("editMessages", .canEditMessages),
-        ("deleteMessages", .canDeleteMessages), ("banUsers", .canBanUsers), ("inviteUsers", .canInviteUsers),
-        ("pinMessages", .canPinMessages), ("addAdmins", .canAddAdmins), ("anonymous", .canBeAnonymous),
-        ("manageCalls", .canManageCalls), ("manageTopics", .canManageTopics), ("postStories", .canPostStories),
-        ("editStories", .canEditStories), ("deleteStories", .canDeleteStories), ("manageDirect", .canManageDirect),
-        ("manageRanks", .canManageRanks), ("manageLinkedPeers", .canManageLinkedPeers), ("manageWelcomeMessages", .canManageWelcomeMessages),
-    ]
-
-    static func channelAdminRightNames(_ flags: TelegramChatAdminRightsFlags?) -> Value {
-        flags.map { f in .list(channelAdminRightOrder.compactMap { f.contains($0.1) ? .string($0.0) : nil }) } ?? .null
-    }
-
     static func ownershipTransferErrorCode(_ error: ChatOwnershipTransferError) -> String {
         switch error {
         case .generic: "generic"
@@ -177,7 +164,7 @@ extension LoomAppDataAccountBackend {
                 }
                 creator = channel.flags.contains(.isCreator)
                 canAddAdmins = channel.hasPermission(.addAdmins)
-                mine = Self.channelAdminRightNames(channel.adminRights?.rights)
+                mine = AdminRight.value(of: channel.adminRights?.rights)
                 mask = .peerSpecific(peer: .channel(channel))
                 inviteRestricted = channel.defaultBannedRights?.flags.contains(.banAddMembers) ?? false
             } else if let group = chat as? TelegramGroup {
@@ -190,8 +177,8 @@ extension LoomAppDataAccountBackend {
             let isDeleted = user.map { $0.firstName == nil && $0.lastName == nil } ?? false
             let value: Value = .record([
                 "ready": true, "kind": .string(kind), "creator": .bool(creator), "canAddAdmins": .bool(canAddAdmins),
-                "mine": mine, "mask": Self.channelAdminRightNames(mask),
-                "groupMask": Self.channelAdminRightNames(.internal_groupSpecific), "inviteRestricted": .bool(inviteRestricted),
+                "mine": mine, "mask": AdminRight.value(of: mask),
+                "groupMask": AdminRight.value(of: .internal_groupSpecific), "inviteRestricted": .bool(inviteRestricted),
                 "title": .string(chat.map(loomPeerDisplayName) ?? ""), "guardBot": .bool(guardBot),
                 "admin": .record([
                     "id": admin.map { .peerKey($0.id) } ?? "", "title": .string(admin.map(loomPeerDisplayName) ?? ""),

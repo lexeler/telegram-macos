@@ -3451,14 +3451,7 @@ extension LoomAppDataAccountBackend {
         }).dispose)
     }
     static func adminRightFlags(_ value: Value) -> TelegramChatAdminRightsFlags {
-        let map: [String: TelegramChatAdminRightsFlags] = [
-            "changeInfo": .canChangeInfo, "postMessages": .canPostMessages, "editMessages": .canEditMessages, "deleteMessages": .canDeleteMessages,
-            "banUsers": .canBanUsers, "inviteUsers": .canInviteUsers, "pinMessages": .canPinMessages, "addAdmins": .canAddAdmins,
-            "anonymous": .canBeAnonymous, "manageCalls": .canManageCalls, "manageTopics": .canManageTopics, "postStories": .canPostStories,
-            "editStories": .canEditStories, "deleteStories": .canDeleteStories, "manageDirect": .canManageDirect, "manageRanks": .canManageRanks,
-            "manageLinkedPeers": .canManageLinkedPeers, "welcome": .canManageWelcomeMessages, "manageWelcomeMessages": .canManageWelcomeMessages,
-        ]
-        return (value.asList ?? []).reduce(into: []) { if let flag = map[$1.text] { $0.insert(flag) } }
+        AdminRight.flags(named: (value.asList ?? []).map(\.text))
     }
     static func detailedAdminError(_ error: UpdateChannelAdminRightsError) -> String {
         switch error {
@@ -3468,19 +3461,7 @@ extension LoomAppDataAccountBackend {
         case let .addMemberError(error): detailedMemberError(error)
         }
     }
-    static func detailedMemberError(_ error: AddChannelMemberError) -> String {
-        switch error {
-        case .notMutualContact: "notMutualContact"
-        case .limitExceeded: "limitExceeded"
-        case .botDoesntSupportGroups: "botDoesntSupportGroups"
-        case .tooMuchBots: "tooMuchBots"
-        case .tooMuchJoined: "tooMuchJoined"
-        case .restricted: "restricted"
-        case .kicked: "kicked"
-        case .bot: "bot"
-        case .generic: "generic"
-        }
-    }
+    static func detailedMemberError(_ error: AddChannelMemberError) -> String { error.code }
     private func termsOfService() -> AppDataSignal {
         var pinned: TermsOfServiceUpdate?
         return engine.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue |> map { [weak self] current in

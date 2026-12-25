@@ -83,8 +83,7 @@ struct LoomAppDataRecords {
         }
         return .record(fields)
     }
-    private static let communityFlags: [String: TelegramChatAdminRightsFlags] = [
-        "changeInfo": .canChangeInfo, "manageLinkedPeers": .canManageLinkedPeers, "banUsers": .canBanUsers, "addAdmins": .canAddAdmins]
+    private static let communityFlags: [String: TelegramChatAdminRightsFlags] = Dictionary(uniqueKeysWithValues: [AdminRight.changeInfo, .manageLinkedPeers, .banUsers, .addAdmins].map { ($0.name, $0.flag) })
     static func communityRights(_ value: Value) -> TelegramChatAdminRights? {
         guard case let .record(fields) = value else { return nil }
         var flags = TelegramChatAdminRightsFlags()
