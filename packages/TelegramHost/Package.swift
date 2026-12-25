@@ -21,6 +21,7 @@ let package = Package(
             .product(name: "AuthUI", package: "AuthUI"),
             .product(name: "EncryptionProvider", package: "TelegramEngine"),
             .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "LoomAccountHooksBackend", package: "TelegramCoreBackend"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),

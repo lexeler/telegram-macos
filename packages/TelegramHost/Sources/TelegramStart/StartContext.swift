@@ -1,5 +1,6 @@
 import BuildConfig
 import InputDataUI
+import LoomAccountHooksBackend
 import LoomCore
 import LoomSignalBridge
 import LoomUI
@@ -41,7 +42,7 @@ final class StartContext: AccountContextCore<StartShared>, AccountContextProtoco
     private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
     private(set) lazy var data: LoomAppDataAccountBackend = {
         var hooks = LoomAppDataAccountHooks(visibility: .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }))
-        hooks.context = self
+        hooks.connect(to: self)
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 

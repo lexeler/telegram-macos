@@ -343,6 +343,7 @@
   "TelegramTests -> TelegramLinux": "The tests start the built program and read what its window shows",
   "AuthUI -> TelegramEngineBackend": "Holds the sign-in steps of the engine that the Mac app and the start code of Linux both open",
   "TelegramStart -> AuthUI": "Opens sign-in when no account is signed in, as the app target does on the Mac",
+  "TelegramStart -> LoomAccountHooksBackend": "Connects the account hooks with the same function that the Mac app calls, so both start from one list",
   "TelegramStart -> SettingsUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> TelegramEngineBackend": "Gives the documents the app data of the engine, as the app target does on the Mac",
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it"
