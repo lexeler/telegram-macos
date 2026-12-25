@@ -25,7 +25,7 @@ One copy runs for each folder. A second start with a `tg:` link hands it to the 
 
 It connects through the SOCKS5 proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off.
 
-The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
+The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there. While the icon is there, the close button and Ctrl+W hide the window and the program goes on (`program.staysInTray`); without the icon, they end the program. Quit in the menu and Ctrl+Q end it in both cases.
 
 `Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` writes it with the values of the Mac app: a debug build is `DEBUG`, a release build `STABLE`.
 
