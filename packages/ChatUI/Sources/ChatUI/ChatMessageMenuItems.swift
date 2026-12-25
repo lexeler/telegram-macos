@@ -847,7 +847,7 @@ private func buildChatMenuGeneralFacts(
     }
 
     if data.isLogInteraction, let adminLog = entry?.additionalData.eventLog,
-       adminLog.peerId == ChatHistoryUIHooks.shared.antiSpamBotConfiguration(context.appConfiguration).antiSpamBotId {
+       (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
         facts["antiSpamEvent"] = .bool(true)
         actions["reportFalsePositive"] = {
             _ = context.engine.peers.reportAntiSpamFalsePositive(peerId: message.id.peerId, messageId: message.id).start()
@@ -1246,7 +1246,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
             let variants = quality.qualityFiles.map { key, value -> Value in
                 if value.media.size != nil { actions["hls:\(key)"] = { downloadOrShow(value.media) } }
                 return .record([
-                    "key": .int(key), "quality": .int(ChatNavigationHooks.shared.roundToStandardQuality(key)),
+                    "key": .int(key), "quality": .int(roundToStandardQuality(size: key)),
                     "size": value.media.size.map { .string(String.prettySized(with: $0)) } ?? .null
                 ])
             }
@@ -1326,7 +1326,7 @@ private func buildChatMenuForwardFacts(
     actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs, entry: .moreMenu) }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
     let forwardObject = ChatHistoryUIHooks.shared.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
-    guard data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
+    guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
         facts["forward"] = .record(["submenu": .bool(false)])
         return
     }
