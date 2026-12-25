@@ -42,6 +42,7 @@ final class StartApp {
     private var signIn: SignIn?
     private var context: StartContext?
     private var main: MainWindow?
+    private var notifications: StartNotifications?
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
@@ -56,6 +57,7 @@ final class StartApp {
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared, window: window)
         WindowChrome.install()
+        AppScenes.install()
         LoomScreenConfiguration.missingLibrary = { [unowned self] in
             warn($0)
             if main != nil || context == nil { libraries.unavailable() }
@@ -137,6 +139,7 @@ final class StartApp {
             self?.shared.refreshTray()
         }
         shared.lock.start(lock)
+        notifications = StartNotifications(shared, window: window)
     }
 
     private func open(_ request: PlatformSearchRequest) {
@@ -165,6 +168,7 @@ final class StartApp {
         context = account.map { StartContext($0, shared: shared, window: window, environment: environment) }
         main = context.map { MainWindow($0, window: window, first: shared.getLaunchActionOnce(for: $0.account.id)) }
         main?.hide(shared.lock.state.isPasscodeLocked)
+        if context != nil { AppHooks.prepareMenuIcons() }
         HiddenChatsCoordinator.shared.leaveAll()
         if let context { HiddenChatsCoordinator.shared.reconcilePins(context: context) }
         navigation.view.isHidden = main != nil
@@ -185,6 +189,7 @@ final class StartApp {
     }
 
     func finish() {
+        notifications = nil
         settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
     }
