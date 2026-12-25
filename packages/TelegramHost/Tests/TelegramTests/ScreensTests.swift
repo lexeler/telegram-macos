@@ -77,12 +77,12 @@ final class ScreensTests: XCTestCase {
     }
 
     func testTheListOfSettingsShowsItsRowsAndEachRowOpensItsPage() throws {
-        let list = try page("--sample", folder.path, "--open", "settings.root", shows: "Privacy and Security")
+        let list = try page("--sample", folder.path, "--size", "1000x1400", "--open", "settings.root", shows: "Privacy and Security")
         XCTAssertTrue(list.isSuperset(of: ["Media Lab", "General", "Notifications and Sounds", "Data and Storage", "Active Sessions", "Appearance", "Language", "Stickers and Emoji", "Chat Folders", "Ask a Question"]), "\(list)")
         let pages = [("general", "Power Saving Mode"), ("notifications", "MESSAGE NOTIFICATIONS"), ("privacy", "Two-Step Verification"), ("data", "AUTOMATIC MEDIA DOWNLOAD"), ("sessions", "Terminate all other sessions"),
                      ("appearance", "COLOR THEME"), ("language", "TRANSLATE MESSAGES"), ("stickers", "Archived Stickers"), ("proxy", "Add Proxy"), ("account-edit", "Edit Profile")]
         for (row, title) in pages {
-            XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.root", "--tap", row, "--wait", "5", shows: title).contains(title), row)
+            XCTAssertTrue(try page("--sample", folder.path, "--size", "1000x1400", "--open", "settings.root", "--tap", row, "--wait", "5", shows: title).contains(title), row)
         }
     }
 
