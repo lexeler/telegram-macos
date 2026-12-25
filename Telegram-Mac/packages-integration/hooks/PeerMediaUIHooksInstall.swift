@@ -165,7 +165,6 @@ func installPeerMediaUIHooks() {
             return (entity, link.link, link)
         }
     }
-    hooks.profileColors = peerMediaProfileColors
     hooks.executeLink = { value in ChatHistoryLink.execute(inapp: value) }
     PeerMediaUIHooks.install(hooks)
 }

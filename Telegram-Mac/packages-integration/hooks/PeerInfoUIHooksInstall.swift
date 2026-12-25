@@ -191,12 +191,6 @@ private func storyMediaHex(_ color: PlatformColor) -> String {
     return String(format: "#%02x%02x%02x%02x", r, g, b, a)
 }
 
-func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
-    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
-    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
-                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
-}
-
 private func matchingProfileMusicController(_ controller: AnyObject?, peerId: PeerId, accountId: AccountRecordId) -> APProfileSavedController? {
     guard let controller = controller as? APProfileSavedController, controller.peer.id == peerId, controller.account.id == accountId else {
         return nil
@@ -344,12 +338,6 @@ func installPeerInfoUIHooks() {
         hooks.addBotAsMember = { context, bot, group, added, failed in
             let request = addBotAsMember(context: context, peer: bot, to: group)
             _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
-        }
-        hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
-        hooks.toggleWebAppLocationPermission = { context, peerId in
-            _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
-                WebAppPermissionsState(location: WebAppPermissionsState.Location(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
-            }.start()
         }
         hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
         hooks.profileGiftDropSupportsClubLighting = { MetalProfileGiftDropLayer.supportsClubLighting }

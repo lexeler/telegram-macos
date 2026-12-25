@@ -1,29 +1,24 @@
-import AppAnalytics
 import AvatarEditorUI
 import CaptureExclusion
-import ChatCore
 import ChatInputPanel
 import ChatListUI
 import ChatMessageContent
 import ChatUI
-import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomUI
 import PeerInfoUI
 import PeerMediaUI
 import PeerModerationUI
-import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import WebAppUI
 
 extension PeerMediaPhotosPage: @retroactive PeerInfoMediaPhotosSearchable {}
 
-/// The profile's hooks that both apps share. `extend` is called before the hooks are installed: the Mac sets what only it has there
-/// (music player window, gift surfaces with Metal, the bot widget row, calls); what nobody sets stays at the defaults of `PeerInfoUIHooks`.
 public func installPeerInfo<Context: AppAccountContext>(
     _: Context.Type,
     showProfileMusicPlayerList: @escaping (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State?, ProfileSavedMusicContext) -> Void = PeerInfoUIHooks.placeholder.showProfileMusicPlayerList,
@@ -31,16 +26,6 @@ public func installPeerInfo<Context: AppAccountContext>(
     extend: (inout PeerInfoUIHooks) -> Void = { _ in }
 ) {
     var hooks = PeerInfoUIHooks(showProfileMusicPlayerList: showProfileMusicPlayerList, activeProfileMusic: activeProfileMusic)
-    configurePeerInfoUIHooks(&hooks)
-    configurePeerInfoChatHooks(&hooks, Context.self)
-    extend(&hooks)
-    PeerInfoUIHooks.install(hooks)
-    registerPeerInfoAppActions()
-}
-
-/// What the profile asks of the account that does not depend on the kind of chat screen: the member list, the media of a profile, the shared photos,
-/// forums, the reasons of a report, the avatar of a video, text selection, the capture exclusion of a window and the dice.
-public func configurePeerInfoUIHooks(_ hooks: inout PeerInfoUIHooks) {
     hooks.members = { context, source in
         guard let context = context as? any AppAccountContext else { return nil }
         let manager = context.peerChannelMemberCategoriesContextsManager
@@ -60,18 +45,6 @@ public func configurePeerInfoUIHooks(_ hooks: inout PeerInfoUIHooks) {
     hooks.showAvatarConstructor = { context, photo, video in
         presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) }) }
     }
-    hooks.profileMedia = { context, peer, bot, archive in
-        (context as? any AppAccountContext)?.loomAppData.profileMediaSources(peer: peer, bot: bot, archive: archive)
-    }
-    hooks.selectionRestriction = MessageActionsRestriction.text
-    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
-    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
-    hooks.diceAnimationEffect = { ($0 as? any DiceCacheContextProviding)?.diceCache.animationEffect(for: $1) ?? .single([]) }
-}
-
-/// What the profile asks of the open chat: is this the chat of that person, translate it, search in it, show the music player in it.
-/// They need the concrete account type, because `ChatController.binding` is made for it.
-public func configurePeerInfoChatHooks<Context: AccountContextProtocol>(_ hooks: inout PeerInfoUIHooks, _: Context.Type) {
     hooks.isChatControllerForPeer = { controller, peerId, requireNoThread in
         guard let chat = ChatController<Context>.binding(controller) else { return false }
         return requireNoThread ? (chat.chatLocation.peerId == peerId && chat.chatLocation.threadId == nil) : chat.chatInteraction.peerId == peerId
@@ -86,14 +59,31 @@ public func configurePeerInfoChatHooks<Context: AccountContextProtocol>(_ hooks:
         chat.showInlineAudioPlayer(controller)
         return true
     }
-}
-
-/// The profile of a channel asks for the manager of its invite links through an app action.
-public func registerPeerInfoAppActions() {
+    hooks.profileMedia = { context, peer, bot, archive in
+        (context as? any AppAccountContext)?.loomAppData.profileMediaSources(peer: peer, bot: bot, archive: archive)
+    }
+    hooks.selectionRestriction = MessageActionsRestriction.text
+    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
+    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
+    hooks.diceAnimationEffect = { ($0 as? any DiceCacheContextProviding)?.diceCache.animationEffect(for: $1) ?? .single([]) }
+    hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
+    hooks.toggleWebAppLocationPermission = { context, peerId in
+        _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
+            WebAppPermissionsState(location: WebAppPermissionsState.Location(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
+        }.start()
+    }
+    extend(&hooks)
+    PeerInfoUIHooks.install(hooks)
     AppActions.register(.peerInfoMakeInviteLinksManager) { context, peerId in
         guard let store = (context as? any AppAccountContext)?.loomAppData.inviteLinkStore(peerId, adminId: nil) else { return nil }
         return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
     }
+}
+
+public func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
+    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
+    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
+                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
 }
 
 private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> PeerInfoVideoAvatarState {

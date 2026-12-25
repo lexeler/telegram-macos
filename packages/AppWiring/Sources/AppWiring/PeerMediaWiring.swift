@@ -51,5 +51,6 @@ public func peerMediaHooks() -> PeerMediaUIHooks {
     hooks.mediaHistory = { context, peerId, saved, input in
         (context as? any AppAccountContext)?.loomAppData.mediaHistory(peerId: peerId, saved: saved, observe: input.observe, page: input.page, vote: input.vote, close: input.close, reveal: input.reveal, search: input.search)
     }
+    hooks.profileColors = peerMediaProfileColors
     return hooks
 }
