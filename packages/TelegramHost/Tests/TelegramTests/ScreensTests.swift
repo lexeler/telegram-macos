@@ -307,7 +307,7 @@ final class ScreensTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
             process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
             process.arguments = ["--root", root.path, "--day", "--open", "settings.general", "--wait", "300"]
-            process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
+            process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }.filter { $0.key != "VK_ICD_FILENAMES" }
             process.standardError = FileHandle.nullDevice
             let ended = DispatchSemaphore(value: 0)
             process.terminationHandler = { _ in ended.signal() }
@@ -315,7 +315,10 @@ final class ScreensTests: XCTestCase {
             Thread.sleep(forTimeInterval: 15)
             XCTAssertTrue(process.isRunning, "\(number)")
             kill(process.processIdentifier, number)
-            if ended.wait(timeout: .now() + 60) == .timedOut { process.terminate() }
+            if ended.wait(timeout: .now() + 60) == .timedOut {
+                process.terminate()
+                process.waitUntilExit()
+            }
             XCTAssertEqual([process.terminationReason.rawValue, Int(process.terminationStatus)], [Process.TerminationReason.exit.rawValue, 0], "\(number)")
             print("SIGNAL \(number) place file:", FileManager.default.fileExists(atPath: root.appendingPathComponent("window.json").path))
         }
