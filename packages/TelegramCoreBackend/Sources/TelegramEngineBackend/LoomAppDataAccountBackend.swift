@@ -2576,7 +2576,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .chartDetail: chartDetail(requestWrite, call)
         case .giftLock(let key):
             guard let origin = call.origin, let gift = giftCatalogs[ObjectIdentifier(origin)]?.available[key], let assets = hooks.giftCatalog(call) else { return call.fail("cancelled") }
-            guard let unlock = gift.lockedUntilDate, Double(unlock) > Date().timeIntervalSince1970 else { return call.reply("available") }
+            guard LoomServerClock.giftIsLocked(until: gift.lockedUntilDate, now: hooks.serverNow) else { return call.reply("available") }
             complete(call, engine.payments.checkCanSendStarGift(giftId: gift.id), value: { result in
                 switch result {
                 case .available: return "available"
@@ -3387,8 +3387,8 @@ extension LoomAppDataAccountBackend {
         guard case .applyBoosts(let inputPeer, let inputSlots) = requestWrite.fields else { return }
         guard let target = peerId(inputPeer) else { return call.reply(false) }
         let slots = (inputSlots).compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
-        let now = Date().timeIntervalSince1970, shown = shownBoosts
-        guard !slots.isEmpty, slots.allSatisfy({ slot in shown.contains { $0.slot == slot && $0.peer != nil && Double($0.cooldownUntil ?? 0) <= now } }) else {
+        let now = hooks.serverNow, shown = shownBoosts
+        guard !slots.isEmpty, slots.allSatisfy({ slot in shown.contains { $0.slot == slot && $0.peer != nil && LoomServerClock.boostIsReady(cooldownUntil: $0.cooldownUntil, now: now) } }) else {
             return call.reply(false)
         }
         call.waiveTimeout()
