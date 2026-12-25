@@ -39,6 +39,7 @@ public final class TelegramStart {
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
     private let settings = UserDefaults.settings
+    private let interfaceScale = StartInterfaceScale()
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
