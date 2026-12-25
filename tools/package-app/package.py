@@ -146,6 +146,19 @@ def named_files(tree, pattern):
     return [Path(path) for path in found]
 
 
+def licence_text(tree, source):
+    pattern, _, marker = source.partition("#")
+    data = named_files(tree, pattern)[0].read_bytes()
+    if not marker:
+        return data
+    place = data.find(marker.encode())
+    start = data.find(b"/*", place)
+    end = data.find(b"*/", start)
+    if min(place, start, end) < 0:
+        sys.exit(f"{pattern} has no comment after {marker}")
+    return data[start:end + 2] + b"\n"
+
+
 def copy_data(tree, pattern, output):
     for source in named_files(tree, pattern):
         folder = output / source.parent.name if source.parent.suffix == ".lproj" else output
@@ -517,7 +530,7 @@ class App:
         if self.resources:
             shutil.copytree(self.tree / self.resources, output / self.resources)
         for name, source in self.licenses.items():
-            shutil.copy2(named_files(self.tree, source)[0], output / name)
+            (output / name).write_bytes(licence_text(self.tree, source))
         for folder in (products, *self.helpers):
             for pattern in ("*.bundle", "*.resources"):
                 for bundle in folder.glob(pattern):

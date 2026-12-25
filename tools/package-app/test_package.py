@@ -208,10 +208,12 @@ class TelegramPackageTests(unittest.TestCase):
     def test_every_file_the_description_names_is_there(self):
         app = package.App(HOST)
         build = package.load(app.script)
-        sources = [(HOST / source).resolve() for source in app.licenses.values()]
+        sources = [(HOST / source.partition("#")[0]).resolve() for source in app.licenses.values()]
         for codec in package.load(build.CALLS).FFMPEG:
             self.assertTrue(any(source.is_relative_to(build.FFMPEG) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
         later = [build.FFMPEG]
+        if not (REPOSITORY / "submodules/telegram-ios/third-party").is_dir():
+            later.append(REPOSITORY / "submodules/telegram-ios")
         for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie"):
             if not (REPOSITORY / submodule / "LICENSE").is_file():
                 later.append(REPOSITORY / submodule)
@@ -292,6 +294,13 @@ class LinuxPackageTests(unittest.TestCase):
             app.copy_helper_files(self.output)
         self.assertEqual(app.programs, [package.PROGRAM("Telegram"), package.PROGRAM("Colours")])
         self.assertEqual({path.name: path.read_bytes() for path in self.output.iterdir() if path.name != package.PROGRAM("Colours")}, {"grammars.dat": b"grammars"})
+
+    def test_a_licence_that_stands_in_a_source_file_is_taken_unchanged(self):
+        source = self.root / "amalgamation.c"
+        source.write_bytes(b"/* Another part\n*/\n/***** Begin file cipher.c *****/\n/*\n** Copyright (c) 2008, Them\n*/\nint a; /* code */\n")
+        self.assertEqual(package.licence_text(self.root, "amalgamation.c#Begin file cipher.c"), b"/*\n** Copyright (c) 2008, Them\n*/\n")
+        with self.assertRaisesRegex(SystemExit, "no comment after Begin file other.c"):
+            package.licence_text(self.root, "amalgamation.c#Begin file other.c")
 
     def test_a_data_pattern_that_finds_nothing_is_named(self):
         with self.assertRaisesRegex(SystemExit, "data/nothing in package.json names no file"):

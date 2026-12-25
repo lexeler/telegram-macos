@@ -18,7 +18,9 @@
     "LICENSE-dav1d.txt": "../../core-xprojects/ffmpeg/build/*/build/dav1d/COPYING",
     "LICENSE-WebRTC.txt": "../../submodules/tg_owt/LICENSE",
     "LICENSE-tgcalls.txt": "../../submodules/tgcalls/LICENSE",
-    "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE"
+    "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE",
+    "LICENSE-SwiftMath.txt": "../../submodules/telegram-ios/third-party/SwiftMath/LICENSE",
+    "LICENSE-SQLCipher.txt": "../../submodules/telegram-ios/submodules/sqlcipher/Sources/sqlite3.c#Begin file sqlcipher.c"
   },
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
   "smoke": ["--open", "settings.general"]
