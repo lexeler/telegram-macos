@@ -8,12 +8,9 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let folder = Context.environment["VOICE_OPUS_LIBRARY"] ?? ""
-#if os(macOS)
-let nativeOpus = false
-#else
-let nativeOpus = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false && !folder.isEmpty
-#endif
+let nativeOpus = portableOnly && hasEngine && !folder.isEmpty
 let opus: [Target.Dependency] = nativeOpus ? ["OpusPackets"] : portableOnly ? [] : [.product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))]
 let opusPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding")]
 let deps: [(String, String)] = [
@@ -27,6 +24,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
+    ("LottiePlayer", "../LottiePlayer"),
 ]
 
 let package = Package(
@@ -61,7 +59,7 @@ let package = Package(
     ]
 )
 
-if portableOnly && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
+if portableOnly && !hasEngine {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
 package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceFixtures", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
