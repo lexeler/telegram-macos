@@ -1,3 +1,4 @@
+import Colors
 import Foundation
 import LoomCore
 import PlatformServices
@@ -5,12 +6,12 @@ import TelegramTheme
 import TelegramUtils
 
 extension StoryPhotoCollage {
-    func write(_ tiles: [StoryCollageTile]) -> StoryDraftFile? {
+    package func write(_ tiles: [StoryCollageTile]) -> StoryDraftFile? {
         let canvas = CGRect(x: 0, y: 0, width: 1080, height: 1920)
         guard tiles.count == count else { return nil }
         var images: [String: LoomPixelImage] = [:]
         for (index, tile) in tiles.enumerated() {
-            guard let image = Platform.current.nativeImage(tile.poster, as: LoomPixelImage.self) else { return nil }
+            guard let image = tile.poster.cgImage else { return nil }
             images[String(index)] = image
         }
         let placed = zip(tiles, frames(in: canvas)).enumerated().map { index, pair -> Value in

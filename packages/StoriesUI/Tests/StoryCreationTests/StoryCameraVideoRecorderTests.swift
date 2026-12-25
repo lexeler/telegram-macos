@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 import PlatformServices
-@testable import StoriesUI
+@testable import StoryCreation
 
 private final class DummySession {}
 

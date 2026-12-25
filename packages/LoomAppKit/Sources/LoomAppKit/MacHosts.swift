@@ -91,6 +91,7 @@ private final class HandlerPlugin: PointerPlugin {
     override init() { Window.installLoomBridge() }
 
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) { (window as? NSWindow)?.appearance = appearance.nsAppearance }
+    func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView) { host.appearance = appearance.nsAppearance }
     func popupWindow(_ rect: CGRect) -> PopupWindow { MenuPanelWindow(popup: rect) }
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { MenuPanelWindow(popup: rect, holding: owner) }
     func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? Window).map { CompanionWindow(over: $0, margin: margin) } }

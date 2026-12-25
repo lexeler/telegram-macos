@@ -159,7 +159,7 @@ enum StoryCreationSurface {
 }
 
 private func pixelImage(_ image: PlatformImage) -> LoomPixelImage? {
-    Platform.current.nativeImage(image, as: LoomPixelImage.self)
+    image.cgImage
 }
 
 private final class StoryCaptionControl: LoomHostedControl {
@@ -917,7 +917,7 @@ private final class StoryCreationSession {
     }
 
     private func configureNativeControls() {
-        captionView.scrollView.appearance = darkPalette.appearance.nsAppearance
+        Hosts.current.setAppearance(darkPalette.appearance, of: captionView.scrollView)
         captionView.interactions.min_height = 27
         captionView.interactions.max_height = 105
         captionView.placeholder = L.previewSender.captionPlaceholder

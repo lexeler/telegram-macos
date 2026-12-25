@@ -350,6 +350,7 @@ extension LoomPopoverSurface: PopoverPanel {
 final class PortableHosts: HostProvider {
 
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) {}
+    func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView) {}
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) {}
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage? { nil }
     func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }

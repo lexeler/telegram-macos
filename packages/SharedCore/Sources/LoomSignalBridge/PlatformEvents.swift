@@ -134,21 +134,6 @@ public extension CAMediaTimingFunction {
 }
 
 #else
-public extension PlatformImage {
-    init(_ image: LoomImage) { self.init(image.precomposed()) }
-}
-
-public extension PlatformAppearance {
-    var nsAppearance: PlatformAppearance { self }
-}
-
-public extension ScrollView {
-    var appearance: PlatformAppearance? {
-        get { nil }
-        set {}
-    }
-}
-
 public extension LoomStageCurve {
     var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
 }

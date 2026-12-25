@@ -1,10 +1,10 @@
 import Foundation
 import PlatformServices
 
-final class StoryPhotoLibraryImport {
-    struct Result {
-        var files: [StoryDraftFile] = []
-        var failed = 0
+package final class StoryPhotoLibraryImport {
+    package struct Result {
+        package var files: [StoryDraftFile] = []
+        package var failed = 0
     }
 
     private var progress: Progress?
@@ -49,12 +49,14 @@ final class StoryPhotoLibraryImport {
     }
 }
 
-final class StoryPhotoLibraryPicker {
+package final class StoryPhotoLibraryPicker {
     private var panel: PlatformPanel?
     private let importer = StoryPhotoLibraryImport()
     private var completion: ((StoryPhotoLibraryImport.Result) -> Void)?
 
-    func present(in parent: AnyObject, limit: Int, completion: @escaping (StoryPhotoLibraryImport.Result) -> Void) {
+    package init() {}
+
+    package func present(in parent: AnyObject, limit: Int, completion: @escaping (StoryPhotoLibraryImport.Result) -> Void) {
         self.completion = completion
         panel = Platform.current.filePanels.choosePhotos(limit: limit, in: parent) { [weak self] photos in
             guard let self else { return }
@@ -63,7 +65,7 @@ final class StoryPhotoLibraryPicker {
         }
     }
 
-    func cancel() {
+    package func cancel() {
         panel?.cancel()
         panel = nil
         importer.cancel()

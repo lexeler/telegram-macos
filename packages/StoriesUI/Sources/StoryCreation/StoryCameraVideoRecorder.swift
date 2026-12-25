@@ -21,6 +21,8 @@ final class StoryCameraVideoRecorder {
 
     var hasVideoConnection: Bool { recorder?.hasVideoConnection == true }
 
+    func isReady(recordsVideoNote: Bool) -> Bool { recorder?.hasVideoConnection ?? !recordsVideoNote }
+
     func install(in session: AnyObject, allowsAudio: Bool) {
         recorder?.install(in: session, allowsAudio: allowsAudio)
     }

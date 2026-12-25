@@ -1,6 +1,6 @@
 import PlatformServices
 import XCTest
-@testable import StoriesUI
+@testable import StoryCreation
 
 final class StoryPhotoLibraryImportTests: XCTestCase {
     private final class Photo: PlatformPhoto {

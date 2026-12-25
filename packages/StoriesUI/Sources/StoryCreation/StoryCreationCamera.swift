@@ -4,30 +4,32 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramUtils
 
-enum StoryCameraCapture {
+package enum StoryCameraCapture {
     case photo(StoryDraftFile)
     case video([StoryRecordedSegment])
 }
 
-struct StoryDualCameraTake {
-    struct Input {
-        var startedAt: TimeInterval?
-        var finished = false
-        var result: StoryCameraCapture?
+package struct StoryDualCameraTake {
+    package struct Input {
+        package var startedAt: TimeInterval?
+        package var finished = false
+        package var result: StoryCameraCapture?
     }
 
-    var primary = Input()
-    var secondary = Input()
-    let swapped: Bool
-    var corner: StoryDualCameraCorner
-    let zoom: CGFloat
-    var switches: [TimeInterval] = []
+    package var primary = Input()
+    package var secondary = Input()
+    package let swapped: Bool
+    package var corner: StoryDualCameraCorner
+    package let zoom: CGFloat
+    package var switches: [TimeInterval] = []
 
-    var isComplete: Bool { primary.finished && secondary.finished }
-    var main: Input { swapped ? secondary : primary }
-    var inset: Input { swapped ? primary : secondary }
+    package init(swapped: Bool, corner: StoryDualCameraCorner, zoom: CGFloat) { (self.swapped, self.corner, self.zoom) = (swapped, corner, zoom) }
 
-    mutating func finish(_ result: StoryCameraCapture?, secondary: Bool) {
+    package var isComplete: Bool { primary.finished && secondary.finished }
+    package var main: Input { swapped ? secondary : primary }
+    package var inset: Input { swapped ? primary : secondary }
+
+    package mutating func finish(_ result: StoryCameraCapture?, secondary: Bool) {
         if secondary {
             guard !self.secondary.finished else { return }
             self.secondary.result = result
@@ -60,17 +62,19 @@ struct StoryCameraRecording {
     }
 }
 
-final class StoryCreationCamera {
-    let previewLayer: LoomHostLayer?
-    struct Capabilities {
-        var canSwitch = false
-        var alternateDeviceID: String?
+package final class StoryCreationCamera {
+    package let previewLayer: LoomHostLayer?
+    package struct Capabilities {
+        package var canSwitch = false
+        package var alternateDeviceID: String?
+
+        package init() {}
     }
 
-    var onReady: ((Bool, Capabilities) -> Void)?
-    var onCapture: ((StoryCameraCapture?) -> Void)?
-    var onRecordingStarted: ((TimeInterval, Double) -> Void)?
-    var onSwitchCompleted: (() -> Void)?
+    package var onReady: ((Bool, Capabilities) -> Void)?
+    package var onCapture: ((StoryCameraCapture?) -> Void)?
+    package var onRecordingStarted: ((TimeInterval, Double) -> Void)?
+    package var onSwitchCompleted: (() -> Void)?
     private let platformCamera: PlatformStoryCamera?
     private let queue: Queue
     private let videoRecorder: StoryCameraVideoRecorder
@@ -80,12 +84,12 @@ final class StoryCreationCamera {
     private let preferredDeviceID: String?
     private let allowsAudio: Bool
 
-    convenience init(preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
+    package convenience init(preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
         let queue = Queue(name: "StoryCreationCamera")
         self.init(platformCamera: Platform.current.makeStoryCamera(), videoRecorder: Platform.current.cameraVideoRecorder(queue: queue.queue), queue: queue, preferredDeviceID: preferredDeviceID, allowsAudio: allowsAudio, recordsVideoNote: recordsVideoNote)
     }
 
-    init(platformCamera: PlatformStoryCamera?, videoRecorder: PlatformCameraVideoRecorder?, queue: Queue = Queue(name: "StoryCreationCamera"), preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
+    package init(platformCamera: PlatformStoryCamera?, videoRecorder: PlatformCameraVideoRecorder?, queue: Queue = Queue(name: "StoryCreationCamera"), preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
         self.platformCamera = platformCamera
         self.queue = queue
         self.videoRecorder = StoryCameraVideoRecorder(queue: queue.queue, recorder: videoRecorder)
@@ -103,18 +107,18 @@ final class StoryCreationCamera {
         }
     }
 
-    func start() {
+    package func start() {
         queue.async {
             guard let camera = self.platformCamera else { self.reportCapabilities(ready: false); return }
             camera.configure(preferredDeviceID: self.preferredDeviceID, allowsAudio: self.allowsAudio, recordsVideoNote: self.recordsVideoNote) {
                 self.videoRecorder.install(in: camera.captureSession, allowsAudio: self.allowsAudio)
             }
-            let ready = camera.hasVideoInput && self.videoRecorder.hasVideoConnection && camera.startRunning()
+            let ready = camera.hasVideoInput && self.videoRecorder.isReady(recordsVideoNote: self.recordsVideoNote) && camera.startRunning()
             self.reportCapabilities(ready: ready)
         }
     }
 
-    func setPreviewPaused(_ paused: Bool) {
+    package func setPreviewPaused(_ paused: Bool) {
         queue.async {
             guard let camera = self.platformCamera, !self.closed, camera.hasVideoInput, self.recording == nil else { return }
             if paused, camera.isRunning { camera.stopRunning() }
@@ -122,7 +126,7 @@ final class StoryCreationCamera {
         }
     }
 
-    func stop() {
+    package func stop() {
         queue.async {
             self.closed = true
             self.recording = nil
@@ -131,7 +135,7 @@ final class StoryCreationCamera {
         }
     }
 
-    func switchDevice() {
+    package func switchDevice() {
         queue.async {
             guard let camera = self.platformCamera, !self.closed, camera.canSwitch, camera.hasVideoInput else { self.completeSwitch(); return }
             if var recording = self.recording {
@@ -153,14 +157,14 @@ final class StoryCreationCamera {
         Queue.mainQueue().async { self.onReady?(ready, capabilities) }
     }
 
-    func photo() {
+    package func photo() {
         queue.async { [weak self] in
             guard let self, let camera = self.platformCamera, camera.isRunning, camera.hasActivePhotoConnection else { self?.emit(nil); return }
             camera.capturePhoto { [weak self] data in self?.queue.async { [weak self] in self?.finishPhoto(data) } }
         }
     }
 
-    func record(zoom: CGFloat = 1, maximumDuration: Double = StoryCreationRendering.maximumVideoDuration) {
+    package func record(zoom: CGFloat = 1, maximumDuration: Double = StoryCreationRendering.maximumVideoDuration) {
         let time = ProcessInfo.processInfo.systemUptime
         queue.async {
             guard let camera = self.platformCamera, !self.closed, self.recording == nil, camera.isRunning else { self.emit(nil); return }
@@ -180,7 +184,7 @@ final class StoryCreationCamera {
         return true
     }
 
-    func updateRecordingZoom(_ zoom: CGFloat, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    package func updateRecordingZoom(_ zoom: CGFloat, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         queue.async {
             guard var recording = self.recording, recording.phase != .stopping else { return }
             recording.zoomFactor = zoom
@@ -189,7 +193,7 @@ final class StoryCreationCamera {
         }
     }
 
-    func stopRecording() {
+    package func stopRecording() {
         queue.async {
             guard self.recording != nil else { return }
             self.recording?.phase = .stopping

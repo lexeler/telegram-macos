@@ -21,26 +21,28 @@ func storyPicture(_ image: PlatformImage, stretchedTo size: CGSize) -> PlatformP
     storyPicture(image).transformed(by: AffineTransform(scaleByX: size.width / CGFloat(image.width), byY: size.height / CGFloat(image.height)))
 }
 
-struct StoryCreationColorSettings: Codable {
-    enum Tool: String {
+package struct StoryCreationColorSettings: Codable {
+    package enum Tool: String {
         case enhance, brightness, contrast, saturation, warmth, fade, highlights, shadows, grain, vignette
     }
 
-    enum Channel: String, CaseIterable {
+    package enum Channel: String, CaseIterable {
         case all, red, green, blue
     }
 
-    enum TintBand: Int, CaseIterable {
+    package enum TintBand: Int, CaseIterable {
         case shadows, highlights
     }
 
-    struct Tint: Codable {
-        var color: UInt32?
-        var intensity: Double = 0.5
+    package struct Tint: Codable {
+        package var color: UInt32?
+        package var intensity: Double = 0.5
 
-        var isActive: Bool { color != nil && intensity > 0 }
+        package init(color: UInt32? = nil, intensity: Double = 0.5) { (self.color, self.intensity) = (color, intensity) }
 
-        func apply(to channel: Double, shift: Int, band: TintBand) -> Double {
+        package var isActive: Bool { color != nil && intensity > 0 }
+
+        package func apply(to channel: Double, shift: Int, band: TintBand) -> Double {
             guard isActive, let color else { return channel }
             let component = Double((color >> shift) & 255) / 255
             let value = band == .shadows ? channel : 1 - channel
@@ -51,21 +53,26 @@ struct StoryCreationColorSettings: Codable {
         }
     }
 
-    struct Blur: Codable {
-        enum Mode: Int, Codable, CaseIterable {
+    package struct Blur: Codable {
+        package enum Mode: Int, Codable, CaseIterable {
             case off, radial, linear
         }
 
-        var mode: Mode = .off
-        var intensity: CGFloat = 0.5
-        var position = CGPoint(x: 0.5, y: 0.5)
-        var size: CGFloat = 0.24
-        var falloff: CGFloat = 0.12
-        var rotation: CGFloat = 0
+        package var mode: Mode = .off
+        package var intensity: CGFloat = 0.5
+        package var position = CGPoint(x: 0.5, y: 0.5)
+        package var size: CGFloat = 0.24
+        package var falloff: CGFloat = 0.12
+        package var rotation: CGFloat = 0
 
-        var isActive: Bool { mode != .off && intensity > 0 }
+        package init(mode: Mode = .off, intensity: CGFloat = 0.5, position: CGPoint = CGPoint(x: 0.5, y: 0.5), size: CGFloat = 0.24, falloff: CGFloat = 0.12, rotation: CGFloat = 0) {
+            (self.mode, self.intensity, self.position) = (mode, intensity, position)
+            (self.size, self.falloff, self.rotation) = (size, falloff, rotation)
+        }
 
-        func apply(to image: PlatformPicture) -> PlatformPicture {
+        package var isActive: Bool { mode != .off && intensity > 0 }
+
+        package func apply(to image: PlatformPicture) -> PlatformPicture {
             let bounds = image.extent
             guard isActive, bounds.width > 0, bounds.height > 0 else { return image }
             let y = bounds.minY + bounds.height * position.y
@@ -90,18 +97,20 @@ struct StoryCreationColorSettings: Codable {
         }
     }
 
-    static let identity: [Double] = [0, 0.25, 0.5, 0.75, 1]
-    var values: [String: Double] = [:]
-    var curves: [String: [Double]] = [:]
+    package static let identity: [Double] = [0, 0.25, 0.5, 0.75, 1]
+    package var values: [String: Double] = [:]
+    package var curves: [String: [Double]] = [:]
     var shadowsTint: Tint?
     var highlightsTint: Tint?
-    var blur: Blur?
+    package var blur: Blur?
 
-    func tint(_ band: TintBand) -> Tint {
+    package init() {}
+
+    package func tint(_ band: TintBand) -> Tint {
         (band == .shadows ? shadowsTint : highlightsTint) ?? .init()
     }
 
-    mutating func setTint(_ tint: Tint, for band: TintBand) {
+    package mutating func setTint(_ tint: Tint, for band: TintBand) {
         switch band {
         case .shadows: shadowsTint = tint
         case .highlights: highlightsTint = tint
@@ -132,9 +141,9 @@ struct StoryCreationColorSettings: Codable {
         return Data(bytes)
     }
 
-    func value(_ tool: Tool) -> Double { values[tool.rawValue] ?? 0 }
+    package func value(_ tool: Tool) -> Double { values[tool.rawValue] ?? 0 }
 
-    func transform(allowGrain: Bool = true) -> (PlatformPicture) -> PlatformPicture {
+    package func transform(allowGrain: Bool = true) -> (PlatformPicture) -> PlatformPicture {
         let channels = [Channel.red, .green, .blue].map { curves[$0.rawValue] ?? Self.identity }
         let cube: Data?
         let dimension = 16
@@ -205,28 +214,28 @@ struct StoryCreationColorSettings: Codable {
     }
 }
 
-struct StoryCreationFraming: Codable {
-    var angle: CGFloat
+package struct StoryCreationFraming: Codable {
+    package var angle: CGFloat
     private let landscapeFit: Bool?
     private let top: UInt32
     private let bottom: UInt32
 
-    var fitsLandscape: Bool { landscapeFit == true }
+    package var fitsLandscape: Bool { landscapeFit == true }
     var hasBackdrop: Bool { fitsLandscape || angle != 0 }
 
-    static func forImport(_ poster: PlatformImage) -> Self? {
+    package static func forImport(_ poster: PlatformImage) -> Self? {
         guard poster.width >= poster.height else { return nil }
         return Self(angle: 0, source: poster, landscapeFit: true)
     }
 
-    static func forVideoImport(_ url: URL) -> Self? {
+    package static func forVideoImport(_ url: URL) -> Self? {
         guard let info = Platform.current.mediaEditing?.inspect(url: url), info.hasVideo else { return nil }
         let size = info.orientedSize
         guard size.width >= size.height, let poster = StoryCreationRendering.videoPreview(.url(url)) else { return nil }
         return forImport(poster)
     }
 
-    init(angle: CGFloat, source: PlatformImage, landscapeFit: Bool? = nil) {
+    package init(angle: CGFloat, source: PlatformImage, landscapeFit: Bool? = nil) {
         self.angle = angle
         self.landscapeFit = landscapeFit
         let bytes = source.pixels(width: 5, height: 5, colorSpace: .sRGB).map { [UInt8]($0.premultipliedRGBA) }
@@ -246,10 +255,10 @@ struct StoryCreationFraming: Codable {
     }
 }
 
-enum StoryDualCameraCorner: Int {
+package enum StoryDualCameraCorner: Int {
     case topRight, topLeft, bottomRight, bottomLeft
 
-    func placement(in size: CGSize) -> StoryCreationVideoNote.Placement {
+    package func placement(in size: CGSize) -> StoryCreationVideoNote.Placement {
         guard size.width > 0, size.height > 0 else { return .init() }
         let left = self == .topLeft || self == .bottomLeft
         let bottom = self == .bottomLeft || self == .bottomRight
@@ -259,12 +268,12 @@ enum StoryDualCameraCorner: Int {
     }
 }
 
-enum StoryDualCameraMotion {
-    static let duration = 0.5
-    static let spring: [CGFloat] = [0, 0.1123, 0.316, 0.5104, 0.665, 0.7777, 0.8558, 0.908, 0.942,
+package enum StoryDualCameraMotion {
+    package static let duration = 0.5
+    package static let spring: [CGFloat] = [0, 0.1123, 0.316, 0.5104, 0.665, 0.7777, 0.8558, 0.908, 0.942,
                                    0.9639, 0.9777, 0.9863, 0.9917, 0.9949, 0.9969, 0.9982, 1]
 
-    static func progress(_ time: Double) -> CGFloat {
+    package static func progress(_ time: Double) -> CGFloat {
         let index = max(0, min(1, time / duration)) * Double(spring.count - 1)
         let lower = Int(index)
         let upper = min(spring.count - 1, lower + 1)
@@ -272,13 +281,17 @@ enum StoryDualCameraMotion {
     }
 }
 
-struct StoryDualCameraVideo: Codable, Equatable {
-    let mainZoom: StoryCaptureZoom
-    let insetZoom: StoryCaptureZoom
-    var swaps: [Double] = []
-    var showsInset = true
+package struct StoryDualCameraVideo: Codable, Equatable {
+    package let mainZoom: StoryCaptureZoom
+    package let insetZoom: StoryCaptureZoom
+    package var swaps: [Double] = []
+    package var showsInset = true
 
-    func transition(at time: Double) -> (swapped: Bool, elapsed: Double) {
+    package init(mainZoom: StoryCaptureZoom, insetZoom: StoryCaptureZoom, swaps: [Double] = [], showsInset: Bool = true) {
+        (self.mainZoom, self.insetZoom, self.swaps, self.showsInset) = (mainZoom, insetZoom, swaps, showsInset)
+    }
+
+    package func transition(at time: Double) -> (swapped: Bool, elapsed: Double) {
         var lower = 0
         var upper = swaps.count
         while lower < upper {
@@ -321,7 +334,7 @@ struct StoryDualCameraVideo: Codable, Equatable {
                             alpha: min(1, transition.elapsed / 0.2), rotation: placement.rotation ?? 0)
     }
 
-    static func fill(_ image: PlatformPicture, in rect: CGRect, rotation: CGFloat = 0) -> PlatformPicture {
+    package static func fill(_ image: PlatformPicture, in rect: CGRect, rotation: CGFloat = 0) -> PlatformPicture {
         let scale = max(rect.width / image.extent.width, rect.height / image.extent.height)
         let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY)
             .rotated(by: rotation.isFinite ? -rotation : 0)
@@ -336,12 +349,12 @@ struct StoryDualCameraVideo: Codable, Equatable {
     }
 }
 
-struct StoryRecordedSegment {
-    let file: StoryDraftFile
-    let zoom: StoryCaptureZoom
+package struct StoryRecordedSegment {
+    package let file: StoryDraftFile
+    package let zoom: StoryCaptureZoom
 }
 
-struct StoryCaptureZoom: Codable, Equatable {
+package struct StoryCaptureZoom: Codable, Equatable {
     private struct Sample: Codable, Equatable {
         let time: Double
         let factor: CGFloat
@@ -349,17 +362,17 @@ struct StoryCaptureZoom: Codable, Equatable {
 
     private var samples: [Sample]
 
-    init(factor: CGFloat = 1, at time: Double = 0) {
+    package init(factor: CGFloat = 1, at time: Double = 0) {
         samples = [Sample(time: time.isFinite ? time : 0, factor: Self.clamped(factor))]
     }
 
-    var needsRendering: Bool { samples.contains { $0.factor > 1 } }
+    package var needsRendering: Bool { samples.contains { $0.factor > 1 } }
 
     private static func clamped(_ factor: CGFloat) -> CGFloat {
         factor.isFinite ? min(4, max(1, factor)) : 1
     }
 
-    mutating func record(_ factor: CGFloat, at time: Double) {
+    package mutating func record(_ factor: CGFloat, at time: Double) {
         guard time.isFinite, let last = samples.last, time >= last.time else { return }
         let factor = Self.clamped(factor)
         guard factor != last.factor else { return }
@@ -393,7 +406,7 @@ struct StoryCaptureZoom: Codable, Equatable {
         return result
     }
 
-    func frame(_ image: PlatformPicture, at time: Double) -> PlatformPicture {
+    package func frame(_ image: PlatformPicture, at time: Double) -> PlatformPicture {
         let factor = factor(at: time)
         guard factor > 1 else { return image }
         let bounds = image.extent
@@ -403,24 +416,24 @@ struct StoryCaptureZoom: Codable, Equatable {
     }
 }
 
-enum StoryCreationRendering {
+package enum StoryCreationRendering {
     static let aspectRatio: CGFloat = 9.0 / 16.0
-    static let maximumVideoDuration: Double = 60
+    package static let maximumVideoDuration: Double = 60
     private static let queue = Queue(name: "StoryCreationRendering")
     private static let renderer = storyPictures.renderer(managesColor: true)
 
-    static func readPhoto(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> PlatformImage? {
+    package static func readPhoto(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> PlatformImage? {
         photoResult(url, maximumPixelSize: maximumPixelSize, client: client)?.image.flatMap { Platform.current.image($0) }
     }
 
-    static func photoResult(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> ImageDecodeResult? {
+    package static func photoResult(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> ImageDecodeResult? {
         guard let data = isolatedImageData(contentsOf: url) else { return nil }
         var options = ImageDecodeOptions(maxPixelSize: maximumPixelSize)
         options.preserveSourceColorSpace = true
         return client.decodeSynchronously(data, options: options)
     }
 
-    static func photo(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil) -> PlatformImage? {
+    package static func photo(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil) -> PlatformImage? {
         let input = storyPicture(image)
         let crop = cropRect(in: input.extent.size, zoom: adjustments.zoom, offset: adjustments.offset, fitsLandscape: adjustments.framing?.fitsLandscape == true)
         let scale = min(1, 1080 / crop.width)
@@ -435,7 +448,7 @@ enum StoryCreationRendering {
         return renderer.image(output, in: bounds)
     }
 
-    static func notePlacementPreview(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments,
+    package static func notePlacementPreview(_ image: PlatformImage, adjustments: StoryCreationDrafts.Adjustments,
                                      canvas: (any StoryCanvasEdits)?, time: Double) -> ((StoryCreationVideoNote.Frame) -> PlatformImage?)? {
         var framing = adjustments
         framing.link = nil
@@ -450,18 +463,18 @@ enum StoryCreationRendering {
         }
     }
 
-    static func blurredPreview(_ image: PlatformImage) -> PlatformImage? {
+    package static func blurredPreview(_ image: PlatformImage) -> PlatformImage? {
         let source = storyPicture(image)
         let scale = 48 / max(source.extent.width, source.extent.height)
         let small = source.transformed(by: AffineTransform(scale: scale))
         return renderer.image(small.applying(.blur(sigma: 4)), in: small.extent)
     }
 
-    static func videoPreview(_ source: PlatformMediaSource, at time: Double = 0) -> PlatformImage? {
+    package static func videoPreview(_ source: PlatformMediaSource, at time: Double = 0) -> PlatformImage? {
         Platform.current.mediaEditing?.frame(of: source, at: time, maximumSize: CGSize(width: 1080, height: 1920), tolerance: 1.0 / 30.0)
     }
 
-    static func dualCameraNote(main: URL, inset: StoryDraftFile, offset: Double, corner: StoryDualCameraCorner, video: StoryDualCameraVideo) -> StoryCreationVideoNote? {
+    package static func dualCameraNote(main: URL, inset: StoryDraftFile, offset: Double, corner: StoryDualCameraCorner, video: StoryDualCameraVideo) -> StoryCreationVideoNote? {
         guard offset.isFinite, let media = Platform.current.mediaEditing,
               let baseInfo = media.inspect(url: main), baseInfo.hasVideo,
               let insetInfo = media.inspect(url: inset.url), insetInfo.hasVideo else { return nil }
@@ -472,7 +485,7 @@ enum StoryCreationRendering {
         return timing.isValid && timing.start < baseInfo.videoEnd ? StoryCreationVideoNote(file: inset, timing: timing) : nil
     }
 
-    static func renderCaptureZoom(_ file: StoryDraftFile, zoom: StoryCaptureZoom) -> Signal<StoryDraftFile?, NoError> {
+    package static func renderCaptureZoom(_ file: StoryDraftFile, zoom: StoryCaptureZoom) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             guard zoom.needsRendering else {
                 subscriber.putNext(file)
@@ -493,7 +506,7 @@ enum StoryCreationRendering {
         } |> runOn(queue)
     }
 
-    static func joinCameraSegments(_ segments: [StoryRecordedSegment]) -> Signal<StoryDraftFile?, NoError> {
+    package static func joinCameraSegments(_ segments: [StoryRecordedSegment]) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             guard let composition = cameraSegmentComposition(segments) else {
                 subscriber.putNext(nil)
@@ -566,14 +579,14 @@ enum StoryCreationRendering {
         return builder.build()
     }
 
-    static func videoRange(duration: Double, start: Double?, end: Double?) -> ClosedRange<Double> {
+    package static func videoRange(duration: Double, start: Double?, end: Double?) -> ClosedRange<Double> {
         let available = max(0, duration.isFinite ? duration : 0)
         let lower = min(max(0, start ?? 0), max(0, available - 0.01))
         let upper = max(min(available, lower + 0.01), min(available, lower + maximumVideoDuration, end ?? available))
         return lower ... upper
     }
 
-    static func videoComposition(source: PlatformMediaSource, adjustments: StoryCreationDrafts.Adjustments, canvas: (any StoryCanvasEdits)? = nil, timeOffset: Double = 0) -> PlatformVideoComposition? {
+    package static func videoComposition(source: PlatformMediaSource, adjustments: StoryCreationDrafts.Adjustments, canvas: (any StoryCanvasEdits)? = nil, timeOffset: Double = 0) -> PlatformVideoComposition? {
         guard let media = Platform.current.mediaEditing else { return nil }
         let size: CGSize
         switch source {
@@ -645,7 +658,7 @@ enum StoryCreationRendering {
         }
     }
 
-    static func dualPortraitSize(for sourceSize: CGSize) -> CGSize {
+    package static func dualPortraitSize(for sourceSize: CGSize) -> CGSize {
         let crop = cropRect(in: sourceSize, zoom: 1, offset: .zero)
         return videoSize(cappedWidth: min(crop.width, 1080))
     }
@@ -662,7 +675,7 @@ enum StoryCreationRendering {
         return DualVideoFrameProcessor(video: video, portrait: portrait, processor: processor)
     }
 
-    static func dualVideoPreview(main: PlatformImage, note: StoryCreationVideoNote, at time: Double, baseStart: Double,
+    package static func dualVideoPreview(main: PlatformImage, note: StoryCreationVideoNote, at time: Double, baseStart: Double,
                                  adjustments: StoryCreationDrafts.Adjustments, canvas: (any StoryCanvasEdits)?) -> ((StoryCreationVideoNote.Placement) -> PlatformImage?)? {
         guard let video = note.timing.dualVideo,
               let processor = dualVideoFrameProcessor(video: video, sourceSize: CGSize(width: main.width, height: main.height),
@@ -677,7 +690,7 @@ enum StoryCreationRendering {
         }
     }
 
-    static func assembleVideo(source: PlatformMediaSource, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments,
+    package static func assembleVideo(source: PlatformMediaSource, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments,
                               canvas: (any StoryCanvasEdits)?, note: StoryCreationVideoNote?, collage: StoryVideoCollage?,
                               soundtrack: StoryCreationAudioTrack?, photoFrames: ((Double) -> PlatformImage?)? = nil) -> StoryVideoComposition? {
         if let collage {
@@ -736,7 +749,7 @@ enum StoryCreationRendering {
         return StoryVideoComposition(composition: builder.build(), originalAudio: originalAudio, soundtrackLevels: soundtrackLevels)
     }
 
-    static func video(_ file: StoryDraftFile, adjustments: StoryCreationDrafts.Adjustments = .init(),
+    package static func video(_ file: StoryDraftFile, adjustments: StoryCreationDrafts.Adjustments = .init(),
                       note: StoryCreationVideoNote? = nil, canvas: (any StoryCanvasEdits)? = nil, collage: StoryVideoCollage? = nil,
                       soundtrack: StoryCreationAudioTrack? = nil, photoFrames: ((Double) -> PlatformImage?)? = nil) -> Signal<StoryCreationMedia?, NoError> {
         return Signal { subscriber in
@@ -774,7 +787,7 @@ enum StoryCreationRendering {
                 let outputSource: PlatformMediaSource = .url(result.url)
                 let selectedCover = adjustments.coverTime.map { max(0, min($0 - range.lowerBound, duration - 0.1)) }
                 guard let previewImage = videoPreview(outputSource, at: selectedCover ?? 0) ?? videoPreview(outputSource),
-                      let preview = Platform.current.nativeImage(previewImage, as: LoomPixelImage.self) else { return nil }
+                      let preview = previewImage.cgImage else { return nil }
                 return StoryCreationMedia(preview: preview, dimensions: PixelDimensions(renderSize),
                     content: .video(result, duration: duration, coverTime: selectedCover),
                     mediaAreas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []))
@@ -782,7 +795,7 @@ enum StoryCreationRendering {
         } |> runOn(queue)
     }
 
-    static func reframedCrop(in size: CGSize, zoom: CGFloat, offset: CGPoint, translation: CGPoint, scale: CGFloat,
+    package static func reframedCrop(in size: CGSize, zoom: CGFloat, offset: CGPoint, translation: CGPoint, scale: CGFloat,
                              anchor: CGPoint, fitsLandscape: Bool = false) -> (zoom: CGFloat, offset: CGPoint) {
         let oldCrop = cropRect(in: size, zoom: zoom, offset: offset, fitsLandscape: fitsLandscape)
         let newZoom = min(4, max(1, zoom * scale))
@@ -804,7 +817,7 @@ enum StoryCreationRendering {
                       width: width, height: height)
     }
 
-    static func sourceToStoryTransform(size: CGSize, zoom: CGFloat, offset: CGPoint, framing: StoryCreationFraming?) -> CGAffineTransform {
+    package static func sourceToStoryTransform(size: CGSize, zoom: CGFloat, offset: CGPoint, framing: StoryCreationFraming?) -> CGAffineTransform {
         let crop = cropRect(in: size, zoom: zoom, offset: offset, fitsLandscape: framing?.fitsLandscape == true)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         return CGAffineTransform(scaleX: 1 / crop.width, y: 1 / crop.height)

@@ -2,17 +2,17 @@ import PlatformServices
 import Foundation
 import SwiftSignalKit
 
-struct StoryVideoComposition {
-    let composition: PlatformVideoComposition
+package struct StoryVideoComposition {
+    package let composition: PlatformVideoComposition
     let originalAudio: [Int32]
     var audioLevels: [Int32: Float] = [:]
-    var soundtrackLevels: [Int32: Float] = [:]
+    package var soundtrackLevels: [Int32: Float] = [:]
 
-    var duration: Double { composition.duration }
+    package var duration: Double { composition.duration }
     var renderSize: CGSize { composition.renderSize }
-    var hasAudio: Bool { composition.hasAudio }
+    package var hasAudio: Bool { composition.hasAudio }
 
-    func trackVolumes(muted: Bool) -> [Int32: Float] {
+    package func trackVolumes(muted: Bool) -> [Int32: Float] {
         guard muted || !audioLevels.isEmpty || !soundtrackLevels.isEmpty else { return [:] }
         var volumes: [Int32: Float] = [:]
         for trackID in originalAudio {
@@ -31,43 +31,41 @@ struct StoryVideoComposition {
     }
 }
 
-struct StoryCollageTile {
+package struct StoryCollageTile {
     private final class PosterCache {
         let lock = NSLock()
         var frame: (time: Double, image: PlatformImage)?
     }
 
     private let cache = PosterCache()
-    let file: StoryDraftFile
-    let poster: PlatformImage
-    let videoDuration: Double?
-    let videoStart: Double
-    var trim: ClosedRange<Double>?
-    var framing = StoryCollageFraming()
-    var volume: Float = 1
-    let hasAudio: Bool
+    package let file: StoryDraftFile
+    package let poster: PlatformImage
+    package let videoDuration: Double?
+    package let videoStart: Double
+    package var trim: ClosedRange<Double>?
+    package var framing = StoryCollageFraming()
+    package var volume: Float = 1
+    package let hasAudio: Bool
 
-    var displaySize: CGSize { CGSize(width: poster.width, height: poster.height) }
+    package var displaySize: CGSize { CGSize(width: poster.width, height: poster.height) }
 
-    var playbackVolume: Float {
+    package var playbackVolume: Float {
         return volume.isFinite ? min(1.5, max(0, volume)) : 1
     }
 
-    init?(file: StoryDraftFile) {
-        self.file = file
+    init(file: StoryDraftFile, poster: PlatformImage, video: PlatformMediaInfo? = nil) {
+        (self.file, self.poster) = (file, poster)
+        (videoDuration, videoStart, hasAudio) = (video?.videoDuration, video?.videoStart ?? 0, video?.hasAudio == true)
+    }
+
+    package init?(file: StoryDraftFile) {
         if let photo = StoryCreationRendering.readPhoto(file.url, maximumPixelSize: 1280) {
-            self.poster = photo
-            self.videoDuration = nil
-            self.videoStart = 0
-            self.hasAudio = false
+            self.init(file: file, poster: photo)
         } else {
             guard let info = Platform.current.mediaEditing?.inspect(url: file.url),
                   info.hasVideo, info.videoDuration.isFinite, info.videoDuration > 0,
                   let frame = StoryCreationRendering.videoPreview(.url(file.url), at: info.videoStart) else { return nil }
-            self.poster = frame
-            self.videoDuration = info.videoDuration
-            self.videoStart = info.videoStart
-            self.hasAudio = info.hasAudio
+            self.init(file: file, poster: frame, video: info)
         }
     }
 
@@ -82,7 +80,7 @@ struct StoryCollageTile {
         return image
     }
 
-    var range: ClosedRange<Double>? {
+    package var range: ClosedRange<Double>? {
         guard let videoDuration else { return nil }
         return StoryCreationRendering.videoRange(duration: videoDuration, start: trim?.lowerBound, end: trim?.upperBound)
     }
@@ -100,13 +98,15 @@ private struct StoryCollageVideoCell {
     }
 }
 
-struct StoryVideoCollage {
-    let grid: StoryPhotoCollage
-    let tiles: [StoryCollageTile]
+package struct StoryVideoCollage {
+    package let grid: StoryPhotoCollage
+    package let tiles: [StoryCollageTile]
 
-    static let size = CGSize(width: 1080, height: 1920)
+    package init(grid: StoryPhotoCollage, tiles: [StoryCollageTile]) { (self.grid, self.tiles) = (grid, tiles) }
 
-    var duration: Double {
+    package static let size = CGSize(width: 1080, height: 1920)
+
+    package var duration: Double {
         return tiles.compactMap { tile in tile.range.map { $0.upperBound - $0.lowerBound } }.max() ?? 0
     }
 
@@ -114,7 +114,7 @@ struct StoryVideoCollage {
         (seconds * 600).rounded() / 600
     }
 
-    func compose(range: ClosedRange<Double>? = nil, adjustments: StoryCreationDrafts.Adjustments = .init(),
+    package func compose(range: ClosedRange<Double>? = nil, adjustments: StoryCreationDrafts.Adjustments = .init(),
                  canvas: (any StoryCanvasEdits)? = nil, note: StoryCreationVideoNote? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
         let range = range ?? 0...duration
         guard let media = Platform.current.mediaEditing,
@@ -217,9 +217,9 @@ struct StoryVideoCollage {
 }
 
 extension StoryCreationVideoNote {
-    struct Frame {
-        let image: PlatformPicture
-        var placement: Placement
+    package struct Frame {
+        package let image: PlatformPicture
+        package var placement: Placement
 
         func composited(over base: PlatformPicture) -> PlatformPicture {
             let rect = placement.drawnFrame(in: base.extent)
@@ -236,7 +236,7 @@ extension StoryCreationVideoNote {
         var frame: (time: Double, image: PlatformPicture?)?
     }
 
-    func frame(at position: Double) -> Frame? {
+    package func frame(at position: Double) -> Frame? {
         guard let time = timing.noteTime(at: position) else { return nil }
         cache.lock.lock()
         defer { cache.lock.unlock() }
@@ -249,7 +249,7 @@ extension StoryCreationVideoNote {
         return cache.frame?.image.map { Frame(image: $0, placement: timing.placement ?? .init()) }
     }
 
-    func compose(base: PlatformMediaSource, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments = .init(),
+    package func compose(base: PlatformMediaSource, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments = .init(),
                  canvas: (any StoryCanvasEdits)? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
         guard timing.isValid, let media = Platform.current.mediaEditing else { return nil }
         let orientedSize: CGSize
@@ -341,7 +341,7 @@ extension StoryCreationVideoNote {
 }
 
 extension StoryCreationAudioTrack {
-    init?(file: StoryDraftFile, start: Double = 0, maximumDuration: Double, title: String? = nil) {
+    package init?(file: StoryDraftFile, start: Double = 0, maximumDuration: Double, title: String? = nil) {
         guard let info = Platform.current.mediaEditing?.inspect(url: file.url),
               info.hasAudio else { return nil }
         let duration = info.audioDuration
@@ -354,14 +354,14 @@ extension StoryCreationAudioTrack {
         self.timing = Timing(start: start, trim: 0...min(duration, maximumDuration))
     }
 
-    func insert(in builder: PlatformVideoCompositionBuilder, storyRange: ClosedRange<Double>) -> [Int32: Float] {
+    package func insert(in builder: PlatformVideoCompositionBuilder, storyRange: ClosedRange<Double>) -> [Int32: Float] {
         guard let clip = timing.clip(in: storyRange, sourceStart: sourceStart) else { return [:] }
         let range = PlatformMediaRange(start: clip.sourceTime, duration: clip.duration)
         let tracks = builder.insertAllAudio(from: file.url, range: range, at: clip.storyTime)
         return Dictionary(uniqueKeysWithValues: tracks.map { ($0, volume) })
     }
 
-    func waveform() -> [Double] {
+    package func waveform() -> [Double] {
         var waveform = StoryWaveform(duration: duration)
         Platform.current.mediaEditing?.readMonoPCM16(url: file.url, sampleRate: 8000) { bytes, timestamp in
             waveform.add(bytes, at: timestamp - sourceStart)
@@ -369,7 +369,7 @@ extension StoryCreationAudioTrack {
         return waveform.levels
     }
 
-    static func makePhotoVideo(_ image: PlatformImage, duration: Double) -> Signal<StoryDraftFile?, NoError> {
+    package static func makePhotoVideo(_ image: PlatformImage, duration: Double) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             let complete: (StoryDraftFile?) -> Void = { subscriber.putNext($0); subscriber.putCompletion() }
             let file = StoryDraftFile.temporary("mp4")
