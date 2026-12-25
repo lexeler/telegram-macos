@@ -17,6 +17,8 @@ public final class CallVideoPictures: CallVideo {
     private var nextWatcher = 0
     private var newest: LoomPixelImage?
     private var newestBackdrop: LoomPixelImage?
+    private var metricsObservers: [Int: () -> Void] = [:]
+    private var nextObserver = 0
     private var frames: Disposable?
 
     public override var isPaused: Bool {
@@ -51,6 +53,14 @@ public final class CallVideoPictures: CallVideo {
         }
     }
 
+    /// Tells when the metrics of the frames change (a turn, a mirror, another size). Every view of this video has its own, `videoMetricsDidUpdate` stays for one owner.
+    public func observeMetrics(_ changed: @escaping () -> Void) -> () -> Void {
+        nextObserver += 1
+        let id = nextObserver
+        metricsObservers[id] = changed
+        return { [weak self] in self?.metricsObservers[id] = nil }
+    }
+
     private func refresh() {
         _ = wanted.swap(isPaused ? [:] : watchers.mapValues(\.size))
         _ = wantsBackdrop.swap(!isPaused && watchers.values.contains { $0.backdrop != nil })
@@ -81,6 +91,8 @@ public final class CallVideoPictures: CallVideo {
         newestBackdrop = shown.backdrop ?? newestBackdrop
         for (id, picture) in shown.pictures { watchers[id]?.show(picture) }
         if let backdrop = shown.backdrop { for watcher in watchers.values { watcher.backdrop?(backdrop) } }
+        let changed = videoMetrics != shown.metrics
         videoMetrics = shown.metrics
+        if changed { for observer in metricsObservers.values { observer() } }
     }
 }
