@@ -14,6 +14,7 @@ import payments
 import text
 import ui
 import "./stars.balance.loom"
+import people from "telegram:people"
 
 state checkout = nil from payments.starsInvoice()
 state merchantTitle = ""
@@ -24,19 +25,6 @@ state detached = false
 state finished = false
 state canClose = true
 state paying = false
-
-func merchantName(merchant) {
-    let first = merchant.firstName
-    let last = merchant.lastName
-    let separator = first != nil && last != nil ? " " : ""
-    let name = (first ?? "") + separator + (last ?? "")
-    let phone = merchant.phone ?? ""
-    let title = merchant.title ?? ""
-    return !merchant.user ? (title == "" ? " " : title) :
-        merchant.anonymous ? l10n("ChatList.AuthorHidden") :
-        first == nil && last == nil ? l10n("Peer.DeletedUser") :
-        name != "" ? name : phone != "" ? phone : " "
-}
 
 func badgeSize(count) {
     let measured = text.measure(str(count), ["size": 11, "weight": "bold", "design": "rounded"])
@@ -91,7 +79,7 @@ on change(name) {
             failed = true
             ui.alert(l10n("Checkout.ErrorPaymentFailed"))
         } else if checkout != nil {
-            merchantTitle = merchantName(checkout.merchant)
+            merchantTitle = !checkout.merchant.user ? ((checkout.merchant.title ?? "") == "" ? " " : checkout.merchant.title) : people.longName(checkout.merchant)
         }
     }
 }

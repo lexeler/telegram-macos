@@ -1,8 +1,10 @@
+import people from "telegram:people"
+
 func orderedEntries(items) = sortBy(items, "index")
 
 func selectedPeer(peerId, title, avatar) = ["peerId": peerId, "tokenId": parseInt(peerId), "title": title, "avatar": avatar]
 
-func compactName(p) = (p.kind == "user" || p.kind == "bot") ? (p.firstName != "" ? p.firstName : p.lastName) : p.title
+func compactName(p) = (p.kind == "user" || p.kind == "bot") ? people.shortName(p) : people.readyTitle(p)
 
 func pickerTokens(selected) = map(selected, s => ["id": s.tokenId, "title": s.title == "" ? l10n("Peer.DeletedUser") : s.title, "avatar": s.avatar])
 

@@ -17,6 +17,7 @@ import account
 import ui
 import app
 import "./settings.namecolors.loom"
+import people from "telegram:people"
 
 state sidebar = nil from settingsRoot.state()
 state layout = 0
@@ -53,18 +54,9 @@ func birthdayPrivacyKey(privacy) = privacy == "enableEveryone" ? "EditAccount.Bi
     : privacy == "enableContacts" ? "EditAccount.Birthday.Info.OnlyContacts"
     : privacy == "disableEveryone" ? "EditAccount.Birthday.Info.Nobody" : ""
 
-func personalChannelUserTitle(user) {
-    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
-    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
-    let phone = user.phone ?? ""
-    return user.anonymous ? l10n("ChatList.AuthorHidden")
-        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser")
-        : name != "" ? name : phone != "" ? phone : " "
-}
-
 func personalChannelTitle(channel) {
     let title = channel.title ?? ""
-    return channel == nil ? "" : channel.user != nil ? personalChannelUserTitle(channel.user) : title == "" ? " " : title
+    return channel == nil ? "" : channel.user != nil ? people.longName(channel.user) : title == "" ? " " : title
 }
 
 func profileBar() = ["hidden": layout == 1, "title": "Navigation.Done", "enabled": canSave, "loading": submitted != nil]
@@ -377,7 +369,7 @@ if layout == 1 {
             if data.birthdayPrivacy != "" { Footer(text: l10n(data.birthdayPrivacy)) }
             Card {
                 for a in filter(sidebar.accounts ?? [], a => a.id != sidebar.accountPicker.currentId) key a.id {
-                    let title = a.user == nil ? a.title : personalChannelUserTitle(a.user)
+                    let title = a.user == nil ? a.title : people.longName(a.user)
                     RowSurface(variant: .account) {
                         Avatar(image: a.avatar, size: 28)
                         ListRowTitle(text: title).lineLimit(1).margin(leading: 10)

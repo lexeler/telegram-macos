@@ -2,12 +2,13 @@ import "./stars.gift.transfer.labels.loom"
 import format
 import giftcard from "telegram:giftcard"
 import text
+import people from "telegram:people"
 
 func transferRecord(gift, peer, stars) {
     let self = peer != nil && peer.isSelf
     return [
         "name": gift.name, "number": gift.number, "stars": stars,
-        "peer": peer == nil ? "" : (peer.deleted ? l10n("Peer.DeletedUser") : peer.title),
+        "peer": peer == nil ? "" : people.readyTitle(peer),
         "attributes": map(gift.attributes ?? [], row => [...row, "rarityColor": giftcard.giftRarityColor(row.rarity)]),
         "value": gift.value == nil ? nil : format.currency(gift.value.amount, gift.value.currency),
         "header": [

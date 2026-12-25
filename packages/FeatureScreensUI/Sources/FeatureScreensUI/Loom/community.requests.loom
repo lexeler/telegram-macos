@@ -12,36 +12,22 @@ requires account, communityId
 import peers
 import navigate
 import ui
+import people from "telegram:people"
 
 state communityId = ""
 state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId)
 
-func fullUserName(peer) {
-    let first = peer.firstName
-    let last = peer.lastName
-    let name = first != nil && last != nil ? first + " " + last : (first ?? last)
-    let phone = peer.phone
-    return first == nil && last == nil ? l10n("Peer.DeletedUser") : (name ? name : (phone ? phone : " "))
-}
-
-func compactUserName(peer) {
-    let first = peer.firstName
-    let last = peer.lastName
-    let phone = peer.phone
-    return first ? first : (last ? last : (phone ? phone : (first == nil && last == nil ? l10n("Peer.DeletedUser") : " ")))
-}
-
 func chatTitle(peer) {
     let title = peer.title
     return title ? title : (peer.user != nil
-        ? (peer.user.anonymous ? l10n("ChatList.AuthorHidden") : fullUserName(peer.user))
+        ? people.longName(peer.user)
         : (peer == nil ? l10n("CommunityRequests.Unknown") : " "))
 }
 
 func requesterName(peer) {
     let title = peer.title
     return peer.user != nil
-        ? (peer.user.anonymous ? l10n("ChatList.AuthorHidden") : compactUserName(peer.user))
+        ? people.shortName(peer.user)
         : (title ? title : (peer == nil ? l10n("CommunityRequests.Someone") : " "))
 }
 

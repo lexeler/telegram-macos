@@ -50,3 +50,7 @@ test "a one-year timer is named in years" {
     expect(timeoutTitle(2678400) == "1 months")
     expect(timeoutTitle(15552000) == "6 months")
 }
+
+test "A person known only by a number is not a deleted account" {
+    expect(userTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
+}

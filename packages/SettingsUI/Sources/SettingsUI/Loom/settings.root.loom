@@ -24,6 +24,7 @@ import "./settings.search.text.loom"
 import haptic
 import app
 import theme
+import people from "telegram:people"
 
 state data = ["ready": false] from settingsRoot.state()
 state expandedPreferences = false
@@ -81,16 +82,6 @@ func unreadBadge(count) {
     let tenths = floor(count / (scale / 10))
     let digit = tenths % 10
     return count < 1000 ? str(count) : str(floor(tenths / 10)) + (digit == 0 ? "" : data.decimalSeparator + str(digit)) + suffix
-}
-
-func accountTitle(account) {
-    let user = account.user
-    let first = user.firstName ?? ""
-    let last = user.lastName ?? ""
-    let phone = user.phone ?? ""
-    return user == nil ? account.title : user.anonymous ? l10n("ChatList.AuthorHidden")
-        : first != "" ? first : last != "" ? last : phone != "" ? phone
-        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
 }
 
 func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
@@ -532,7 +523,7 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
 
 component AccountRow(a, isCurrent = false) {
     let trust = trustLabel(a)
-    let name = accountTitle(a)
+    let name = a.user == nil ? a.title : people.shortName(a.user)
     let title = a.testing ? name + " [🤖]" : name
     RowSurface(variant: .account) {
         Avatar(image: a.avatar, size: 28)
@@ -561,7 +552,7 @@ component AccountHeader(header) {
     let headerId = "info"
     let active = selected == headerId
     let details = contactDetails(header)
-    let title = fullUserTitle(header.user)
+    let title = people.longName(header.user)
     let mark = header.markWidth > 0
     AccountCover(active: active, rounded: roundedCards(), story: hasStory, next: "icon.headerNext") {
         slot title(role, aligned) {
