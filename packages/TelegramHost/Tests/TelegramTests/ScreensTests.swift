@@ -89,9 +89,24 @@ final class ScreensTests: XCTestCase {
         let refused = try run(["--day", "--wait", "2"]), message = texts(refused.elements)
         XCTAssertEqual(refused.status, 1, refused.log)
         XCTAssertTrue(message.isSuperset(of: ["This Telegram data was updated by a newer version.", "Install the latest Telegram to open it.", "Quit"]), "\(message)")
-        XCTAssertTrue(refused.log.contains("This Telegram data was updated by a newer version. Install the latest Telegram to open it."), refused.log)
+        XCTAssertTrue(refused.log.contains("This Telegram data was updated by a newer version.\nInstall the latest Telegram to open it."), refused.log)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [".data-format"])
         XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "2\n")
+    }
+
+    func testAStartThatFailsSaysWhyAndChangesNothing() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for (file, reason) in [("device-key.id", "The key of the databases is damaged"), ("storage.key", "This folder belongs to the earlier Telegram client for Linux and Windows, choose another one")] {
+            let kept = root.appendingPathComponent(file)
+            try Data("other".utf8).write(to: kept)
+            let failed = try run(["--day", "--wait", "2"]), message = texts(failed.elements)
+            XCTAssertEqual(failed.status, 1, failed.log)
+            XCTAssertTrue(message.isSuperset(of: ["Telegram Can't Open Its Data Folder", reason, "Try Again", "Quit"]), "\(message)")
+            XCTAssertTrue(failed.log.contains(reason), failed.log)
+            XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "other")
+            try FileManager.default.removeItem(at: kept)
+        }
     }
 
     func testAnOpenedProfileGetsTheFormatOfThisVersion() throws {

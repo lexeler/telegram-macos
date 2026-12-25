@@ -21,7 +21,7 @@ It connects through the SOCKS5 proxy of the system, unless the user chose a prox
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
 
-A folder that a newer version has updated is not opened: the window says so, nothing in the folder changes, and the program ends with 1. The check and the marker `.data-format` are the same code as on the Mac (`ProfileDataFormat` in `TelegramContext`).
+A start that fails says why in a window of its own, with Try Again and Quit: the keyring is locked or has lost the key, the folder is damaged, or another copy runs with it. It never offers to delete anything. A folder that a newer version has updated is not opened, and nothing in it changes. That check and its marker `.data-format` are the same code as on the Mac (`ProfileDataFormat` in `TelegramContext`).
 
 `Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
 

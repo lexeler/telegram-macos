@@ -49,10 +49,13 @@ do {
     let start: TelegramStart
     do {
         start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
-    } catch is TelegramStart.NewerProfile {
-        report(NewerProfileMessage.text)
-        _ = try program.run(NewerProfileMessage(size: program.size).window, title: "Telegram")
-        exit(1)
+    } catch let error where !(error is TelegramStart.LinksHandedOver) {
+        let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size)
+        report(failure.text)
+        _ = try program.run(message.window, title: "Telegram")
+        guard message.triesAgain, let executable = Bundle.main.executableURL else { exit(1) }
+        try Process.run(executable, arguments: Array(CommandLine.arguments.dropFirst()))
+        exit(0)
     }
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
