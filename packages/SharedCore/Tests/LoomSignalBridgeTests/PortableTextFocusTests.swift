@@ -1,5 +1,6 @@
 #if !os(macOS)
 import Foundation
+import LoomCompiler
 import LoomCore
 import LoomNavigation
 import LoomUI
@@ -33,6 +34,31 @@ final class PortableTextFocusTests: XCTestCase {
         editor.mark("ha", selecting: NSRange(location: 2, length: 0), replacing: nowhere)
         XCTAssertTrue(window.isComposingText)
         window.makeFirstResponder(nil)
+        XCTAssertFalse(window.isComposingText)
+    }
+
+    func testTheFocusedEditorCountsAsTextWhileItMayBeEdited() {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), (editor, view) = makeEditor(in: window)
+        XCTAssertFalse(window.hasEditableTextResponder || window.hasTextResponder || window.isEditingText)
+        window.makeFirstResponder(view)
+        XCTAssertTrue(window.hasEditableTextResponder && window.hasTextResponder && window.isEditingText)
+
+        editor.isEditable = false
+        XCTAssertFalse(window.hasEditableTextResponder || window.hasTextResponder || window.isEditingText)
+        editor.isEditable = true
+        window.makeFirstResponder(window.root)
+        XCTAssertFalse(window.hasEditableTextResponder || window.hasTextResponder || window.isEditingText)
+    }
+
+    func testAFieldOfADocumentStillCountsAsText() throws {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100))
+        let view = LoomView(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"Name\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
+        window.root.addSubview(view)
+        view.updateNow()
+        window.makeFirstResponder(view)
+        XCTAssertFalse(window.hasEditableTextResponder || window.hasTextResponder)
+        XCTAssertTrue(view.focusField(id: "field"))
+        XCTAssertTrue(window.hasEditableTextResponder && window.hasTextResponder && window.isEditingText)
         XCTAssertFalse(window.isComposingText)
     }
 }
