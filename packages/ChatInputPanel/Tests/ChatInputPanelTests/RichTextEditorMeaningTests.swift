@@ -84,35 +84,53 @@ final class RichTextEditorMeaningTests: XCTestCase {
     func testAnUntouchedTextGoesOutWithTheSameMeaning() {
         let text = RichText.concat([
             .plain("a "), .marked(.plain("m")), .superscript(.plain("2")), .subscript(.plain("i")),
-            .email(text: .plain("mail"), email: "a@b.c"), .phone(text: .plain("call"), phone: "+123"),
             .textMentionName(text: .plain("Ann"), peerId: 7), .textDate(text: .plain("noon"), date: 1_700_000_000, format: nil),
             .url(text: .plain("site"), url: "https://telegram.org", webpageId: nil),
         ])
         XCTAssertEqual(sentAgain(text), text)
     }
 
+    func testAnEMailOrPhoneLinkGoesOutAsALinkWithTheSameTarget() {
+        let text = RichText.concat([.email(text: .plain("mail"), email: "a@b.c"), .phone(text: .plain("call"), phone: "+123")])
+        XCTAssertEqual(sentAgain(text), .concat([.url(text: .plain("mail"), url: "mailto:a@b.c", webpageId: nil), .url(text: .plain("call"), url: "tel:+123", webpageId: nil)]))
+    }
+
     func testAnInvalidMentionNameDoesNotGoOutAsAnAddress() {
         XCTAssertEqual(sentAgain(.textMentionName(text: .plain("Ann"), peerId: 0)), .plain("Ann"))
     }
 
-    func testALinkWrittenInTheEditorAsMailtoOrTelGoesOutAsEMailOrPhone() {
-        var attributes = CharacterAttributes.plain
-        attributes.link = "mailto:a@b.c"
-        var phone = CharacterAttributes.plain
-        phone.link = "tel:+123"
-        let blocks: [RichTextOutgoingBlock] = [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: [TextRun(text: "mail", attributes: attributes), TextRun(text: "call", attributes: phone)]))]
+    func testAShiftedBaselineGoesOutAsSubscriptOrSuperscriptOnlyFromOnePoint() {
+        func run(_ text: String, _ offset: Double) -> TextRun {
+            var attributes = CharacterAttributes.plain
+            attributes.baselineOffset = offset
+            return TextRun(text: text, attributes: attributes)
+        }
+        let runs = [run("u", 6), run("d", -4), run("f", 0), run("s", 0.2), run("t", -0.9), run("e", 1)]
+        let blocks: [RichTextOutgoingBlock] = [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: runs))]
         guard case let .paragraph(sent)? = richTextInstantPage(from: blocks, media: [:])?.blocks.first else { return XCTFail("no paragraph") }
-        XCTAssertEqual(sent, .concat([.email(text: .plain("mail"), email: "a@b.c"), .phone(text: .plain("call"), phone: "+123")]))
+        XCTAssertEqual(sent, .concat([.superscript(.plain("u")), .subscript(.plain("d")), .plain("f"), .plain("s"), .plain("t"), .superscript(.plain("e"))]))
     }
 
-    func testAShiftedBaselineGoesOutAsSubscriptOrSuperscriptAndZeroGoesOutAsPlainText() {
-        var up = CharacterAttributes.plain, down = CharacterAttributes.plain, flat = CharacterAttributes.plain
-        up.baselineOffset = 6
-        down.baselineOffset = -4
-        flat.baselineOffset = 0
-        let blocks: [RichTextOutgoingBlock] = [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: [TextRun(text: "u", attributes: up), TextRun(text: "d", attributes: down), TextRun(text: "f", attributes: flat)]))]
-        guard case let .paragraph(sent)? = richTextInstantPage(from: blocks, media: [:])?.blocks.first else { return XCTFail("no paragraph") }
-        XCTAssertEqual(sent, .concat([.superscript(.plain("u")), .subscript(.plain("d")), .plain("f")]))
+    func testAnAtomWithAShiftedBaselineIsNotWrappedAsAScript() {
+        var emoji = CharacterAttributes.plain
+        emoji.baselineOffset = 6
+        emoji.emoji = EmojiRef(id: "9", instanceID: BlockID.generate().rawValue, altText: "🙂")
+        var formula = CharacterAttributes.plain
+        formula.baselineOffset = -6
+        formula.formula = "x^2"
+        var button = CharacterAttributes.plain
+        button.baselineOffset = 6
+        button.button = ButtonRef(label: [TextRun(text: "Open")], action: .url("https://telegram.org"))
+        let runs = [TextRun(text: "\u{FFFC}", attributes: emoji), TextRun(text: "\u{FFFC}", attributes: formula), TextRun(text: "\u{FFFC}", attributes: button)]
+        let blocks: [RichTextOutgoingBlock] = [.paragraph(ParagraphBlock(id: .generate(), style: .body, runs: runs))]
+        guard case let .paragraph(sent)? = richTextInstantPage(from: blocks, media: [:])?.blocks.first, case let .concat(parts) = sent else { return XCTFail("no paragraph") }
+        XCTAssertEqual(parts.count, 3)
+        for part in parts {
+            switch part {
+            case .superscript, .subscript: XCTFail("\(part)")
+            default: break
+            }
+        }
     }
 
     func testDeepNestingOpensWithoutStopping() {

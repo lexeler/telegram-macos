@@ -50,23 +50,6 @@ public enum RichTextMeaning: Equatable {
             }
         }
 
-        public static func written(target: String) -> Link {
-            if target.hasPrefix("mailto:"), target.count > "mailto:".count { return .email(String(target.dropFirst("mailto:".count))) }
-            if target.hasPrefix("tel:"), target.count > "tel:".count { return .phone(String(target.dropFirst("tel:".count))) }
-            return .url(target, webpageId: nil)
-        }
-
-        public func richText(_ inner: RichText) -> RichText? {
-            switch self {
-            case let .url(url, webpageId): return .url(text: inner, url: url, webpageId: webpageId)
-            case let .email(address): return .email(text: inner, email: address)
-            case let .phone(number): return .phone(text: inner, phone: number)
-            case let .user(id): return .textMentionName(text: inner, peerId: id)
-            case let .date(date, format): return .textDate(text: inner, date: date, format: format)
-            default: return nil
-            }
-        }
-
         public var isWritten: Bool {
             switch self {
             case .url, .email, .phone, .user, .date: return true

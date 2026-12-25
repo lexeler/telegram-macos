@@ -8,7 +8,6 @@ import RichTextEditorCore; import struct RichTextEditorCore.Document
 import RichTextEditorViews
 import SwiftSignalKit
 import PlatformServices
-import ChatModeTypes
 import TelegramCore
 import TelegramTheme
 import InputDataUI
@@ -79,7 +78,7 @@ public enum ChatInputRichTextEditorLink {
         switch self {
         case let .mention(peerId): return .textMentionName(text: text, peerId: peerId.id._internalGetInt64Value())
         case let .date(date, format): return .textDate(text: text, date: date, format: format)
-        case let .url(url): return RichTextMeaning.Link.written(target: url).richText(text) ?? text
+        case let .url(url): return .url(text: text, url: url, webpageId: nil)
         }
     }
 }

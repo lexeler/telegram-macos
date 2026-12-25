@@ -79,17 +79,6 @@ final class RichTextMeaningTests: XCTestCase {
         XCTAssertFalse(found.contains(where: \.isWritten))
     }
 
-    func testAWrittenTargetComesBackAsTheSameCase() {
-        for text in [RichText.email(text: inner, email: "a@b.c"), .phone(text: inner, phone: "+123"), .url(text: inner, url: "https://telegram.org", webpageId: nil)] {
-            guard case let .linked(link, _) = RichTextMeaning.of(text), let target = link.target else { return XCTFail("\(text)") }
-            XCTAssertEqual(RichTextMeaning.Link.written(target: target).richText(inner), text)
-        }
-        XCTAssertEqual(RichTextMeaning.Link.written(target: "mailto:"), .url("mailto:", webpageId: nil))
-        XCTAssertEqual(RichTextMeaning.Link.written(target: "tel:"), .url("tel:", webpageId: nil))
-        XCTAssertNil(RichTextMeaning.Link.bankCard.richText(inner))
-        XCTAssertNil(RichTextMeaning.Link.detectedHashtag("#a").richText(inner))
-    }
-
     func testAnEmojiWithoutAltTextStillTakesOnePlace() {
         XCTAssertEqual(RichTextMeaning.Atom.customEmoji(fileId: 1, alt: "").emojiPlaceholder, " ")
         XCTAssertEqual(RichTextMeaning.Atom.customEmoji(fileId: 1, alt: "🙂").emojiPlaceholder, "🙂")
@@ -142,6 +131,24 @@ final class RichTextMeaningTests: XCTestCase {
         let shown = quote(.concat([.textButton(button), .plain(" "), .formula(latex: "x^2")]))
         XCTAssertEqual(shown.text, "Open 𝑓𝑥")
         XCTAssertEqual(shown.entities, [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
+    }
+
+    func testQuoteRangesCountUTF16UnitsBeforeAndInsideAnEntity() {
+        let shown = quote(.concat([.plain("😀 "), .bold(.plain("b😀")), .plain(" "), .textAutoUrl(text: .plain("telegram.org"))]))
+        XCTAssertEqual(shown.text, "😀 b😀 telegram.org")
+        XCTAssertEqual(shown.entities, [MessageTextEntity(range: 3 ..< 6, type: .Bold), MessageTextEntity(range: 7 ..< 19, type: .Url)])
+    }
+
+    func testQuoteRangesOfARightToLeftWord() {
+        let shown = quote(.concat([.plain("a "), .italic(.plain("שלום")), .plain(" "), .url(text: .plain("مرحبا"), url: "https://telegram.org", webpageId: nil)]))
+        XCTAssertEqual(shown.text, "a שלום مرحبا")
+        XCTAssertEqual(shown.entities, [MessageTextEntity(range: 2 ..< 6, type: .Italic), MessageTextEntity(range: 7 ..< 12, type: .TextUrl(url: "https://telegram.org"))])
+    }
+
+    func testBoldInsideALinkInsideAQuoteKeepsBothEntitiesInnerFirst() {
+        let shown = quote(.concat([.plain("go "), .url(text: .concat([.plain("to "), .bold(.plain("site"))]), url: "https://telegram.org", webpageId: nil)]))
+        XCTAssertEqual(shown.text, "go to site")
+        XCTAssertEqual(shown.entities, [MessageTextEntity(range: 6 ..< 10, type: .Bold), MessageTextEntity(range: 3 ..< 10, type: .TextUrl(url: "https://telegram.org"))])
     }
 
     func testDeepNestingDoesNotStopTheRule() {

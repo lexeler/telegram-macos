@@ -219,7 +219,7 @@ private func runs(from richText: RichText, _ attrs: CharacterAttributes = .plain
 }
 
 let editorMarkedHighlight = RGBAColor(red: 1.0, green: 0.86, blue: 0.2, alpha: 0.5)
-let editorSuperscriptOffset = 6.0, editorSubscriptOffset = -4.0
+let editorSuperscriptOffset = 6.0, editorSubscriptOffset = -4.0, editorMinimumScriptOffset = 1.0
 
 private func applyEditorStyle(_ style: RichTextMeaning.Style, to attributes: inout CharacterAttributes) {
     switch style {
@@ -496,6 +496,7 @@ private func documentNeedsRichLayout(_ blocks: [RichTextOutgoingBlock]) -> Bool 
 private func richText(from run: TextRun) -> RichText? {
     var attributes = run.attributes
     var result: RichText
+    var isAtom = true
     if let button = attributes.button {
         if case let .url(url) = button.action, url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard !button.labelText.isEmpty else { return nil }
@@ -514,6 +515,7 @@ private func richText(from run: TextRun) -> RichText? {
     } else {
         guard !run.text.isEmpty else { return nil }
         result = .plain(run.text)
+        isAtom = false
     }
     if attributes.inlineCode { result = .fixed(result) }
     if attributes.strikethrough { result = .strikethrough(result) }
@@ -521,7 +523,7 @@ private func richText(from run: TextRun) -> RichText? {
     if attributes.italic { result = .italic(result) }
     if attributes.bold { result = .bold(result) }
     if attributes.highlight != nil { result = .marked(result) }
-    if let offset = attributes.baselineOffset, offset != 0 { result = offset > 0 ? .superscript(result) : .subscript(result) }
+    if !isAtom, let offset = attributes.baselineOffset, abs(offset) >= editorMinimumScriptOffset { result = offset > 0 ? .superscript(result) : .subscript(result) }
     if let link = attributes.link { result = ChatInputRichTextEditorLink.parse(link).richText(result) }
     if attributes.spoiler { result = .textSpoiler(text: result) }
     return result
