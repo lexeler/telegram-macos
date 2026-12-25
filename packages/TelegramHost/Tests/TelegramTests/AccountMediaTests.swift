@@ -466,6 +466,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
         XCTAssertFalse(LoomModals.has(in: window))
 
+        try needs("ImageDecodeService", "MediaDecodeService")
         states = []
         XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
