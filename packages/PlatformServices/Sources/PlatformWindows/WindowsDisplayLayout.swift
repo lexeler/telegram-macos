@@ -12,8 +12,7 @@ extension WindowsMonitor: PlatformMonitor {
     package var windowBounds: PlatformWindowBounds { bounds.windowBounds }
 }
 
-/// Maps Windows monitors, in physical pixels with y down, to screens in logical pixels with y up from the bottom of the primary screen.
-public struct WindowsDisplayLayout: Equatable {
+public struct WindowsDisplayLayout: DesktopDisplayLayout {
     public let screens: [PlatformScreen]
     private let monitors: [WindowsMonitor]
 
@@ -32,14 +31,12 @@ public struct WindowsDisplayLayout: Equatable {
         }
     }
 
-    /// Compares physical pixels, because logical areas on screens with different scales are not comparable.
     public func screen(for window: WindowsRect) -> PlatformScreen? {
-        index(for: window).map { screens[$0] }
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { screens[$0] }
     }
 
-    /// The logical frame of a window, measured from the screen it overlaps most.
     public func frame(of window: WindowsRect) -> CGRect? {
-        index(for: window).map { index in
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { index in
             let screen = screens[index].frame
             return Self.frame(window, on: monitors[index], origin: NSMakePoint(NSMinX(screen), 0), topY: NSMaxY(screen))
         }
@@ -49,10 +46,6 @@ public struct WindowsDisplayLayout: Equatable {
         let pixels = monitors.map { $0.bounds.nearestPixel(x: x, y: y) }
         let nearest = pixels.min { hypot(Double($0.x - x), Double($0.y - y)) < hypot(Double($1.x - x), Double($1.y - y)) }
         return nearest.flatMap { frame(of: WindowsRect(left: $0.x, top: $0.y, right: $0.x, bottom: $0.y))?.origin }
-    }
-
-    private func index(for window: WindowsRect) -> Int? {
-        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors.map(\.windowBounds))
     }
 
     private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, topY: CGFloat) -> CGRect {
@@ -109,7 +102,6 @@ public struct WindowsDisplayLayout: Equatable {
         return origins
     }
 
-    /// Monitors of different scales can cover each other in logical pixels. The one further right or down gives way until none does. Less than 0.01 is rounding.
     private static func separated(_ origins: [CGPoint], _ monitors: [WindowsMonitor]) -> [CGPoint] {
         var frames = zip(origins, monitors).map { CGRect(origin: $0, size: CGSize(width: CGFloat($1.bounds.width) / $1.scale, height: CGFloat($1.bounds.height) / $1.scale)) }
         var isMoving = true
