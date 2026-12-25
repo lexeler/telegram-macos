@@ -18,6 +18,7 @@ let documents: [Target] = !portableOnly ? [] : [
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomTools", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomDocumentTesting", package: "LoomTelegram"),
         ]),
 ]
 
