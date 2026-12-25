@@ -4,6 +4,7 @@ meta ready = "data"
 meta analytics = "auth.code"
 
 import time
+import leftText from "telegram:countdown"
 import auth
 import navigate
 import ui
@@ -55,8 +56,7 @@ func remaining() {
     let duration = countdownDuration(data.timeout)
     return duration < 0 ? -1 : max(0, duration - elapsed)
 }
-func seconds(r) = padStart(str(r % 60), 2, "0")
-func countdown(r) = r > 0 ? (data.nextType == "call" ? l10n("Login.willCall", floor(r / 60), seconds(r)) : data.nextType == "sms" ? l10n("Login.willSendSms", floor(r / 60), seconds(r)) : "") : (data.nextType == "call" ? l10n("Login.PhoneDialed") : "")
+func countdown(r) = r > 0 ? (data.nextType == "call" ? l10n("Login.willCall", leftText.wholeMinutes(r), leftText.secondsOfMinute(r)) : data.nextType == "sms" ? l10n("Login.willSendSms", leftText.wholeMinutes(r), leftText.secondsOfMinute(r)) : "") : (data.nextType == "call" ? l10n("Login.PhoneDialed") : "")
 func base() = data.kind == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
 func nextText() = data.nextType == nil ? base() : (remaining() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode") : (countdown(remaining()) != "" ? countdown(remaining()) : base()))
 

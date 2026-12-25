@@ -18,6 +18,7 @@ meta modalBackground = custom ? nil : "card"
 import gifts
 import navigate
 import format
+import "telegram:timer"
 import text
 import time
 import ui
@@ -80,13 +81,7 @@ func starsLabel(amount) = l10n("Star.List.Item.Count_other", amount)
 func currency(amount) = replace(starsLabel(amount), str(amount), format.number(amount))
 func amountTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20" :
     amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
-func twoDigits(n) = n < 10 ? "0" + str(n) : str(n)
-func longInterval(seconds) = seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400)) :
-    seconds < 2592000 ? l10nPlural("Timer.Weeks", floor(seconds / 604800)) :
-    seconds < 31104000 ? l10nPlural("Timer.Months", floor(seconds / 2592000)) :
-    l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
-func countdownText(seconds) = seconds >= 86400 ? longInterval(seconds) :
-    (seconds >= 3600 ? twoDigits(floor(seconds / 3600)) + ":" : "") + twoDigits(floor(seconds / 60) % 60) + ":" + twoDigits(seconds % 60)
+func countdownText(seconds) = timerText(seconds)
 func rankWidth(place) = max(24, text.measure(str(place), ["size": 13, "weight": "bold", "design": "rounded"])[0] + 7)
 func badgeLayout(label) {
     let size = text.measure(label, ["size": 25, "weight": "bold", "design": "rounded"])

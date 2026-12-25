@@ -1,15 +1,8 @@
+import countdown from "telegram:countdown"
+
 state output = nil
 
-func durationLabel(seconds) {
-    let weeks = floor(seconds / 604800)
-    return seconds < 60 ? l10nPlural("Timer.Seconds", seconds)
-        : seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60))
-        : seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600))
-        : seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400))
-        : weeks < 4 ? l10nPlural("Timer.Weeks", weeks)
-        : seconds < 31104000 ? l10nPlural("Timer.Months", floor(weeks / 4))
-        : l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
-}
+func durationLabel(seconds) = countdown.setting(seconds)
 
 func timerText(f) {
     let enabled = f.seconds > 0

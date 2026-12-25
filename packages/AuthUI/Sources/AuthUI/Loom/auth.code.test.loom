@@ -9,3 +9,11 @@ test "a locked challenge ignores the submit button" {
     set(data: ["ready": true, "locked": true, "kind": "sms", "length": 5])
     expect(element("next").disabled)
 }
+
+test "the wait for a message counts minutes and padded seconds" {
+    set(data: ["nextType": "sms"])
+    expect(countdown(0) == "" && countdown(-5) == "" && countdown(59) == "Sending you an SMS in 0:59" && countdown(60) == "Sending you an SMS in 1:00")
+    expect(countdown(3599) == "Sending you an SMS in 59:59" && countdown(3600) == "Sending you an SMS in 60:00" && countdown(86399) == "Sending you an SMS in 1439:59")
+    set(data: ["nextType": "call"])
+    expect(countdown(65) == "Telegram will call you in 1:05")
+}
