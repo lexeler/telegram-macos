@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import PlatformServices
 import ColorPalette
 import Postbox
@@ -750,8 +751,7 @@ enum ChatListLoomRows {
         if let message {
             let timestamp = Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference))
             if isTopic {
-                var instant = time_t(timestamp), local = tm()
-                localtime_r(&instant, &local)
+                let local = DateUtils.localTime(timestamp)
                 topicYMD = .list([.int(Int(local.tm_year) + 1900), .int(Int(local.tm_mon) + 1), .int(Int(local.tm_mday))])
             }
             date = dates.label(timestamp)
