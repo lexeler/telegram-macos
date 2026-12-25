@@ -18,6 +18,7 @@ import TelegramTheme
 
 final class StartLibraries {
     private let data: LoomAppDataAppBackend
+    private static var isShowingError = false
     private unowned let window: PortableWindow
     private lazy var functions: LoomLibraries = {
         let libraries = Self.registry { [data] call, scope in
@@ -65,13 +66,19 @@ final class StartLibraries {
     }
 
     func unavailable() { Self.unavailable(in: window) }
-    private static func unavailable(in window: PortableWindow) { LoomAppUI.info(_NSLocalizedString("Error.AnError"), for: window) }
+    private static func unavailable(in window: PortableWindow) {
+        guard !isShowingError else { return }
+        isShowingError = true
+        defer { isShowingError = false }
+        LoomAppUI.info(_NSLocalizedString("Error.AnError"), for: window)
+    }
 
     func context() -> LoomUIContext { Self.context(functions) }
 
     static func context(_ libraries: LoomLibraries) -> LoomUIContext {
         var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
         context.libraries = libraries
+        context.locale = SystemLanguage.formats
         context.nativeControls = [.textField]
         context.copyText = { Platform.current.pasteboard.copy($0) }
         context.format = { Value.localized($0, $1) }

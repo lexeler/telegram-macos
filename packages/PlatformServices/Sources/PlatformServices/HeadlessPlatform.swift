@@ -33,6 +33,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let speech: PlatformSpeech
     private let ownAudio: PlatformAudio?
     var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
+    private let ownSystemProxy: PlatformSystemProxy?
+    var systemProxy: PlatformSystemProxy { ownSystemProxy ?? Platform.installedSystemProxy ?? NoopSystemProxy() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
     private let films: PlatformFilms?
@@ -56,7 +58,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil) {
+         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
+         systemProxy: PlatformSystemProxy? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -72,6 +75,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.videoEncoder = videoEncoder
         self.speech = speech
         ownAudio = audio
+        ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
         self.films = films
@@ -195,7 +199,6 @@ public final class MemoryPasteboard: PlatformPasteboard {
         }
     }
 
-    public func clearContents() -> Int { declareTypes([]) }
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(types, urls: []) }
 
     private func replace(_ types: [PlatformPasteboardType], urls: [URL]) -> Int {
@@ -213,10 +216,6 @@ public final class MemoryPasteboard: PlatformPasteboard {
             for type in types where !declared.contains(type) { declared.append(type) }
             return count
         }
-    }
-
-    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
-        setData(Data(string.utf8), forType: type)
     }
 
     public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
