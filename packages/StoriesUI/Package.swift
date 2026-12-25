@@ -9,12 +9,22 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let creationPackages = ["InputView", "SharedCore", "TelegramTheme", "TelegramUtils"]
 let rules: [Target] = [
     .target(name: "StoryViewerPolicy"),
     .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
     .target(name: "StoryRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "PlatformServices"]),
     .testTarget(name: "StoryRulesTests", dependencies: ["StoryRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+]
+let macOnlyTests = ["StoryExportDrawingTests.swift", "StoryStillVideoMacTests.swift"]
+let creation: [Target] = [
+    .target(name: "StoryCreation", dependencies: [
+        "StoryRules", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+    ] + creationPackages.map { .product(name: $0, package: $0) }),
+    .testTarget(name: "StoryCreationTests", dependencies: [
+        "StoryCreation", .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+    ] + (["InputView", "SharedCore", "TelegramUtils"] + (portableOnly ? [] : ["LoomAppKit"])).map { .product(name: $0, package: $0) }, exclude: portableOnly ? macOnlyTests : []),
 ]
 let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")]
 
@@ -24,8 +34,8 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["Postbox", "RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 package = Package(
     name: "StoriesUI",
-    dependencies: shared + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings")]),
-    targets: rules + (engine.isEmpty ? [] : [
+    dependencies: shared + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings")] + creationPackages.map { .package(name: $0, path: "../" + $0) }),
+    targets: rules + (engine.isEmpty ? [] : creation + [
         .target(name: "StoryContent", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "Strings", package: "Strings")] + engineModules),
         .testTarget(name: "StoryContentTests", dependencies: [
             "StoryContent", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
@@ -63,7 +73,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: rules + [
+    targets: rules + creation + [
         .target(name: "StoryContent", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
         .testTarget(name: "StoryContentTests", dependencies: [
             "StoryContent", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"),
@@ -72,7 +82,7 @@ package = Package(
             name: "StoriesUI",
             dependencies: [
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
-                "StoryContent", "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
+                "StoryContent", "StoryCreation", "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),

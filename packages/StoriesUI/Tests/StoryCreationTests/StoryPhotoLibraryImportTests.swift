@@ -1,11 +1,11 @@
 import PlatformServices
 import XCTest
-@testable import StoriesUI
+@testable import StoryCreation
 
 final class StoryPhotoLibraryImportTests: XCTestCase {
     private final class Photo: PlatformPhoto {
         let name: String?
-        let progress = Progress()
+        let progress = Progress(totalUnitCount: 0)
         var answer: (() -> Void)?
 
         init(_ name: String?) { self.name = name }

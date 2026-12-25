@@ -2,7 +2,7 @@ import PlatformServices
 import Foundation
 import SwiftSignalKit
 
-final class StoryPhotoPreviewAnimation {
+package final class StoryPhotoPreviewAnimation {
     private final class FrameSource {
         let image: PlatformImage
         let canvas: any StoryCanvasEdits
@@ -34,7 +34,7 @@ final class StoryPhotoPreviewAnimation {
     private var rendering = false
     private var startTime: CFTimeInterval?
 
-    init(image: PlatformImage, canvas: any StoryCanvasEdits, onFrame: @escaping (PlatformImage) -> Void) {
+    package init(image: PlatformImage, canvas: any StoryCanvasEdits, onFrame: @escaping (PlatformImage) -> Void) {
         self.source = FrameSource(image: image, canvas: canvas)
         self.onFrame = onFrame
         let kickoff = DispatchWorkItem { [weak self] in

@@ -1,8 +1,8 @@
 import PlatformServices
 import Foundation
 
-enum StoryImageHistograms {
-    static func bins(of image: PlatformImage) -> [[Int]]? {
+package enum StoryImageHistograms {
+    package static func bins(of image: PlatformImage) -> [[Int]]? {
         let side = 64
         guard let pixels = image.pixels(width: side, height: side) else { return nil }
         let data = [UInt8](pixels.premultipliedRGBA)

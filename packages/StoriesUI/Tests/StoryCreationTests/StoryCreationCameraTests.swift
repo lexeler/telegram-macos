@@ -2,7 +2,7 @@ import XCTest
 import PlatformServices
 import TelegramUtils
 import SwiftSignalKit
-@testable import StoriesUI
+@testable import StoryCreation
 
 private final class FakeObject {}
 
@@ -67,6 +67,43 @@ final class StoryCreationCameraTests: XCTestCase {
         camera.start()
         wait(for: [ready], timeout: 2)
         camera.onReady = nil
+    }
+
+    func testCameraWithoutARecorderOpensForPhotosAndRefusesVideo() {
+        let platform = FakeStoryCamera()
+        platform.photoData = Data([4, 5])
+        let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: nil)
+        let ready = expectation(description: "ready")
+        let photo = expectation(description: "photo")
+        let video = expectation(description: "video")
+        camera.onReady = { value, _ in XCTAssertTrue(value); ready.fulfill() }
+        camera.start()
+        wait(for: [ready], timeout: 2)
+        camera.onCapture = { result in
+            guard case let .photo(file) = result else { return XCTFail("no photo") }
+            XCTAssertEqual(try? Data(contentsOf: file.url), Data([4, 5]))
+            photo.fulfill()
+        }
+        camera.photo()
+        wait(for: [photo], timeout: 2)
+        camera.onCapture = { XCTAssertNil($0); video.fulfill() }
+        camera.record()
+        wait(for: [video], timeout: 2)
+        camera.stop()
+    }
+
+    func testCameraStaysClosedWhenAVideoNoteCannotBeRecorded() {
+        let idle = FakeRecorder()
+        idle.hasVideoConnection = false
+        for (recorder, recordsVideoNote) in [(nil, true), (idle, true), (idle, false)] as [(FakeRecorder?, Bool)] {
+            let platform = FakeStoryCamera()
+            let camera = StoryCreationCamera(platformCamera: platform, videoRecorder: recorder, recordsVideoNote: recordsVideoNote)
+            let answered = expectation(description: "answered")
+            camera.onReady = { value, _ in XCTAssertFalse(value); answered.fulfill() }
+            camera.start()
+            wait(for: [answered], timeout: 2)
+            XCTAssertFalse(platform.started)
+        }
     }
 
     func testStartCapabilitiesAndSwitch() {

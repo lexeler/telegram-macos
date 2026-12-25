@@ -1,6 +1,6 @@
 import LoomAppKit
 import XCTest
-@testable import StoriesUI
+@testable import StoryCreation
 
 final class StoryExportDrawingTests: XCTestCase {
     func testLinkChipDrawsOnlyInsideItsArea() throws {

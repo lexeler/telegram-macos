@@ -6,16 +6,16 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
-final class StoryDraftFile {
-    let url: URL
+package final class StoryDraftFile {
+    package let url: URL
     private let owned: Bool
 
-    init(_ url: URL, owned: Bool = false) {
+    package init(_ url: URL, owned: Bool = false) {
         self.url = url
         self.owned = owned
     }
 
-    static func temporary(_ fileExtension: String) -> StoryDraftFile {
+    package static func temporary(_ fileExtension: String) -> StoryDraftFile {
         StoryDraftFile(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(fileExtension), owned: true)
     }
 
@@ -27,23 +27,30 @@ final class StoryDraftFile {
 }
 
 public struct StoryCreationSubmission {
-    let captions: [Updated_ChatTextInputState]
-    let render: () -> Signal<[StoryCreationMedia]?, NoError>
+    package let captions: [Updated_ChatTextInputState]
+    package let render: () -> Signal<[StoryCreationMedia]?, NoError>
+
+    package init(captions: [Updated_ChatTextInputState], render: @escaping () -> Signal<[StoryCreationMedia]?, NoError>) { (self.captions, self.render) = (captions, render) }
 }
 
-struct StoryCreationMedia {
-    enum Content {
+package struct StoryCreationMedia {
+    package enum Content {
         case photo
         case video(StoryDraftFile, duration: Double, coverTime: Double?)
     }
 
-    let preview: LoomPixelImage
-    let dimensions: PixelDimensions
-    let content: Content
-    var stickers: [TelegramMediaFile] = []
-    var mediaAreas: [MediaArea] = []
+    package let preview: LoomPixelImage
+    package let dimensions: PixelDimensions
+    package let content: Content
+    package var stickers: [TelegramMediaFile] = []
+    package var mediaAreas: [MediaArea] = []
 
-    func prepareUpload(account: Account) -> Signal<EngineStoryInputMedia?, NoError> {
+    package init(preview: LoomPixelImage, dimensions: PixelDimensions, content: Content, stickers: [TelegramMediaFile] = [], mediaAreas: [MediaArea] = []) {
+        (self.preview, self.dimensions, self.content) = (preview, dimensions, content)
+        (self.stickers, self.mediaAreas) = (stickers, mediaAreas)
+    }
+
+    package func prepareUpload(account: Account) -> Signal<EngineStoryInputMedia?, NoError> {
         return Signal { subscriber in
             subscriber.putNext(self.makeUploadMedia(account: account))
             subscriber.putCompletion()

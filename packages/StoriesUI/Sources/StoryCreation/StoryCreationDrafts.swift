@@ -2,28 +2,30 @@ import Foundation
 import InputView
 import LoomCore
 
-struct StoryCreationDrafts {
-    struct Adjustments: Codable {
+package struct StoryCreationDrafts {
+    package struct Adjustments: Codable {
         private enum CodingKeys: String, CodingKey {
             case zoom, offset, enhance, coverTime, trimStart, trimEnd, muted, colors, link, caption, captionAttributes, sourceLocation
             case framing = "rotation"
         }
 
-        var zoom: CGFloat = 1
-        var offset: CGPoint = .zero
-        var framing: StoryCreationFraming?
-        var enhance: CGFloat = 0
-        var coverTime: Double?
-        var trimStart: Double?
-        var trimEnd: Double?
-        var muted: Bool?
-        var colors: StoryCreationColorSettings?
-        var link: StoryCreationLink?
-        var caption: String?
-        var captionAttributes: [ChatTextInputAttribute]?
-        var sourceLocation: StoryCreationSourceLocation?
+        package var zoom: CGFloat = 1
+        package var offset: CGPoint = .zero
+        package var framing: StoryCreationFraming?
+        package var enhance: CGFloat = 0
+        package var coverTime: Double?
+        package var trimStart: Double?
+        package var trimEnd: Double?
+        package var muted: Bool?
+        package var colors: StoryCreationColorSettings?
+        package var link: StoryCreationLink?
+        package var caption: String?
+        package var captionAttributes: [ChatTextInputAttribute]?
+        package var sourceLocation: StoryCreationSourceLocation?
 
-        var captionState: Updated_ChatTextInputState {
+        package init() {}
+
+        package var captionState: Updated_ChatTextInputState {
             get { Updated_ChatTextInputState(string: caption ?? "", attributes: captionAttributes ?? []) }
             set {
                 caption = newValue.string
@@ -34,7 +36,7 @@ struct StoryCreationDrafts {
             }
         }
 
-        func presentationFacts(hasNote: Bool, hasCanvas: Bool, hasSoundtrack: Bool) -> Value {
+        package func presentationFacts(hasNote: Bool, hasCanvas: Bool, hasSoundtrack: Bool) -> Value {
             let tints = [colors?.shadowsTint, colors?.highlightsTint].map { tint -> Value in
                 guard let tint else { return .null }
                 return .record(["color": tint.color.map { .int(Int($0)) } ?? .null, "intensity": .double(tint.intensity)])
@@ -57,19 +59,19 @@ struct StoryCreationDrafts {
         }
     }
 
-    typealias Draft = StoryDraft<Adjustments, StoryDualCameraVideo>
+    package typealias Draft = StoryDraft<Adjustments, StoryDualCameraVideo>
 
     private let store: StoryDraftStore<Adjustments, StoryDualCameraVideo>
 
-    init(accountPath: String) { store = .init(accountPath: accountPath) }
+    package init(accountPath: String) { store = .init(accountPath: accountPath) }
 
-    func list() -> [Draft] { store.list() }
-    func file(_ draft: Draft) -> StoryDraftFile { StoryDraftFile(store.media(draft)) }
-    func note(_ draft: Draft) -> StoryCreationVideoNote? { store.note(draft).map { StoryCreationVideoNote(file: StoryDraftFile($0.file), timing: $0.timing) } }
-    func canvas(_ draft: Draft) throws -> Data? { try store.canvas(draft) }
-    func remove(_ draft: Draft) { store.remove(draft) }
+    package func list() -> [Draft] { store.list() }
+    package func file(_ draft: Draft) -> StoryDraftFile { StoryDraftFile(store.media(draft)) }
+    package func note(_ draft: Draft) -> StoryCreationVideoNote? { store.note(draft).map { StoryCreationVideoNote(file: StoryDraftFile($0.file), timing: $0.timing) } }
+    package func canvas(_ draft: Draft) throws -> Data? { try store.canvas(draft) }
+    package func remove(_ draft: Draft) { store.remove(draft) }
 
-    func soundtrack(_ draft: Draft) throws -> StoryCreationAudioTrack? {
+    package func soundtrack(_ draft: Draft) throws -> StoryCreationAudioTrack? {
         guard let stored = try store.soundtrack(draft) else { return nil }
         guard var audio = StoryCreationAudioTrack(file: StoryDraftFile(stored.file), maximumDuration: 60, title: stored.title) else {
             throw CocoaError(.fileReadCorruptFile)
@@ -78,7 +80,7 @@ struct StoryCreationDrafts {
         return audio
     }
 
-    func collage(_ draft: Draft) throws -> StoryVideoCollage? {
+    package func collage(_ draft: Draft) throws -> StoryVideoCollage? {
         guard let stored = try store.collage(draft) else { return nil }
         return StoryVideoCollage(grid: stored.grid, tiles: try stored.tiles.map { saved in
             guard var tile = StoryCollageTile(file: StoryDraftFile(saved.file)) else { throw CocoaError(.fileReadCorruptFile) }
@@ -87,7 +89,7 @@ struct StoryCreationDrafts {
         })
     }
 
-    func save(_ clips: [(StoryDraftFile, Adjustments, StoryCreationVideoNote?, (any StoryCanvasEdits)?, StoryVideoCollage?, StoryCreationAudioTrack?)]) throws {
+    package func save(_ clips: [(StoryDraftFile, Adjustments, StoryCreationVideoNote?, (any StoryCanvasEdits)?, StoryVideoCollage?, StoryCreationAudioTrack?)]) throws {
         try withExtendedLifetime(clips) {
             try store.save(clips.map { file, adjustments, note, canvas, collage, soundtrack in
                 var clip = StoryDraftClip<Adjustments, StoryDualCameraVideo>(media: file.url, adjustments: adjustments)

@@ -1,5 +1,5 @@
 import XCTest
-@testable import StoriesUI
+@testable import StoryCreation
 
 final class StoryCreationColorCubeTests: XCTestCase {
     func testTheColourCubeStoresRedFastestAsNativeFloats() {

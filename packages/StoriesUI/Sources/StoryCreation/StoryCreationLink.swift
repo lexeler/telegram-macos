@@ -18,7 +18,7 @@ public struct StoryCreationLink: Codable {
         return .link(coordinates: .init(x: Self.x, y: Self.y, width: Self.width, height: Self.height, rotation: 0, cornerRadius: nil), url: url)
     }
 
-    func overlay(size: CGSize) -> PlatformImage? {
+    package func overlay(size: CGSize) -> PlatformImage? {
         TelegramThemeInk.storyLink.renderIfPossible(state: ["title": .string(title), "width": .double(size.width), "height": .double(size.height),
             "area": [.double(Self.x), .double(Self.y), .double(Self.width), .double(Self.height)]], theme: .light, size: size) { $0.renderedImage(scale: 1, colorSpace: LoomRasterSpace.sRGB) }.map { PlatformImage($0) }
     }
