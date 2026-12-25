@@ -9,7 +9,6 @@ import EntertainmentUI
 import InAppSettings
 import InputDataUI
 import LoomUI
-import MediaRecorder
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -24,7 +23,7 @@ enum StartChat {
         installEntertainment { _, _, _, _, _ in }
         ChatNavigationHooks.install(AppHooks.navigation)
         ChatHistoryModelHooks.installChat()
-        MediaRecorderHooks.installChat()
+        AppHooks.installMediaRecorder()
         var chat = AppHooks.chat
         chat.updateForumSidebarPane = { StartContext.current?.panes?.setTopics(owner: $1, page: $2, open: $3) }
         ChatUIHooks.install(chat)

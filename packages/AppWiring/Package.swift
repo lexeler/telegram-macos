@@ -24,7 +24,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
 ]
 
-let testDependencies: [Target.Dependency] = ["ChatCore", "ChatHistoryModel", "ChatModeTypes", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) }
+let testDependencies: [Target.Dependency] = ["ChatCore", "ChatHistoryModel", "ChatModeTypes", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "MediaRecorder", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "AppWiring",
