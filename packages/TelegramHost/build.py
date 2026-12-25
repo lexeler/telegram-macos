@@ -45,7 +45,8 @@ def main():
     strings = output / "en.lproj"
     if not strings.exists():
         strings.symlink_to(ROOT / "Telegram-Mac/en.lproj", target_is_directory=True)
-    for file in [*(ROOT / "Resources/tgs").glob("*.tgs"), *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg"))]:
+    run(sys.executable, "-I", ROOT / "tools/remote-animations/manifest.py", "link", output)
+    for file in [ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg")]:
         if not (output / file.name).exists():
             (output / file.name).symlink_to(file)
     if options.test:

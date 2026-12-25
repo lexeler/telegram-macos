@@ -15,6 +15,14 @@ final class LocalAnimationLayersTests: XCTestCase {
         XCTAssertNil(LocalAnimationLayers.source("monkey_unsee"))
     }
 
+    func testOnlyTheFirstFlagMakesAMenuIcon() throws {
+        XCTAssertTrue(try source("lottie:menu_smile:menu").isMenuIcon)
+        XCTAssertTrue(try source("lottie:menu_smile:menu:receipt:hot").isMenuIcon)
+        XCTAssertFalse(try source("lottie:menu_lighting:once").isMenuIcon)
+        XCTAssertFalse(try source("lottie:menu_smile").isMenuIcon)
+        XCTAssertNil(LocalAnimationLayers.source("lottie:data:menu_smile:menu"))
+    }
+
     func testTheFlagsChooseThePolicyAndOtherwiseTheStickerDoes() throws {
         XCTAssertEqual(try source("lottie:monkey_unsee").policy, .once)
         XCTAssertEqual(try source("lottie:freeze_duck").policy, .onceEnd)

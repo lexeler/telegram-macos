@@ -30,9 +30,9 @@ REMOTE_FILES = {
 NEVER_REMOTE_PACKAGES = ('packages/AuthUI', 'TelegramShare', 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI', 'packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI')
 
 
-def bundled_files():
+def bundled_files(folders=SEARCH):
     result = {}
-    for folder in SEARCH:
+    for folder in folders:
         for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, folder)):
             dirnames[:] = [d for d in dirnames if d not in ('.build', 'Devkit')]
             for filename in filenames:
@@ -221,6 +221,17 @@ def check(args):
     sys.exit(1 if failures else 0)
 
 
+def link(args):
+    drawings = os.path.join(ROOT, 'Resources/lottie')
+    files = [*bundled_files(['Resources']).values(), *(os.path.join(drawings, name) for name in sorted(os.listdir(drawings)) if name.endswith('.json'))]
+    for path in files:
+        target = os.path.join(args.folder, os.path.basename(path))
+        if os.path.islink(target):
+            os.unlink(target)
+        if not os.path.exists(target):
+            os.symlink(path, target)
+
+
 def strip(args):
     try:
         manifest = load(args.manifest or MANIFEST)
@@ -262,6 +273,9 @@ strip_parser = sub.add_parser('strip')
 strip_parser.add_argument('resources')
 strip_parser.add_argument('--manifest')
 strip_parser.set_defaults(func=strip)
+link_parser = sub.add_parser('link')
+link_parser.add_argument('folder')
+link_parser.set_defaults(func=link)
 if __name__ == '__main__':
     arguments = parser.parse_args()
     arguments.func(arguments)

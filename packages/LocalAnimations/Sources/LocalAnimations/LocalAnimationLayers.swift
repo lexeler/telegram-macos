@@ -10,8 +10,9 @@ public enum LocalAnimationLayers {
 
     public static func claims(_ element: Element) -> Bool { source(element.style.image) != nil }
 
-    public static func make(_ element: Element) -> LoomHostedLayer? {
+    public static func make(_ element: Element, menuIcons: MenuIconFrames, playsOnHover: @escaping () -> Bool) -> LoomHostedLayer? {
         guard let source = source(element.style.image), let data = source.sticker.data else { return nil }
+        guard !source.isMenuIcon else { return LocalMenuIconLayer(MenuIconPlayer(source.sticker, frames: menuIcons, playsOnHover: playsOnHover)) }
         return LocalAnimationLayer(source, data: data)
     }
 
@@ -20,6 +21,7 @@ public enum LocalAnimationLayers {
         let flags: [String]
         let recolor: (color: PlatformColor, keyPaths: [String])?
 
+        var isMenuIcon: Bool { flags.first == "menu" }
         public var isOnce: Bool { flags.contains("once") }
         public var isStill: Bool { !isOnce && flags.contains("still") }
         public var isTinted: Bool { flags.contains("tint") }

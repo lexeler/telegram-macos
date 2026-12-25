@@ -62,6 +62,7 @@ let package = Package(
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
             .product(name: "LinuxServices", package: "LinuxServices"),
+            .product(name: "LocalAnimations", package: "LocalAnimations"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomNavigation", package: "Loom"),
