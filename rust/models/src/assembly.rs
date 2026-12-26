@@ -160,8 +160,14 @@ impl<'a> Assembly<'a> {
         let reserve = if dense { vertex_count } else { corners.len() }.min(builder.budget);
         builder.reserve(reserve);
         let mut remap = vec![-1i32; if dense { vertex_count } else { 0 }];
-        let mut table = Table::new();
-        let mut keys: Vec<[u32; 6]> = Vec::new();
+        let distinct = !dense && all_positions_distinct(corners, position_bound, vertex_count);
+        let by_index = source.normals_unique && with_normals && !with_texcoords;
+        let slots = (vertex_count.saturating_mul(2))
+            .next_power_of_two()
+            .min(corners.len().saturating_mul(2).next_power_of_two());
+        let mut wide: Table<6> = Table::new(if dense || distinct || by_index { 64 } else { slots });
+        let mut chain = Chain::new(if by_index && !dense && !distinct { vertex_count } else { 0 });
+        let mut narrow: Table<2> = Table::new(if dense || distinct || !by_index { 64 } else { slots });
 
         for triangle in corners.as_chunks::<3>().0 {
             let (a, b, c) = (triangle[0].position, triangle[1].position, triangle[2].position);
@@ -176,6 +182,10 @@ impl<'a> Assembly<'a> {
                         *slot = builder.used as i32;
                     }
                     *slot as u32
+                } else if distinct {
+                    builder.used
+                } else if by_index {
+                    chain.index(corner.position, corner.normal, &mut narrow, builder.used)
                 } else {
                     let mut key = [corner.position, 0, 0, 0, 0, 0];
                     if with_normals {
@@ -189,7 +199,7 @@ impl<'a> Assembly<'a> {
                         key[4] = source.texcoords[at].to_bits();
                         key[5] = source.texcoords[at + 1].to_bits();
                     }
-                    table.index(&key, &mut keys)
+                    wide.index(key)
                 };
                 if index == builder.used {
                     builder.push(corner)?;
@@ -277,16 +287,93 @@ impl MeshBuilder<'_> {
     }
 }
 
-struct Table {
-    slots: Vec<u32>,
+fn all_positions_distinct(corners: &[Corner], bound: u32, vertex_count: usize) -> bool {
+    let mut seen = vec![0u64; vertex_count.div_ceil(64)];
+    for triangle in corners.as_chunks::<3>().0 {
+        let (a, b, c) = (triangle[0].position, triangle[1].position, triangle[2].position);
+        if a >= bound || b >= bound || c >= bound || a == b || b == c || a == c {
+            continue;
+        }
+        for position in [a, b, c] {
+            let (word, bit) = (position as usize / 64, 1u64 << (position % 64));
+            if seen[word] & bit != 0 {
+                return false;
+            }
+            seen[word] |= bit;
+        }
+    }
+    true
 }
 
-impl Table {
-    fn new() -> Table {
-        Table { slots: vec![u32::MAX; 64] }
+const CHAIN_LIMIT: usize = 16;
+
+struct Chain {
+    first: Vec<i32>,
+    ids: Vec<u32>,
+    next: Vec<i32>,
+    overflow: Vec<u32>,
+}
+
+impl Chain {
+    fn new(positions: usize) -> Chain {
+        Chain { first: vec![-1; positions], ids: Vec::new(), next: Vec::new(), overflow: Vec::new() }
     }
 
-    fn hash(key: &[u32; 6]) -> u64 {
+    #[inline(always)]
+    fn index(&mut self, position: u32, id: u32, overflow: &mut Table<2>, used: u32) -> u32 {
+        let head = self.first[position as usize];
+        if head < 0 {
+            self.first[position as usize] = used as i32;
+            self.ids.push(id);
+            self.next.push(-1);
+            return used;
+        }
+        let mut node = head as usize;
+        let mut compared = 0;
+        loop {
+            if self.ids[node] == id {
+                return node as u32;
+            }
+            compared += 1;
+            let following = self.next[node];
+            if following < 0 {
+                break;
+            }
+            if compared >= CHAIN_LIMIT {
+                break;
+            }
+            node = following as usize;
+        }
+        if compared < CHAIN_LIMIT {
+            self.next[node] = used as i32;
+            self.ids.push(id);
+            self.next.push(-1);
+            return used;
+        }
+        let known = overflow.keys.len();
+        let slot = overflow.index([position, id]) as usize;
+        if slot == known {
+            self.overflow.push(used);
+            self.ids.push(id);
+            self.next.push(-1);
+            return used;
+        }
+        self.overflow[slot]
+    }
+}
+
+struct Table<const N: usize> {
+    slots: Vec<u64>,
+    keys: Vec<[u32; N]>,
+}
+
+impl<const N: usize> Table<N> {
+    fn new(slots: usize) -> Table<N> {
+        Table { slots: vec![u64::MAX; slots.max(64)], keys: Vec::new() }
+    }
+
+    #[inline(always)]
+    fn hash(key: &[u32; N]) -> u64 {
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         for word in key {
             state = (state ^ u64::from(*word)).wrapping_mul(0xff51_afd7_ed55_8ccd);
@@ -295,35 +382,39 @@ impl Table {
         state
     }
 
-    fn index(&mut self, key: &[u32; 6], keys: &mut Vec<[u32; 6]>) -> u32 {
-        if keys.len() * 2 >= self.slots.len() {
-            self.grow(keys);
+    #[inline(always)]
+    fn index(&mut self, key: [u32; N]) -> u32 {
+        if self.keys.len() * 2 >= self.slots.len() {
+            self.grow();
         }
+        let hash = Self::hash(&key);
         let mask = self.slots.len() - 1;
-        let mut place = Self::hash(key) as usize & mask;
+        let tag = hash >> 32;
+        let mut place = hash as usize & mask;
         loop {
-            let found = self.slots[place];
-            if found == u32::MAX {
-                self.slots[place] = keys.len() as u32;
-                keys.push(*key);
-                return keys.len() as u32 - 1;
+            let slot = self.slots[place];
+            if slot == u64::MAX {
+                self.slots[place] = tag << 32 | self.keys.len() as u64;
+                self.keys.push(key);
+                return self.keys.len() as u32 - 1;
             }
-            if keys[found as usize] == *key {
-                return found;
+            if slot >> 32 == tag && self.keys[(slot & 0xffff_ffff) as usize] == key {
+                return slot as u32;
             }
             place = (place + 1) & mask;
         }
     }
 
-    fn grow(&mut self, keys: &[[u32; 6]]) {
+    fn grow(&mut self) {
         let size = self.slots.len() * 2;
-        self.slots = vec![u32::MAX; size];
-        for (index, key) in keys.iter().enumerate() {
-            let mut place = Self::hash(key) as usize & (size - 1);
-            while self.slots[place] != u32::MAX {
+        self.slots = vec![u64::MAX; size];
+        for (index, key) in self.keys.iter().enumerate() {
+            let hash = Self::hash(key);
+            let mut place = hash as usize & (size - 1);
+            while self.slots[place] != u64::MAX {
                 place = (place + 1) & (size - 1);
             }
-            self.slots[place] = index as u32;
+            self.slots[place] = (hash >> 32) << 32 | index as u64;
         }
     }
 }
