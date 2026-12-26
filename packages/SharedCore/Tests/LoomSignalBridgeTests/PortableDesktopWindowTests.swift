@@ -17,6 +17,7 @@ final class PortableDesktopWindowTests: XCTestCase {
         func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
         func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
         func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+        func lastFrame(of window: LoomPresentedWindow, _ done: @escaping (LoomPixelImage?) -> Void) { done(LoomPixelImage(width: 2, height: 1, bytesPerRow: 8, pixels: [1, 2, 3, 255, 4, 5, 6, 255])) }
     }
 
     private let second = PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 100, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 100, width: 1280, height: 680), backingScaleFactor: 1)
@@ -78,16 +79,18 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertEqual(Hosts.current.galleryWindow(frame, title: "", on: nil).frame, frame)
     }
 
-    func testAWindowTakesTheColorOfANewThemeAndShowsItInItsPicture() throws {
+    func testAWindowTakesTheColorOfANewThemeAndHandsOutTheLastFrameItDrew() throws {
         let window = PortableWindow(size: CGSize(width: 40, height: 30)), color = PlatformColor(0x112233)
-        window.backingScaleFactor = 2
+        LoomPresentedWindow.presenter = Presenter()
+        defer { LoomPresentedWindow.presenter = nil }
         window.apply(appearance: .dark, background: color, titlebar: PlatformColor(0xffffff))
         XCTAssertEqual(window.root.background, color.cgColor)
-        let picture = try XCTUnwrap(Hosts.current.windowImage(of: window))
-        XCTAssertEqual([picture.width, picture.height], [80, 60])
-        XCTAssertEqual(Array(picture.pixels.prefix(4)), [0x33, 0x22, 0x11, 0xff])
+        var picture: LoomPixelImage?
+        Hosts.current.windowImage(of: window) { picture = $0 }
+        XCTAssertEqual(Array(try XCTUnwrap(picture).pixels.prefix(4)), [1, 2, 3, 255])
         window.drawsToFile = true
-        XCTAssertNil(Hosts.current.windowImage(of: window))
+        Hosts.current.windowImage(of: window) { picture = $0 }
+        XCTAssertNil(picture)
     }
 
     func testAWindowLaysItsContentOutAfterANewTheme() {

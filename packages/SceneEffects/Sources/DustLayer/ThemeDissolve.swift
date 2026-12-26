@@ -141,19 +141,26 @@ public enum ThemeDissolve {
     private static let motion = LoomKeyframePlayer(bundled: "scene.theme.fade", bundle: .module)
     public static var isAvailable: Bool { SceneOverlay.isAvailable }
 
-    static func picture(of window: PlatformWindow) -> LoomPixelImage? {
-        window.isExposed && window.windowNumber > 0 ? Hosts.current.windowImage(of: window) : nil
+    private static func isShown(_ window: PlatformWindow) -> Bool { window.isExposed && window.windowNumber > 0 }
+
+    static func picture(of window: PlatformWindow, _ done: @escaping (LoomPixelImage?) -> Void) {
+        guard isShown(window) else { return done(nil) }
+        Hosts.current.windowImage(of: window, done)
     }
 
     public static func prepare(in window: PlatformWindow, animated: Bool, intoDark: Bool, bubbled: Bool?) -> (() -> Void)? {
         let interrupted = cancel(in: window)
-        guard animated, !interrupted, let content = window.contentHost as? LoomPlatformView, let snapshot = picture(of: window) else { return nil }
+        guard animated, !interrupted, isShown(window), let content = window.contentHost as? LoomPlatformView else { return nil }
+        let awaited = AwaitedPicture()
+        picture(of: window, awaited.arrive)
         return {
-            guard !start(in: window, snapshot: snapshot, intoDark: intoDark, bubbled: bubbled) else { return }
-            let cover = LoomPresentationHost(frame: CGRect(origin: .zero, size: window.frame.size))
-            cover.layer?.contents = snapshot
-            content.addSubview(cover)
-            motion.play("uncover", [], [.hold("cover", on: cover.layer)]) { [weak cover] in cover?.removeFromSuperview() }
+            awaited.then { snapshot in
+                guard let snapshot, !start(in: window, snapshot: snapshot, intoDark: intoDark, bubbled: bubbled) else { return }
+                let cover = LoomPresentationHost(frame: CGRect(origin: .zero, size: window.frame.size))
+                cover.layer?.contents = snapshot
+                content.addSubview(cover)
+                motion.play("uncover", [], [.hold("cover", on: cover.layer)]) { [weak cover] in cover?.removeFromSuperview() }
+            }
         }
     }
 
@@ -173,6 +180,22 @@ public enum ThemeDissolve {
         let image = ThemeDissolveRun.alignedSnapshot(snapshot, for: window) ?? snapshot
         guard let run = ThemeDissolveRun.make(in: window, snapshot: image, intoDark: true, bubbled: nil, radial: true), run.cover(window) else { return nil }
         return ThemeDissolveCover(window: window, run: run)
+    }
+}
+
+private final class AwaitedPicture {
+    private var picture: LoomPixelImage?
+    private var arrived = false
+    private var waiting: ((LoomPixelImage?) -> Void)?
+
+    func arrive(_ picture: LoomPixelImage?) {
+        (self.picture, arrived) = (picture, true)
+        waiting?(picture)
+        waiting = nil
+    }
+
+    func then(_ use: @escaping (LoomPixelImage?) -> Void) {
+        if arrived { use(picture) } else { waiting = use }
     }
 }
 

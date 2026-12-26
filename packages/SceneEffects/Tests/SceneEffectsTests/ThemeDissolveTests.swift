@@ -65,8 +65,18 @@ final class ThemeDissolveTests: XCTestCase {
     }
 
     #if !canImport(AppKit)
+    private final class Frames: LoomWindowPresenter {
+        func present(_ window: LoomPresentedWindow) {}
+        func withdraw(_ window: LoomPresentedWindow) {}
+        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
+        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+        func lastFrame(of window: LoomPresentedWindow, _ done: @escaping (LoomPixelImage?) -> Void) { done(try? dissolveImage(Int(window.frame.width * window.backingScaleFactor), Int(window.frame.height * window.backingScaleFactor))) }
+    }
+
     private func shownWindow() throws -> (window: PortableWindow, view: LoomHostView) {
         let (window, view) = try dissolveWindow(size: CGSize(width: 64, height: 48))
+        LoomPresentedWindow.presenter = Frames()
+        addTeardownBlock { LoomPresentedWindow.presenter = nil }
         addTeardownBlock { ThemeDissolve.cancel(in: window) }
         view.background = PlatformColor(0xff0000).cgColor
         window.makeKeyAndOrderFront(nil)

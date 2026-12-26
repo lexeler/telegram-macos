@@ -10,5 +10,5 @@ extension MacHosts {
         return (contents as! CGImage)
     }
 
-    func windowImage(of window: PlatformWindow) -> LoomPixelImage? { (window as? Window)?.windowImageShot() }
+    func windowImage(of window: PlatformWindow, _ done: @escaping (LoomPixelImage?) -> Void) { done((window as? Window)?.windowImageShot()) }
 }
