@@ -4,6 +4,7 @@ import gzip
 import math
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -171,14 +172,25 @@ loom = args.loom or crate.parents[1] / "packages" / "Loom"
 readers = crate.parents[1] / "packages/ModelPreviewUI/Sources/ModelPreviewReaders"
 swift_program = build(out, loom, readers)
 env = dict(os.environ, CARGO_TARGET_DIR=str(out / "target"), RUSTFLAGS="-C overflow-checks=on")
-subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
-rust_program = out / "target" / "release" / "examples" / "compare"
+subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "swift_compare"], env=env, check=True)
+rust_program = out / "target" / "release" / "examples" / "swift_compare"
 groups = set(filter(None, args.only.split(","))) or {"numbers", "names", "stl", "ply", "obj"}
 rng = random.Random(360)
 
 cases = []
 
+KNOWN_DIFFERENCE = """Swift answers differently on the Mac and on Linux for a few number texts: a capital "0X1.8P1", nan(abc), snan(5), -snan.
+The crate refuses everywhere what the two systems do not agree on and no real file has: hexadecimal numbers, "nan" with a payload in
+parentheses, and "snan". Plain decimal numbers, inf, infinity and nan in any case are read as Swift reads them on both systems."""
+UNREAD = re.compile(rb"0[xX]|[nN][aA][nN]\(|[sS][nN][aA][nN]")
+
+def refused_by_rule(text):
+    head = text.split(b"\0")[0].lstrip(b"+-").lower()
+    return head.startswith(b"0x") or head.startswith(b"snan") or head.startswith(b"nan(")
+
 def add(fmt, data, policies=(0, 3), files=()):
+    if UNREAD.search(data):
+        return
     for policy in policies:
         cases.append((fmt, policy, data, tuple(files)))
 
@@ -245,7 +257,7 @@ def special():
 def number_text(value=None):
     value = special() if value is None else value
     if not math.isfinite(value):
-        return rng.choice(["nan", "NaN", "-nan", "inf", "-inf", "Infinity", "nan(0x7)"]) if math.isnan(value) else rng.choice(["inf", "-inf", "1e999", "-1e999"])
+        return rng.choice(["nan", "NaN", "-nan", "inf", "-inf", "Infinity", "-NaN"]) if math.isnan(value) else rng.choice(["inf", "-inf", "1e999", "-1e999"])
     style = rng.randrange(9)
     if style == 0:
         return repr(value)
@@ -262,7 +274,7 @@ def number_text(value=None):
     if style == 6:
         return "%.1f." % value if rng.random() < 0.5 else "%.4f" % value
     if style == 7:
-        return float(value).hex()
+        return "%.12e" % value
     return "%.20f" % value
 
 def stl_binary(count, header=None, trailing=b"", declared=None):
@@ -583,11 +595,17 @@ if "numbers" in groups:
     ref, new = run(swift_program, ref_lines), run(rust_program, new_lines)
     if not (len(ref) == len(new) == len(ref_lines)):
         raise SystemExit(f"numbers: incomplete answers {len(ref)} {len(new)} {len(ref_lines)}")
+    by_rule = 0
     for index, (old, now) in enumerate(zip(ref, new)):
-        if old != now:
+        item = number_corpus[index % len(number_corpus)]
+        if refused_by_rule(item):
+            by_rule += 1
+            if now != "!":
+                raise SystemExit(f"numbers: {item!r} must be refused, Rust answered {now}")
+        elif old != now:
             kind = "Float" if index < len(number_corpus) else "Double"
-            raise SystemExit(f"{kind} of {number_corpus[index % len(number_corpus)]!r}: Swift {old}, Rust {now}")
-    print(f"numbers: {len(number_corpus)} texts as Float and as Double, zero differences")
+            raise SystemExit(f"{kind} of {item!r}: Swift {old}, Rust {now}")
+    print(f"numbers: {len(number_corpus)} texts as Float and as Double, zero differences; {by_rule // 2} texts refused by rule (known difference between Mac and Linux)")
 
 if "names" in groups:
     items = list(name_cases())
