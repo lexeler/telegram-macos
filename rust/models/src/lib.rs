@@ -19,6 +19,7 @@ mod validate;
 pub mod color;
 pub mod math;
 pub mod names;
+pub mod usd;
 
 pub use assembly::Assembly;
 pub use error::Error;
