@@ -214,9 +214,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
-    private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
+    private let archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     private let sensitiveUpdate = MetaDisposable()
-    private var networkUsageResets = 0, archivedRevision = 0
+    private var archivedRevision = 0
     private let archivedInfos = Atomic<[Int64: StickerPackCollectionInfo]>(value: [:])
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
     private weak var currentAgentSettings: AgentSettingsContext?
@@ -1061,15 +1061,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     "walletProtection": wallet.map { ["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)] } ?? .null,
                     "walletBiometricsAvailable": .bool(Platform.current.biometricsAvailable)])
             }
-        case .networkUsage:
-            let account = engine.account
-            networkUsageResets = 0
-            networkUsageRevision.set(0)
-            return networkUsageRevision.get() |> mapToSignal { resets in accountNetworkUsageStats(account: account, reset: resets > 0 ? [.wifi, .cellular] : []) }
-            |> map { stats in
-                LoomAppDataUpdate(LoomAppDataRecords.networkUsage(since: stats.resetWifiTimestamp, wifi: [
-                    ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
-            }
         case .linkPreview(let inputSession, let inputUrl): return linkPreviews[inputSession].map { updates($0(inputUrl)) }
         case .game(let inputSource): return gameSources[inputSource]?.updates
         case .storyViewer(let inputSession), .webAppPage(let inputSession): return (read == .storyViewer ? openStories : webPages)[inputSession].map { observe($0.state) }
@@ -1906,9 +1897,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setPasscodeTouchId(let inputOn):
             guard let accountManager = hooks.accountManager else { return }
             _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.withUpdatedTouchId(inputOn) }).start()
-        case .resetNetworkUsage:
-            networkUsageResets += 1
-            networkUsageRevision.set(networkUsageResets)
         case .togglePackOrder:
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedDynamicPackOrder(!$0.dynamicPackOrder) }.startStandalone()
         case .pageDialogs(let inputDirection): hooks.dialogs(call)?.page(inputDirection == "top")

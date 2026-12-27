@@ -62,7 +62,7 @@ final class StartLibraries {
             info: { LoomAppInfo(name: "Telegram", channel: channel, liquidGlass: false) },
             copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged,
             update: updates?.states ?? .single(LoomAppUpdate(status: "uptodate")), updateAction: { [weak updates] in updates?.perform($0) }, features: .single(["assistantTab": false, "plugins": true, "loomDeveloper": false]),
-            systemProxy: shared.systemProxy, skins: AppData.skins, speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked))
+            systemProxy: shared.systemProxy, skins: AppData.skins, passlocked: shared.isPasscodeLocked))
     }
 
     func unavailable() { Self.unavailable(in: window) }

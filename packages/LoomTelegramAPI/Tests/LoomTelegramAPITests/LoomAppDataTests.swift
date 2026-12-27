@@ -233,7 +233,7 @@ final class LoomAppDataTests: XCTestCase {
             (.inviteLink, "invites"), (.inviteLinks, "invites"), (.inviteLinkDetails, "invites"), (.joinRequests, "invites"),
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
-            (.affiliatePrograms, "affiliate"), (.affiliateProgram, "affiliate"), (.affiliateTargets, "affiliate"), (.starRefProgram, "affiliate"), (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
+            (.affiliatePrograms, "affiliate"), (.affiliateProgram, "affiliate"), (.affiliateTargets, "affiliate"), (.starRefProgram, "affiliate"), (.speech, "transcription"), (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
             (.lockdown, "lockdown"), (.lockdownPrivacy, "lockdown"),
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
@@ -252,7 +252,7 @@ final class LoomAppDataTests: XCTestCase {
             (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"), (.renameDevice, "sessions"), (.reloadSessions, "sessions"),
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
-            (.moreAffiliatePrograms, "affiliate"), (.leaveAffiliateProgram, "affiliate"), (.setStarRefProgram, "affiliate"), (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
+            (.moreAffiliatePrograms, "affiliate"), (.leaveAffiliateProgram, "affiliate"), (.setStarRefProgram, "affiliate"), (.refreshSpeech, "transcription"), (.setSpeechSelection, "transcription"), (.setSpeechVariant, "transcription"), (.setSpeechLiveText, "transcription"), (.setSpeechLocalTranscription, "transcription"), (.downloadSpeechModel, "transcription"), (.pauseSpeechModel, "transcription"), (.deleteSpeechModels, "transcription"), (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
             (.enableLockdown, "lockdown"), (.disableLockdown, "lockdown"), (.setLockdownRule, "lockdown"),
             (.confirmDissolve, "confirmSlider"), (.confirmSlide, "confirmSlider"), (.confirmInteracting, "confirmSlider"),
             (.openModel, "modelViewer"), (.showModelInFinder, "modelViewer"), (.saveModelAs, "modelViewer"),
