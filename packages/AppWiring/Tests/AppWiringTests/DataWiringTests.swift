@@ -16,6 +16,7 @@ import PlatformServices
 import PollResultsUI
 import Postbox
 @testable import SettingsUI
+@testable import StarsUI
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
@@ -71,6 +72,16 @@ final class DataWiringTests: WiringTestCase {
         let space = HiddenChatsVisibility(hiddenPeerIds: [], privatePeerIds: [friend]).readVisibility
         XCTAssertTrue(space.isPrivate)
         XCTAssertTrue(space.isVisible(friend))
+    }
+
+    func testTheAffiliatePagesKeepAHiddenChatClosed() throws {
+        let context = try account(), page = try XCTUnwrap(AffiliatePage(LoomScreenArguments(account: context))), friend = friend
+        var answers: [Value] = []
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.starRefProgram, [.string(String(friend.toInt64()))])), call: LoomCall(trust: .app) { _, _ in }) { answers.append($0) }
+        defer { stop() }
+        waitUntil("The visible chat is answered") { answers.last != nil && answers.last != .null }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([friend]) }.start()
+        waitUntil("The chat hidden under an open page empties it") { answers.last == .null }
     }
 
     func testAToneIsOneSoundFile() throws {

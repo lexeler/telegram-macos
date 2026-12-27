@@ -38,6 +38,7 @@ extension LoomAppDataAccountBackend {
 
 public extension PeerId { var avatarName: String { "peer:\(toInt64())" } }
 public extension TelegramMediaFile { var stickerName: String { "sticker:\(fileId.id)" } }
+public extension EnginePeer { func loomRecord(account: PeerId) -> Value { LoomAppDataRecords(accountPeerId: account).peer(self, presence: nil) } }
 
 struct LoomAppDataRecords {
     let accountPeerId: PeerId
