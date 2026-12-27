@@ -1,4 +1,6 @@
+use loom_mini_app_rules::json::{self, Json};
 use loom_mini_app_rules::reply::{self, Event, StorageFailure, StorageKind};
+use loom_mini_app_rules::rules::{self, BiometryToken, DownloadKind, StorageDecision, StorageOperation, UserGesture};
 use loom_mini_app_rules::{security, text};
 use std::io::{self, BufRead, BufWriter, Write};
 
@@ -24,6 +26,22 @@ impl<'a> Words<'a> {
 
     fn string(&mut self) -> String {
         self.optional().unwrap_or_default()
+    }
+
+    fn bytes(&mut self) -> Option<Vec<u8>> {
+        let word = self.word();
+        match word {
+            "-" => None,
+            "." => Some(Vec::new()),
+            _ => {
+                let digits = |at: usize| word.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok());
+                (0..word.len()).step_by(2).map(digits).collect()
+            }
+        }
+    }
+
+    fn payload(&mut self) -> Option<Json> {
+        self.bytes().and_then(|bytes| json::object(&bytes))
     }
 
     fn flag(&mut self) -> bool {
@@ -155,6 +173,7 @@ fn replies(kind: &str, words: &mut Words) -> Option<Event> {
         }
         "cleared" => reply::storage_cleared(words.kind(), &words.string()),
         "failed" => reply::storage_failed(words.kind(), &words.string(), words.failure()),
+        "customInvoked" => reply::custom_method_invoked(&words.string(), &words.string()),
         "customFailed" => reply::custom_method_failed(&words.string(), &words.string()),
         "invoiceClosed" => reply::invoice_closed(&words.string(), &words.string()),
         "requestedChat" => {
@@ -168,13 +187,142 @@ fn replies(kind: &str, words: &mut Words) -> Option<Event> {
     })
 }
 
+fn words(parts: &[String]) -> String {
+    parts.join(" ")
+}
+
+fn rules(kind: &str, words_in: &mut Words) -> Option<String> {
+    let none = || "none".to_owned();
+    Some(match kind {
+        "verifyBot" => {
+            let bot = words_in.optional();
+            flag(rules::is_verify_age_bot(bot.as_deref(), &words_in.string()))
+        }
+        "verifyAge" => {
+            let payload = words_in.payload();
+            let minimum = words_in.integer().and_then(|value| i32::try_from(value).ok()).unwrap_or(0);
+            rules::verify_age(payload.as_ref(), minimum, words_in.flag()).map_or_else(none, flag)
+        }
+        "fileName" => optional(rules::sanitize_download_file_name(&words_in.string())),
+        "downloadKind" => match rules::download_kind(&words_in.string()) {
+            DownloadKind::Photo => "photo".to_owned(),
+            DownloadKind::Video => "video".to_owned(),
+            DownloadKind::File => "file".to_owned(),
+        },
+        "inline" => {
+            let payload = words_in.payload();
+            let answer = rules::switch_inline_query(payload.as_ref(), words_in.optional().as_deref());
+            answer.map_or_else(none, |inline| {
+                let mut parts = vec![hex(&inline.input_text), inline.chat_types.len().to_string()];
+                parts.extend(inline.chat_types.iter().map(|kind| hex(kind)));
+                words(&parts)
+            })
+        }
+        "sendData" => {
+            let data = words_in.optional();
+            optional(rules::send_data(data.as_deref(), words_in.flag()))
+        }
+        "custom" => rules::custom_method(words_in.payload().as_ref())
+            .map_or_else(none, |method| words(&[hex(&method.request_id), hex(&method.method), hex(&method.params)])),
+        "whitelist" => {
+            let id = words_in.integer();
+            let values = words_in.bytes().and_then(|bytes| json::parse(&bytes));
+            let list = match &values {
+                Some(Json::Array(list)) => Some(list.as_slice()),
+                _ => None,
+            };
+            flag(rules::is_whitelisted_bot(id, list))
+        }
+        "popup" => {
+            let payload = words_in.payload();
+            rules::popup(payload.as_ref(), &words_in.string()).map_or_else(none, |popup| {
+                let mut parts = vec![hex(&popup.title), hex(&popup.message), popup.buttons.len().to_string()];
+                for button in &popup.buttons {
+                    parts.push(hex(&button.id));
+                    parts.push(button.kind.raw().to_owned());
+                    parts.push(button.title.as_deref().map_or_else(|| "-".to_owned(), hex));
+                }
+                words(&parts)
+            })
+        }
+        "biometryToken" => match rules::biometry_token_update(words_in.payload().as_ref()) {
+            None => none(),
+            Some(BiometryToken::Invalid) => "invalid".to_owned(),
+            Some(BiometryToken::Update(token)) => format!("update {}", hex(token)),
+        },
+        "storage" => {
+            words_in.word();
+            let operation = match words_in.word() {
+                "save" => StorageOperation::Save,
+                "get" => StorageOperation::Get,
+                "clear" => StorageOperation::Clear,
+                _ => StorageOperation::Restore,
+            };
+            let payload = words_in.payload();
+            match rules::storage_request(operation, payload.as_ref(), words_in.flag()) {
+                None => none(),
+                Some(StorageDecision::Fail { request_id, error }) => {
+                    format!("fail {} {}", hex(request_id), error.raw())
+                }
+                Some(StorageDecision::Save { request_id, key, value }) => {
+                    let value = value.map_or_else(|| "-".to_owned(), hex);
+                    format!("save {} {} {value}", hex(request_id), hex(key))
+                }
+                Some(StorageDecision::Get { request_id, key }) => format!("get {} {}", hex(request_id), hex(key)),
+                Some(StorageDecision::Clear { request_id }) => format!("clear {}", hex(request_id)),
+                Some(StorageDecision::Restore { request_id, key }) => {
+                    format!("restore {} {}", hex(request_id), hex(key))
+                }
+            }
+        }
+        "emoji" => {
+            let payload = words_in.payload();
+            let timestamp = words_in.integer().and_then(|value| i32::try_from(value).ok()).unwrap_or(0);
+            match rules::parse_emoji_status(payload.as_ref(), timestamp) {
+                Ok(status) => {
+                    let duration = status.duration.map_or_else(|| "-".to_owned(), |value| value.to_string());
+                    format!("ok {} {duration}", status.file_id)
+                }
+                Err(failure) => format!("fail {}", failure.raw()),
+            }
+        }
+        "gesture" => {
+            let recorded = words_in.word();
+            let timestamp = u64::from_str_radix(recorded, 16).ok().map(f64::from_bits);
+            let now = words_in.double();
+            let mut gesture = UserGesture { timestamp };
+            let recent = gesture.is_recent(now);
+            let consumed = gesture.consume_if_recent(now);
+            words(&[flag(recent), flag(consumed), flag(gesture.is_recent(now))])
+        }
+        "encodeObject" => {
+            let object = words_in.payload().unwrap_or_else(|| Json::Object(Vec::new()));
+            hex(&reply::encode_object(&object))
+        }
+        "reject" => {
+            let event = words_in.string();
+            security::rejection(&event, words_in.payload().as_ref()).map_or_else(none, named)
+        }
+        "rejectScript" => {
+            let (event, payload) = (words_in.string(), words_in.payload());
+            let (same, main) = (words_in.flag(), words_in.flag());
+            let sender = words_in.optional();
+            optional(security::rejection_script(&event, payload.as_ref(), same, main, sender.as_deref()))
+        }
+        _ => return None,
+    })
+}
+
 fn answer(line: &str) -> String {
     let mut words = Words(line.split_ascii_whitespace());
     let kind = words.word();
     if kind == "jsonString" {
         return hex(&text::json_string(&words.string()));
     }
-    security(kind, &mut words).or_else(|| replies(kind, &mut words).map(named)).unwrap_or_else(|| "unknown".to_owned())
+    security(kind, &mut words)
+        .or_else(|| rules(kind, &mut words))
+        .or_else(|| replies(kind, &mut words).map(named))
+        .unwrap_or_else(|| "unknown".to_owned())
 }
 
 fn main() -> io::Result<()> {

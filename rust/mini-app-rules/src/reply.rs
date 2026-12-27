@@ -1,3 +1,4 @@
+use crate::json::{self, Json};
 use crate::number::inset;
 use crate::text::json_string;
 use telegram_characters::canonical;
@@ -131,7 +132,7 @@ impl StorageKind {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageFailure {
     Unknown,
     Quota,
@@ -206,4 +207,17 @@ pub fn emoji_status_failed(reason: &str) -> Event {
 
 pub fn emoji_status_access_requested(value: &str) -> Event {
     status("emoji_status_access_requested", value)
+}
+
+pub fn encode_object(object: &Json) -> String {
+    if !matches!(object, Json::Object(_)) {
+        return "{}".to_owned();
+    }
+    object.written().replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
+}
+
+pub fn custom_method_invoked(request_id: &str, result_json: &str) -> Event {
+    let result = json::parse(result_json.as_bytes()).unwrap_or_else(|| Json::Object(Vec::new()));
+    let pairs = vec![("req_id".to_owned(), Json::String(request_id.to_owned())), ("result".to_owned(), result)];
+    event("custom_method_invoked", encode_object(&Json::Object(pairs)))
 }

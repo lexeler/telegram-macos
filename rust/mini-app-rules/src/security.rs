@@ -1,3 +1,5 @@
+use crate::json::Json;
+use crate::reply::Event;
 use crate::text::{contains, lowercased, script_string, starts_with};
 use telegram_characters::is_same;
 
@@ -125,4 +127,62 @@ pub fn permits_response(event: &str, same_origin: bool, trusted: &[&str], curren
         return true;
     }
     current_origin.is_some_and(|origin| trusted.iter().any(|known| is_same(known, origin)))
+}
+
+pub fn rejection(event: &str, payload: Option<&Json>) -> Option<Event> {
+    let string = |key| payload.and_then(|payload| payload.get(key)).and_then(Json::string);
+    let text = |value: &str| Json::String(value.to_owned());
+    let request = string("req_id").map(|id| ("req_id", text(id)));
+    let status = |value| Some(("status", text(value)));
+    let error = || Some(("error", text("UNKNOWN_ERROR")));
+    let unavailable = || Some(("available", Json::Bool(false)));
+    let (name, pairs) = match event {
+        "web_app_biometry_request_auth" => ("biometry_auth_requested", vec![status("failed")]),
+        "web_app_biometry_update_token" => ("biometry_token_updated", vec![status("failed")]),
+        "web_app_secure_storage_save_key"
+        | "web_app_secure_storage_get_key"
+        | "web_app_secure_storage_restore_key"
+        | "web_app_secure_storage_clear" => ("secure_storage_failed", vec![Some(request?), error()]),
+        "web_app_device_storage_save_key" | "web_app_device_storage_get_key" | "web_app_device_storage_clear" => {
+            ("device_storage_failed", vec![Some(request?), error()])
+        }
+        "web_app_read_text_from_clipboard" => ("clipboard_text_received", vec![Some(request?)]),
+        "web_app_invoke_custom_method" => ("custom_method_invoked", vec![Some(request?), error()]),
+        "web_app_request_chat" => ("requested_chat_failed", vec![Some(request?)]),
+        "web_app_request_phone" => ("phone_requested", vec![status("cancelled")]),
+        "web_app_request_write_access" => ("write_access_requested", vec![status("cancelled")]),
+        "web_app_request_location" => ("location_requested", vec![unavailable()]),
+        "web_app_check_location" => ("location_checked", vec![unavailable()]),
+        "web_app_open_invoice" => {
+            let slug = ("slug", text(string("slug")?));
+            ("invoice_closed", vec![Some(slug), status("failed")])
+        }
+        "web_app_set_emoji_status" => ("emoji_status_failed", vec![error()]),
+        "web_app_request_emoji_status_access" => ("emoji_status_access_requested", vec![status("cancelled")]),
+        "web_app_request_file_download" => ("file_download_requested", vec![status("cancelled")]),
+        "web_app_send_prepared_message" => ("prepared_message_failed", vec![error()]),
+        _ => return None,
+    };
+    let pairs = pairs.into_iter().flatten().map(|(key, value)| (key.to_owned(), value)).collect();
+    Some(Event { name: name.to_owned(), data: Json::Object(pairs).written() })
+}
+
+pub fn rejection_script(
+    event: &str,
+    payload: Option<&Json>,
+    same_origin: bool,
+    main_frame: bool,
+    sender_origin: Option<&str>,
+) -> Option<String> {
+    if same_origin || !main_frame {
+        return None;
+    }
+    let origin = script_string(sender_origin?);
+    let reply = rejection(event, payload)?;
+    let name = script_string(&reply.name);
+    let data = reply.data;
+    Some(format!(
+        "if (window.location.origin === {origin} && window.TelegramGameProxy && \
+         window.TelegramGameProxy.receiveEvent) {{ window.TelegramGameProxy.receiveEvent({name}, {data}) }}"
+    ))
 }

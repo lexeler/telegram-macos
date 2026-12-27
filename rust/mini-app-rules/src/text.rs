@@ -51,3 +51,54 @@ fn quoted(value: &str, serialized: bool) -> String {
     out.push('"');
     out
 }
+
+pub fn ends_with(value: &str, suffix: &str) -> bool {
+    let value = canonical(value);
+    let Some(rest) = value.strip_suffix(suffix) else {
+        return false;
+    };
+    let mut end = 0;
+    while end < rest.len() {
+        end = cluster_end(&value, end);
+    }
+    end == rest.len()
+}
+
+pub fn clusters(value: &str) -> impl Iterator<Item = &str> {
+    let mut start = 0;
+    std::iter::from_fn(move || {
+        let from = start;
+        if from >= value.len() {
+            return None;
+        }
+        start = cluster_end(value, from);
+        value.get(from..start)
+    })
+}
+
+fn is_space(character: char) -> bool {
+    matches!(
+        character,
+        '\t' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200b}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
+}
+
+fn is_space_or_newline(character: char) -> bool {
+    is_space(character) || matches!(character, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+pub fn without_spaces(value: &str) -> &str {
+    value.trim_matches(is_space)
+}
+
+pub fn trimmed(value: &str) -> &str {
+    value.trim_matches(is_space_or_newline)
+}
+
+pub fn has_space_or_newline(value: &str) -> bool {
+    value.contains(is_space_or_newline)
+}
+
+pub fn has_control(value: &str) -> bool {
+    value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+}
