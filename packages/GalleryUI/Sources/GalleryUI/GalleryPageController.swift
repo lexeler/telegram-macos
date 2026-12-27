@@ -331,7 +331,7 @@ public final class GalleryPageController: PageStripSource {
             guard let page = self?.selectedMagnifyView, let window = page.view.hostWindow else { return .invoked }
             let point = event.locationInWindow
             let hit = window.host(at: point)
-            guard hit === page.contentView || (hit === page.recognition?.view && page.recognition?.hitsControl(at: point) != true) else { return .invokeNext }
+            guard hit?.isWithin(page.contentView) == true && (page.contentView as? SVideoView)?.containsControls(at: point) != true || (hit === page.recognition?.view && page.recognition?.hitsControl(at: point) != true) else { return .invokeNext }
             interactions.showContextMenu(event, page.view)
             return .invoked
         }

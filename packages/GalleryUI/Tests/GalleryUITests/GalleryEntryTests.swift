@@ -1,6 +1,7 @@
 import AccountTestSupport
 import ChatModeTypes
 import LoomCore; import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -22,13 +23,11 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     private func instant(_ index: Int, namespace: Int32 = Namespaces.Media.CloudWebpage) -> GalleryInstantMedia {
-        let page = TelegramMediaWebpage(webpageId: MediaId(namespace: namespace, id: 5), content: .Pending(0, nil))
-        return GalleryInstantMedia(index: index, media: image(1), webpage: page)
+        GalleryInstantMedia(index: index, media: image(1), webpage: TelegramMediaWebpage(webpageId: MediaId(namespace: namespace, id: 5), content: .Pending(0, nil)))
     }
 
     func testEntryComparisonKeepsTheExistingIdentityAndOrderingRules() {
-        let first = message(1)
-        let second = message(2)
+        let first = message(1), second = message(2)
         let media = GalleryEntry.media(image(1), 3, first)
         XCTAssertEqual(media, .media(image(1), 3, second))
         XCTAssertNotEqual(media, .media(image(2), 3, first))
@@ -63,10 +62,8 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testEmbeddedImageReferencesPreferTheParentOnlyForNonCloudPages() {
-        let photo = image(1)
-        let parent = message(1)
-        let cloud = instant(3)
-        let local = instant(3, namespace: Namespaces.Media.LocalWebpage)
+        let photo = image(1), parent = message(1)
+        let cloud = instant(3), local = instant(3, namespace: Namespaces.Media.LocalWebpage)
         XCTAssertEqual(GalleryEntry.media(photo, 3, parent).reference(for: photo).abstract, .message(message: MessageReference(parent), media: photo))
         XCTAssertEqual(GalleryEntry.instantMedia(cloud, parent).reference(for: photo).abstract, .webPage(webPage: WebpageReference(cloud.webpage), media: photo))
         XCTAssertEqual(GalleryEntry.instantMedia(local, parent).reference(for: photo).abstract, .message(message: MessageReference(parent), media: photo))
@@ -94,12 +91,9 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
-        let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 7)
-        let preview = LoomImage(size: CGSize(width: 13, height: 17))
+        let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 7), preview = LoomImage(size: CGSize(width: 13, height: 17))
         XCTAssertEqual(GPreviewValue.image(preview, nil).recognitionCacheId(for: id), id)
-        XCTAssertNil(GPreviewValue.image(preview, .right).recognitionCacheId(for: id))
-        XCTAssertNil(GPreviewValue.image(preview, .down).recognitionCacheId(for: id))
-        XCTAssertNil(GPreviewValue.image(preview, .left).recognitionCacheId(for: id))
+        for turn in [GalleryTurn.right, .down, .left] { XCTAssertNil(GPreviewValue.image(preview, turn).recognitionCacheId(for: id)) }
     }
 
     func testPortraitAndLandscapeVideosOfferTheirQualitiesForDownload() {
@@ -141,13 +135,19 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertTrue(groupEntry.isProtected(cachedData: nil))
     }
 
-    func testTheViewerLaysItselfOutAgainWhenItsWindowChangesSize() throws {
+    func testTheViewerFitsAResizedWindowAndOpensItsMenuOverAViewInTheContent() throws {
         let gallery = GalleryViewer(context: GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 1000, height: 700))), media: [image(1)], firstIndex: 0, parent: message(1), cachedPeerData: nil, nil, nil)
         gallery.pager.prepareForShow(direct: false)
         gallery.observeKeyWindow()
         defer { gallery.close(false) }
         gallery.window.setFrame(CGRect(x: 0, y: 0, width: 700, height: 500), display: true, animate: false)
         XCTAssertEqual(try XCTUnwrap(gallery.pager.selectedMagnifyView).view.frame.midX, 350, accuracy: 1)
+        let content = try XCTUnwrap(gallery.pager.selectedMagnifyView).contentView, point = content.point(CGPoint(x: content.bounds.midX, y: content.bounds.midY), toHost: nil)
+        content.attachSlot(LoomHostView(frame: content.bounds), below: nil)
+        var menus = 0
+        gallery.interactions.showContextMenu = { _, _ in menus += 1 }
+        gallery.window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.rightMouseDown.mask, kind: .rightMouseDown, hostWindow: gallery.window, clickCount: 1, location: point))
+        XCTAssertEqual(menus, 1)
     }
 
     func testTheViewerKnowsAProtectedPrivateChatFromEveryDoor() throws {
