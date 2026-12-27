@@ -26,6 +26,7 @@ final class LinuxPowerTests: XCTestCase {
     private var percents: [Int?] = []
     private var observation: PlatformObservation?
     private var tick: (() -> Void)?
+    private var timerOn = false
     private var systemReads = 0
     private var systemBattery: PlatformBattery?
     private var time: TimeInterval = 0
@@ -36,6 +37,7 @@ final class LinuxPowerTests: XCTestCase {
     private func observe(readSystemBattery: LinuxPower.SystemBatteryRead? = nil, useBus: Bool = true) {
         observation = nil
         tick = nil
+        timerOn = false
         bus.replies = []
         percents = []
         systemReads = 0
@@ -44,9 +46,10 @@ final class LinuxPowerTests: XCTestCase {
         let power = LinuxPower(bus: useBus ? bus : nil, readSystemBattery: { [unowned self] reply in
             self.systemReads += 1
             if let readSystemBattery { readSystemBattery(reply) } else { reply(self.systemBattery) }
-        }, clock: { [unowned self] in self.time }, schedule: { [unowned self] action in
+        }, clock: { [unowned self] in self.time }, timer: { [unowned self] _, action in
             self.tick = action
-            return PlatformBlockObservation { [weak self] in self?.tick = nil }
+            self.timerOn = true
+            return PlatformBlockObservation { [weak self] in self?.timerOn = false }
         })
         observation = power.observeBattery(on: queue) { [unowned self] in
             dispatchPrecondition(condition: .onQueue(self.queue))
@@ -155,7 +158,7 @@ final class LinuxPowerTests: XCTestCase {
         XCTAssertEqual(answer(nil), [])
         XCTAssertEqual(systemReads, 0)
         time = 30
-        XCTAssertNotNil(tick)
+        XCTAssertTrue(timerOn)
         tick?()
         XCTAssertEqual(answer(nil), [65])
         XCTAssertEqual(systemReads, 1)
@@ -258,7 +261,7 @@ final class LinuxPowerTests: XCTestCase {
         observation?.cancel()
         pending?(PlatformBattery(percent: 65))
         XCTAssertEqual(reported(), [])
-        XCTAssertNil(tick)
+        XCTAssertFalse(timerOn)
         XCTAssertNil(bus.started)
         XCTAssertNil(bus.changed)
     }
@@ -271,14 +274,14 @@ final class LinuxPowerTests: XCTestCase {
         XCTAssertEqual(reported(), [42])
         XCTAssertEqual(systemReads, 2)
         observation?.cancel()
-        XCTAssertNil(tick)
+        XCTAssertFalse(timerOn)
     }
 
     func testCancellingStopsListening() {
         observation?.cancel()
         XCTAssertNil(bus.changed)
         XCTAssertNil(bus.started)
-        XCTAssertNil(tick)
+        XCTAssertFalse(timerOn)
         XCTAssertEqual(answer(charged(15)), [])
     }
 
@@ -342,5 +345,18 @@ final class LinuxPowerTests: XCTestCase {
         XCTAssertNil(LinuxPower.battery(in: root))
         try supply("BAT0", "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CAPACITY=73\n")
         XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 73)
+    }
+
+    func testTheTimerRunsOnlyWhileUPowerIsSilent() {
+        XCTAssertTrue(timerOn)
+        _ = answer(charged(50))
+        XCTAssertFalse(timerOn)
+        bus.changed?()
+        bus.replies.popLast()?(nil)
+        XCTAssertTrue(timerOn)
+        observe(useBus: false)
+        XCTAssertTrue(timerOn)
+        observation?.cancel()
+        XCTAssertFalse(timerOn)
     }
 }

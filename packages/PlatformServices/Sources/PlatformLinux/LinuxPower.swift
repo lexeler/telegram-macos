@@ -25,22 +25,21 @@ public protocol UPowerBus: AnyObject {
 
 public final class LinuxPower: PlatformPower {
     typealias SystemBatteryRead = (@escaping (PlatformBattery?) -> Void) -> Void
-    typealias PollSchedule = (@escaping () -> Void) -> PlatformObservation
 
     private let bus: UPowerBus?
     private let readSystemBattery: SystemBatteryRead
     private let clock: () -> TimeInterval
-    private let schedule: PollSchedule
+    private let timer: PushOrPoll.Timer
 
     public convenience init() { self.init(bus: nil, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }) }
 
     public convenience init(bus: UPowerBus) { self.init(bus: bus, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }) }
 
-    init(bus: UPowerBus?, readSystemBattery: @escaping SystemBatteryRead, clock: @escaping () -> TimeInterval, schedule: @escaping PollSchedule = { PlatformBlockObservation.repeating(every: 30, after: 30, $0) }) {
+    init(bus: UPowerBus?, readSystemBattery: @escaping SystemBatteryRead, clock: @escaping () -> TimeInterval, timer: @escaping PushOrPoll.Timer = PushOrPoll.live) {
         self.bus = bus
         self.readSystemBattery = readSystemBattery
         self.clock = clock
-        self.schedule = schedule
+        self.timer = timer
     }
 
     private static func readSysfs(_ reply: @escaping (PlatformBattery?) -> Void) {
@@ -50,7 +49,8 @@ public final class LinuxPower: PlatformPower {
     public func observeBattery(on queue: DispatchQueue, _ handler: @escaping (PlatformBattery) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: PlatformBattery.ignoringRisesOfOnePercent(handler))
         let fallback = UPowerFallback()
-        let read: (Bool) -> Void = { [weak watch, bus, readSystemBattery, clock] polling in
+        let box = PushBox()
+        let read: (Bool) -> Void = { [weak watch, bus, readSystemBattery, clock, box] polling in
             guard let watch else { return }
             guard let bus else {
                 watch.refresh { reply in readSystemBattery { if let battery = $0 { reply(battery) } } }
@@ -58,6 +58,7 @@ public final class LinuxPower: PlatformPower {
             }
             guard let request = fallback.begin(watch) else { return }
             bus.readDisplayDevice { device in
+                box.push?.setSilent(device == nil)
                 switch fallback.source(for: device, request: request.id, at: clock(), polling: polling) {
                 case let .native(battery): request.reply(battery)
                 case .system: readSystemBattery { if let battery = $0 { request.reply(battery) } }
@@ -66,11 +67,12 @@ public final class LinuxPower: PlatformPower {
             }
         }
         let changes = bus?.onDisplayDeviceChange { read(false) }, starts = bus?.onServiceStart { read(false) }
-        let timer = schedule { read(true) }
+        let push = PushOrPoll(silentEvery: 30, timer: timer, silent: true, source: { _ in bus == nil ? nil : PlatformBlockObservation {} }) { read(true) }
+        box.push = push
         watch.follow(PlatformBlockObservation {
             changes?.cancel()
             starts?.cancel()
-            timer.cancel()
+            push.cancel()
         })
         read(false)
         return watch
