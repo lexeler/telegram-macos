@@ -238,7 +238,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private var articles: [String: (String, Value, @escaping (Value) -> Void) -> () -> Void] = [:]
     var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:]
     var storyEditors: [String: StoryEditor] = [:], callHistory: RecentCalls?
-    private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
     var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:], shownInactiveChannels: [PeerId: EnginePeer] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
@@ -856,18 +855,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             engine.loomReadPeerView(id) |> map { LoomAppDataUpdate(LoomAppDataRecords.starRating($0.cachedData as? CachedUserData)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
-        case .expandedPhoto(let inputId): return visiblePeer(inputId, expandedPhoto) ?? .single(.emptyUpdate)
-        case .avatarVideo(let inputId): return visiblePeer(inputId, avatarVideo) ?? .single(.emptyUpdate)
-        case .onlineCounts(let inputId, let mode):
-            guard !inputId.isEmpty, let id = peerId(inputId), !mode.isEmpty else { return .single(.emptyUpdate) }
-            return visible(id, onlineCounts(id, mode: mode))
-        case .historyVisibility(let inputId): return visiblePeer(inputId) { id in
-            engine.loomProfileView(peerId: id) |> map { view in
-                let data = view.cachedData as? CachedChannelData, channel = peerViewMainPeer(view) as? TelegramChannel
-                return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""),
-                    "linked": .bool(Self.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        }
         case .communities: return communities()
         case .communityRequests(let inputId): return visiblePeer(Value.string(inputId), communityRequests)
         case .channelAdminInfo(let inputPeerId, let inputAdminId):
@@ -961,7 +948,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["channels": channels.map { .list($0.map { record($0.peer, $0.subscribers) }) } ?? .null], native: channels?.map { $0.peer._asPeer() })
             }
         }
-        case .groupsInCommon(let inputPeerId): return visiblePeer(Value.string(inputPeerId), groupsInCommon)
         case .pollTimeline(let inputPeerId, let number), .message(let inputPeerId, let number):
             guard let peer = peerId(inputPeerId) else { return nil }
             let id = cloudMessage(peer, number)
@@ -1807,7 +1793,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             host.perform(requestAction, call: call)
         case _ where action.hostKey != nil:
             hooks.host(action.hostKey!, call)?.perform(requestAction, call: call)
-        case .loadCommonGroups(let inputPeerId): if let id = peerId(inputPeerId) { commonGroups[id]?.loadMore() }
         case .createDiscussionGroup(let event, let inputTitle):
             hooks.createSupergroup(inputTitle, call) { call.send(event, [.peerKey($0)]) }
         case .setMembersHidden(let inputId, let inputHidden):
@@ -2327,7 +2312,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -2405,8 +2390,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 if case .tooManyChannels = $0 { return "tooManyChannels" }
                 return "failed"
             })
-        case .setHistoryVisible(_, let inputVisible):
-            complete(call, engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: id, historyAvailableForNewMembers: inputVisible))
         case .unlinkDiscussion: complete(call, engine.loomProfileView(peerId: id) |> take(1) |> castError(ChannelDiscussionGroupError.self)
             |> mapToSignal { [engine] view -> Signal<Bool, ChannelDiscussionGroupError> in
                 guard let linked = Self.discussionPeerId(view.cachedData) else { return .fail(.generic) }
@@ -2516,17 +2499,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         |> deliverOnMainQueue).start(next: { peer, cachedData, limits in
             body(LoomAppDataRecords.chatRules(peer, cachedData: cachedData, limits: limits, accountPeerId: accountPeerId))
         })
-    }
-    private func groupsInCommon(_ id: PeerId) -> AppDataSignal {
-        scoped(\.commonGroups[id], { GroupsInCommonContext(account: $0.engine.account, peerId: id) }) { backend, context in
-            return (combineLatest(context.state, backend.hooks.visibility) |> deliverOnMainQueue) |> map { groups, visibility in
-                let peers = groups.peers.filter { visibility.isVisible($0.peerId) }.compactMap(\.chatMainPeer)
-                var more: Value = .null
-                if case let .ready(canLoadMore) = groups.dataState { more = .bool(canLoadMore) }
-                let rows: [Value] = peers.map { ["id": .peerKey($0.id), "title": .string(LoomTelegramReadHooks.peerDisplayTitle($0))] }
-                return LoomAppDataUpdate(["peers": .list(rows), "hasMore": more], native: peers)
-            }
-        }
     }
     private func pollTimeline(_ id: MessageId) -> AppDataSignal {
         scoped(\.pollStats[id], { PollStatsContext(account: $0.engine.account, messageId: id) }) { _, context in

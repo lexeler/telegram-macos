@@ -22,7 +22,7 @@ extension LoomAppDataAccountBackend {
         complete(call, engine.peers.ensurePeersAreLocallyAvailable(peers: peers) |> then(remove) |> afterDisposed { withExtendedLifetime(held) {} })
     }
 
-    static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
+    public static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
         guard case let .known(id)? = (data as? CachedChannelData)?.linkedDiscussionPeerId else { return nil }
         return id
     }
