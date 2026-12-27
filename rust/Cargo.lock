@@ -623,6 +623,7 @@ dependencies = [
  "telegram-encodings",
  "telegram-export-archive",
  "telegram-frame-pixels",
+ "telegram-frost-mask",
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-image-blur",

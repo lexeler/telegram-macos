@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod blur;
+mod frost_mask;
 mod call_pixels;
 mod frame_pixels;
 mod movie;
