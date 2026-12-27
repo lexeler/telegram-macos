@@ -1,7 +1,7 @@
+use crate::compose::composed;
 use crate::json::{self, Json};
 use crate::number::inset;
 use crate::text::json_string;
-use telegram_characters::canonical;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Event {
@@ -26,8 +26,8 @@ fn request(name: &str, request_id: &str) -> Event {
 }
 
 pub fn theme_changed(params: &[(&str, &str)]) -> Event {
-    let mut sorted: Vec<_> = params.iter().map(|&(key, value)| (canonical(key), key, value)).collect();
-    sorted.sort_by(|left, right| left.1.cmp(right.1));
+    let mut sorted: Vec<_> = params.iter().map(|&(key, value)| (composed(key), key, value)).collect();
+    sorted.sort_by(|left, right| left.0.cmp(&right.0));
     let mut pairs: Vec<(&str, &str)> = Vec::with_capacity(sorted.len());
     let mut last = None;
     for (form, key, value) in &sorted {

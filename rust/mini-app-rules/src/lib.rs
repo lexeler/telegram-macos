@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod compose;
 mod download_name;
 pub mod json;
 mod number;
