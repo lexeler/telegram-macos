@@ -81,7 +81,8 @@ final class PortableDesktopWindowTests: XCTestCase {
 
     func testAWindowTakesTheColorOfANewThemeAndHandsOutTheLastFrameItDrew() throws {
         let window = PortableWindow(size: CGSize(width: 40, height: 30)), color = PlatformColor(0x112233)
-        LoomPresentedWindow.presenter = Presenter()
+        let presenter = Presenter()
+        LoomPresentedWindow.presenter = presenter
         defer { LoomPresentedWindow.presenter = nil }
         window.apply(appearance: .dark, background: color, titlebar: PlatformColor(0xffffff))
         XCTAssertEqual(window.root.background, color.cgColor)
@@ -91,6 +92,7 @@ final class PortableDesktopWindowTests: XCTestCase {
         window.drawsToFile = true
         Hosts.current.windowImage(of: window) { picture = $0 }
         XCTAssertNil(picture)
+        withExtendedLifetime(presenter) {}
     }
 
     func testAWindowLaysItsContentOutAfterANewTheme() {

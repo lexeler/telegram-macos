@@ -606,7 +606,7 @@ final class PortableHosts: HostProvider {
     func morphImage(of host: PlatformHost) -> LoomPixelImage? { host is LoomInteractionView ? (host as? LoomInteractionView)?.elementSnapshot : (host as? LoomHostView)?.layer?.picture }
     func windowImage(of window: PlatformWindow, _ done: @escaping (LoomPixelImage?) -> Void) {
         guard let window = window as? PortableWindow, !window.drawsToFile else { return done(nil) }
-        window.lastFrame(done)
+        window.lastFrame { done($0 ?? LoomModalMorph.controlImage(window.root)) }
     }
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }

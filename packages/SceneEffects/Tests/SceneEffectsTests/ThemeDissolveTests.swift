@@ -1,3 +1,4 @@
+import LoomCore
 import LoomNavigation
 import LoomSignalBridge
 import LoomUI
@@ -75,8 +76,9 @@ final class ThemeDissolveTests: XCTestCase {
 
     private func shownWindow() throws -> (window: PortableWindow, view: LoomHostView) {
         let (window, view) = try dissolveWindow(size: CGSize(width: 64, height: 48))
-        LoomPresentedWindow.presenter = Frames()
-        addTeardownBlock { LoomPresentedWindow.presenter = nil }
+        let frames = Frames()
+        LoomPresentedWindow.presenter = frames
+        addTeardownBlock { LoomPresentedWindow.presenter = nil; withExtendedLifetime(frames) {} }
         addTeardownBlock { ThemeDissolve.cancel(in: window) }
         view.background = PlatformColor(0xff0000).cgColor
         window.makeKeyAndOrderFront(nil)
