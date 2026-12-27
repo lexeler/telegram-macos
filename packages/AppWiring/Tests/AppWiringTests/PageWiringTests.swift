@@ -97,6 +97,10 @@ final class PageWiringTests: WiringTestCase {
         AppHooks.install { nil }
         let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), key = Value.peerKey(id), context = try channelAccount(id, server: PendingPageServer(""))
         defer { context.cleanup() }
+        _ = context.account.postbox.transaction { transaction in
+            transaction.updatePeersInternal((transaction.getPeer(id) as? TelegramChannel).map { [$0.withUpdatedDefaultBannedRights(TelegramChatBannedRights(flags: [], untilDate: .max))] } ?? []) { $1 }
+            transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData() }
+        }.start()
         var shown = Value.null, errors: [Value] = []
         let page = try XCTUnwrap(LoomScreens.configuration("peer.permissions", account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend)
         let stop = try XCTUnwrap(page.observe(try XCTUnwrap(LoomReadRequest(.moderation, [key])), LoomCall(trust: .app) { _, _ in }, context.loomAppData) { shown = $0.value })
