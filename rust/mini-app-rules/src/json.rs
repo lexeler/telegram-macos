@@ -47,6 +47,15 @@ impl Json {
         matches!(self, Self::Array(_) | Self::Object(_))
     }
 
+    fn is_finite(&self) -> bool {
+        match self {
+            Self::Number(value) => value.double().is_finite(),
+            Self::Array(items) => items.iter().all(Self::is_finite),
+            Self::Object(pairs) => pairs.iter().all(|pair| pair.1.is_finite()),
+            _ => true,
+        }
+    }
+
     pub fn written(&self) -> String {
         let mut out = String::new();
         self.write(&mut out);
@@ -96,7 +105,7 @@ pub fn parse(bytes: &[u8]) -> Option<Json> {
     let mut parser = Parser { text: &text, at: 0 };
     let value = parser.value(0)?;
     parser.space();
-    (parser.at == text.len()).then_some(value)
+    (parser.at == text.len() && value.is_finite()).then_some(value)
 }
 
 fn decoded(bytes: &[u8]) -> Option<String> {

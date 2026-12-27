@@ -41,6 +41,10 @@ fn is_bidi_control(character: char) -> bool {
     matches!(character, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+fn joins_slash(character: char) -> bool {
+    joins_the_last(character) && !matches!(character, '\u{1acf}'..='\u{1aeb}')
+}
+
 fn windows_component(raw: &str) -> Option<String> {
     let illegal = |c: char| u32::from(c) < 32 || c == '\u{7f}' || "<>:\"/\\|?*".contains(c) || is_bidi_control(c);
     let mut parts: Vec<&str> = clusters(raw).map(|part| if part.contains(illegal) { "_" } else { part }).collect();
@@ -62,7 +66,7 @@ pub fn file_name(raw: &str, windows: bool) -> Option<String> {
         let replaced = character == '/'
             || character == '\0'
             || is_bidi_control(character)
-            || (name.is_empty() && (character == '.' || joins_the_last(character)));
+            || (name.is_empty() && (character == '.' || joins_slash(character)));
         name.push(if replaced { '_' } else { character });
     }
     if windows {

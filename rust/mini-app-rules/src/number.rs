@@ -55,7 +55,7 @@ impl Number {
         {
             return Some(decimal);
         }
-        token.parse().ok().filter(|value: &f64| value.is_finite()).map(Self::Double)
+        token.parse().ok().map(Self::Double)
     }
 
     fn decimal(token: &str) -> Option<Self> {
