@@ -9,6 +9,7 @@ import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
+import HiddenChats
 import InlineStickerLayer
 @testable import InlineStickers
 @testable import InputDataUI
@@ -90,6 +91,24 @@ final class PageWiringTests: WiringTestCase {
             transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
         }
         return WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+    }
+
+    func testTheRightsOfAHiddenChannelStayClosed() throws {
+        AppHooks.install { nil }
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), key = Value.peerKey(id), context = try channelAccount(id, server: PendingPageServer(""))
+        defer { context.cleanup() }
+        var shown = Value.null, errors: [Value] = []
+        let page = try XCTUnwrap(LoomScreens.configuration("peer.permissions", account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend)
+        let stop = try XCTUnwrap(page.observe(try XCTUnwrap(LoomReadRequest(.moderation, [key])), LoomCall(trust: .app) { _, _ in }, context.loomAppData) { shown = $0.value })
+        defer { stop() }
+        waitUntil("The page shows the channel") { (try? LoomRecordFields(shown))?["kind"] == "channel" }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([id]) }.start()
+        waitUntil("A hidden channel shows nothing") { shown == .null }
+        for (write, args) in [(LoomAppDataWrite.setSlowMode, [key, 10]), (.setMemberRights, [key, key, 0, 0])] {
+            let token = LoomCallToken { if case let .failure(error) = $0 { errors.append(error.value) } }
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData))
+        }
+        waitUntil("A hidden channel can't be changed") { errors == ["failed", "failed"] }
     }
 
     func testChannelReactionsShowsTheRequiredBoostLevel() throws {

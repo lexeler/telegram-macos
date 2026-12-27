@@ -88,9 +88,6 @@ public extension LoomAppDataAccountHooks {
         joinConference = { [weak context] info, reference in
             if let context { _ = context.sharedContext.callHost.joinConference(context, info, reference).startStandalone() }
         }
-        previewEmojiPack = { [weak context] ref, remove, confirm in
-            context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
-        }
         linkEntities = { text, entities in
             let length = text.length
             return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())

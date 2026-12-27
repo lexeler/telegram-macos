@@ -5,11 +5,13 @@ import InputDataUI
 import PlatformServices
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -28,7 +30,7 @@ final class TagPreviewMessage {
     }
 }
 
-final class TagPreviewMedia: LoomBoundLibrary {
+final class TagPreviewMedia: LoomBoundLibrary, LoomPageBackend {
     static let prefix = "member-tag:"
     private weak var context: (any AccountContextProtocol)?
     private let peer: Peer
@@ -46,6 +48,20 @@ final class TagPreviewMedia: LoomBoundLibrary {
         origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
             .restricting(peerId: peer.id)
             .restricting(peerId: participant.participant.peerId)
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setMemberRank(peer, user, text) = write.fields else { return false }
+        guard let id = backend.peerId(peer) else { call.fail("invalid"); return true }
+        call.waiveTimeout()
+        backend.whenVisible(id, otherwise: { call.fail("hidden") }) { [participant] in
+            guard let member = backend.peerId(user) else { return call.fail("invalid") }
+            let rank = text.isEmpty ? nil : text
+            backend.whenVisible(member, otherwise: { call.fail("hidden") }) {
+                backend.complete(call, backend.hooks.context?.peerChannelMemberCategoriesContextsManager.updateChatRank(peerId: id, memberId: member, rank: rank, participant: participant) ?? (backend.engine.peers.updateChatRank(peerId: id, userId: member, rank: rank) |> map { _ in () }))
+            }
+        }
+        return true
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -73,7 +89,6 @@ final class TagPreviewMedia: LoomBoundLibrary {
 
     func attach(_ screen: LoomScreenController) {
         screen.analyticsContext = origin
-        _ = screen.hostObject("peers.memberRankParticipant") { [participant] in Atomic(value: participant) }
     }
 
     private func message(source: String, width: CGFloat) -> TagPreviewMessage? {

@@ -11,6 +11,7 @@ import SwiftSignalKit
 import LoomUI
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
@@ -216,5 +217,75 @@ final class RestrictedMember: LoomBoundLibrary {
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         updated?(TelegramChatBannedRights(flags: TelegramChatBannedRightsFlags(rawValue: flags), untilDate: until))
+    }
+}
+
+final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
+    init?(_: LoomScreenArguments) {}
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .moderation(key) = read.fields, let id = backend.peerId(key) else { return nil }
+        let data = backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id), TelegramEngine.EngineData.Item.Configuration.Limits(), TelegramEngine.EngineData.Item.Configuration.App())
+        let updates = data |> map { peer, cached, limits, config in
+            let paid = { (key: String, fallback: Int) in (config.data?[key] as? Double).flatMap(Int.init(exactly:)) ?? fallback }
+            return LoomAppDataUpdate(Self.record(peer?._asPeer(), cached, maxMembers: Int(limits.maxSupergroupMemberCount), maxStars: paid("stars_paid_message_amount_max", 10000), commission: paid("stars_paid_message_commission_permille", 850)))
+        } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
+        return (backend.visible(id, updates) |> deliverOnMainQueue).start(next: emit).dispose
+    }
+
+    func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let peers = backend.engine.peers, key: String, change: (PeerId) -> Void
+        switch action.fields {
+        case let .setDefaultRights(peer, mask):
+            guard let flags = Int32(exactly: mask) else { return true }
+            (key, change) = (peer, { _ = peers.updateDefaultChannelMemberBannedRights(peerId: $0, rights: TelegramChatBannedRights(flags: .init(rawValue: flags), untilDate: .max)).startStandalone() })
+        case let .setBoostsToUnrestrict(peer, boosts): (key, change) = (peer, { _ = peers.updateChannelBoostsToUnlockRestrictions(peerId: $0, boosts: Int32(boosts ?? 0)).startStandalone() })
+        case let .setPaidMessagePrice(peer, stars): (key, change) = (peer, { _ = peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars.map { StarsAmount(value: Int64($0), nanos: 0) }, broadcastMessagesAllowed: false).startStandalone() })
+        default: return false
+        }
+        if let id = backend.peerId(key) { backend.whenVisible(id) { change(id) } }
+        return true
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let peers = backend.engine.peers, key: String, operation: (PeerId) -> Signal<Void, ConvertGroupToSupergroupError>
+        switch write.fields {
+        case let .setSlowMode(peer, timeout): (key, operation) = (peer, { peers.updateChannelSlowModeInteractively(peerId: $0, timeout: Int32(clamping: timeout)) |> mapError { _ in .generic } })
+        case let .setMemberRights(peer, user, flags, until):
+            guard let member = backend.peerId(user) else { call.fail("failed"); return true }
+            let rights = TelegramChatBannedRights(flags: TelegramChatBannedRightsFlags(rawValue: Int32(clamping: flags)), untilDate: Int32(clamping: until))
+            (key, operation) = (peer, { [weak context = backend.hooks.context] target in (context?.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: target, memberId: member, bannedRights: rights) ?? .complete()) |> castError(ConvertGroupToSupergroupError.self) })
+        default: return false
+        }
+        guard let id = backend.peerId(key) else { call.fail("failed"); return true }
+        let upgrade: Signal<PeerId?, ConvertGroupToSupergroupError> = id.namespace == Namespaces.Peer.CloudGroup
+            ? peers.convertGroupToSupergroup(peerId: id) |> mapToSignal { upgraded in operation(upgraded) |> mapToSignal { _ in .complete() } |> then(.single(Optional(upgraded))) }
+            : operation(id) |> map { _ in nil }
+        let signal = write.operation == .setMemberRights ? backend.hooks.pendingUpgrade(upgrade) : upgrade
+        call.waiveTimeout()
+        backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal, value: { $0.map { .peerKey($0) } ?? .null }, error: { $0 == .tooManyChannels ? "tooManyChannels" : "failed" }) }
+        return true
+    }
+
+    private static func record(_ peer: Peer?, _ cachedData: CachedPeerData?, maxMembers: Int, maxStars: Int, commission: Int) -> Value {
+        let channel = peer as? TelegramChannel
+        let defaults = cachedData is CachedChannelData ? channel?.defaultBannedRights : cachedData is CachedGroupData ? (peer as? TelegramGroup)?.defaultBannedRights : nil
+        guard let peer, let defaults else { return .null }
+        var fields: [String: Value] = ["kind": .string(channel != nil ? "channel" : "group"), "isForum": .bool(channel?.flags.contains(.isForum) == true), "isPublic": .bool(peer.addressName != nil),
+            "defaultFlags": .integer(defaults.flags.rawValue), "maxStars": .int(maxStars), "commissionPermille": .int(commission)]
+        if let channel, let cached = cachedData as? CachedChannelData {
+            fields.merge(["gigagroup": .bool(channel.flags.contains(.isGigagroup)), "isCreator": .bool(channel.flags.contains(.isCreator)), "memberCount": .optionalInt(cached.participantsSummary.memberCount),
+                "maxSupergroupMembers": .int(maxMembers), "paidMessagesAvailable": .bool(cached.flags.contains(.paidMessagesAvailable)), "price": channel.sendPaidMessageStars.map { .integer($0.value) } ?? .null,
+                "slowMode": .int(Int(cached.slowModeTimeout ?? 0)), "boosters": .optionalInt(cached.boostsToUnrestrict), "kickedCount": .optionalInt(cached.participantsSummary.kickedCount)]) { $1 }
+        }
+        return .record(fields)
+    }
+}
+
+extension PeerMembersSession: LoomPageBackend {
+    func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setMembersHidden(peer, hidden) = action.fields else { return false }
+        if let id = backend.peerId(peer) { backend.whenVisible(id) { _ = backend.engine.peers.updateChannelMembersHidden(peerId: id, value: hidden).startStandalone() } }
+        return true
     }
 }

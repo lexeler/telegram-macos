@@ -145,3 +145,32 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
         }
     }
 }
+
+final class GroupEmojiPackPage: LoomBoundLibrary, LoomPageBackend {
+    private weak var context: (any AccountContextProtocol)?
+
+    init?(_ arguments: LoomScreenArguments) { context = arguments.context }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .searchEmojiPacks(query) = read.fields else { return nil }
+        let packs = backend.stickerPacks()
+        let results = backend.engine.stickers.searchEmojiSetsRemotely(query: query) |> map { result in
+            packs { pack in
+                var seen = Set<ItemCollectionId>()
+                let items = result.infos.compactMap { id, rawInfo, rawItem, _ -> Value? in
+                    guard let info = rawInfo as? StickerPackCollectionInfo, let item = rawItem as? StickerPackItem, seen.insert(id).inserted else { return nil }
+                    return pack(info, item, info.count)
+                }
+                return ["query": .string(query), "items": .list(items)]
+            }
+        }
+        return (results |> deliverOnMainQueue).start(next: emit).dispose
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .previewEmojiPack(key, remove) = action.fields else { return false }
+        guard let id = Int64(key), let entry = backend.stickerPackInfos.with({ $0[id] }) else { return true }
+        context?.showStickerPacks([.emoji(.id(id: entry.info.id.id, accessHash: entry.info.accessHash))], mode: remove ? .groupRemove : .groupSet, confirmed: { call.send("previewApplied", [entry.value, .bool(remove)]) })
+        return true
+    }
+}
