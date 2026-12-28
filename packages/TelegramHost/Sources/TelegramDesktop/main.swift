@@ -20,6 +20,9 @@ WindowsLongPaths.allow()
 #elseif os(Linux)
 PlatformAllocator.shareFewPools()
 #endif
+#if os(Linux) || os(Windows)
+TelegramStart.keepSwiftPagesUnlessChosen()
+#endif
 
 func report(_ message: String) { try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8)) }
 
