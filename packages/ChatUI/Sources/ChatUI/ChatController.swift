@@ -86,6 +86,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     let peerView = Promise<PeerView>()
 
     let emojiEffects: EmojiScreenEffect
+    lazy var draftRule = ChatScreenLoomLayout.presentationDocument.map { LoomRule(document: $0, trust: .app) }
     lazy var reactionLanding = ChatDrawnReactionLanding(environment: .live(reactions: context.reactions, effects: emojiEffects, item: { [weak self] stableId in
         guard let self, self.isLoaded() else { return nil }
         return self.genericView.history.item(stableId: stableId)
@@ -992,6 +993,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             default: break
             }
         }
+        draftRule?.onEmit = page.onEvent
         page.afterDisappear = { [weak self] in
             self?.cancel(.comments)
             self?.presentationUpdatesDisposable.dispose()
