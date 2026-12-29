@@ -36,7 +36,10 @@ public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResour
 })
 
 public func setupMedia(_ account: Account) {
-    setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+    setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: { [weak account] _, _, reference, opportunistic in
+        guard let account else { return .single(nil) }
+        return transformOutgoingMessageMedia(engine: TelegramEngine(account: account), reference: reference, opportunistic: opportunistic)
+    })
 }
 
 private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {

@@ -1,6 +1,7 @@
 import AccountTestSupport
 import Foundation
 import InAppSettings
+import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -182,6 +183,39 @@ final class CopyToDownloadsTests: XCTestCase {
         }
     }
     #endif
+
+    func testSavingIsRefusedForAProtectedChatOrMessageAndForNothingElse() throws {
+        func id(_ namespace: PeerId.Namespace, _ value: Int64) -> PeerId { PeerId(namespace: namespace, id: ._internalFromInt64Value(value)) }
+        func user(_ value: Int64) -> TelegramUser { TelegramUser(id: id(Namespaces.Peer.CloudUser, value), accessHash: nil, firstName: "Sam", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil) }
+        func secret(_ value: Int64) -> TelegramSecretChat { TelegramSecretChat(id: id(Namespaces.Peer.SecretChat, value), creationDate: 0, regularPeerId: user(1).id, accessHash: 0, role: .creator, embeddedState: .handshake, messageAutoremoveTimeout: nil) }
+        let group = TelegramGroup(id: id(Namespaces.Peer.CloudGroup, 1), title: "Team", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let peers: [Peer] = [user(1), user(2), user(3), secret(1), secret(2), group], unknown = user(4).id
+        func message(_ peer: PeerId, _ number: Int32 = 1) -> MessageId { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: number) }
+        ensureTestTempBox()
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString), window = PortableWindow(size: CGSize(width: 400, height: 300))
+        defer { Postbox.sharedQueue.sync { try? manager.removeItem(at: root) } }
+        let account = try OfflineAccount.open(at: root.path, { transaction in
+            transaction.updatePeersInternal(peers) { _, updated in updated }
+            transaction.updatePeerCachedData(peerIds: [user(2).id]) { _, _ in CachedUserData() }
+            transaction.updatePeerCachedData(peerIds: [user(3).id, secret(2).id]) { _, _ in CachedUserData().withUpdatedFlags(.copyProtectionEnabled) }
+            for peer in [user(1).id, user(2).id, user(3).id, secret(1).id, secret(2).id, unknown] {
+                let flags: StoreMessageFlags = peer == user(2).id || peer == unknown ? [.CopyProtected] : []
+                _ = transaction.addMessages([StoreMessage(id: message(peer), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "file", attributes: [], media: [])], location: .Random)
+            }
+        }).account
+        InputDataUIHooks.install(mainWindow: { window })
+        let refused = [message(user(2).id), message(user(3).id), message(secret(2).id), message(user(3).id, 9), message(group.id)]
+        for messageId in refused + [message(user(1).id), message(secret(1).id), message(user(1).id, 9), message(unknown)] {
+            let reference = MessageReference(peer: group, author: nil, id: messageId, timestamp: 1, incoming: true, secret: false, threadId: nil)
+            let export = MediaExport(.media(media: .message(message: reference, media: makeTestFile(id: 1, attributes: [])), resource: LocalFileMediaResource(fileId: 1)), location: .other, from: account, for: window)
+            var allowed = false, completed = false
+            let disposable = (export.unlessForbidden(true) as Signal<Bool, NoError>).start(next: { _ in allowed = true }, completed: { completed = true })
+            defer { disposable.dispose() }
+            let end = Date().addingTimeInterval(10)
+            while !completed, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+            XCTAssertEqual([completed, allowed], [true, !refused.contains(messageId)], "\(messageId)")
+        }
+    }
 
     private func checkDownloads(in parents: [URL]) throws {
         try withEngine { engine, _ in try checkDownloads(in: parents, engine: engine) }
