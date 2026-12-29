@@ -6,6 +6,33 @@ import TelegramCore
 public typealias EngineItem = TelegramEngine.EngineData.Item
 public func loomCopyStoredFile(atPath path: String, toPath destination: String) throws { try MediaBoxContent.copyItem(atPath: path, toPath: destination) }
 public func loomReadStoredFileSize(_ path: String) -> Int64? { fileSize(path) }
+
+extension TelegramEngine {
+    public func loomRefreshingPeer<T>(_ id: EnginePeer.Id, _ values: Signal<T, NoError>) -> Signal<T, NoError> {
+        let account = self.account
+        return Signal { subscriber in
+            let refresh = account.viewTracker.peerView(id).start()
+            let disposable = values.start(next: { subscriber.putNext($0) }, completed: { subscriber.putCompletion() })
+            return ActionDisposable {
+                refresh.dispose()
+                disposable.dispose()
+            }
+        }
+    }
+    public func loomContactPeerId(_ id: EnginePeer.Id) -> Signal<EnginePeer.Id, NoError> {
+        guard id.namespace == Namespaces.Peer.SecretChat else { return .single(id) }
+        return data.get(EngineData.Item.Peer.Peer(id: id)) |> map { peer in
+            if case let .secretChat(chat)? = peer { return chat.regularPeerId }
+            return id
+        }
+    }
+    func loomRefreshingContact<T>(_ id: EnginePeer.Id, _ values: @escaping (EnginePeer.Id) -> Signal<T, NoError>) -> Signal<T, NoError> {
+        loomRefreshingPeer(id, loomContactPeerId(id) |> mapToSignal(values))
+    }
+    func loomContactCachedData(_ id: EnginePeer.Id) -> Signal<EngineCachedPeerData?, NoError> {
+        loomRefreshingContact(id, { [data] in data.subscribe(EngineData.Item.Peer.CachedData(id: $0)) })
+    }
+}
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1

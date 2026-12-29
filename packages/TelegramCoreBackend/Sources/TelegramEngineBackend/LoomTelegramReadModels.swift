@@ -359,25 +359,25 @@ func projectContactPage(_ list: EngineContactList, offset: Int, count: Int, with
     let hasMore = end < peers.count, nextCursor = hasMore ? TelegramReadOffsetCursor.token(end) : nil
     return TelegramReadRecords.page(items: items, hasEarlier: hasMore, hasLater: start > 0, nextCursor: nextCursor)
 }
-func projectPeerInfo(_ view: PeerView) -> Value {
-    guard let rawPeer = view.peers[view.peerId] else { return .null }
-    let enginePeer = EnginePeer(rawPeer), peerValue = project(enginePeer)
+func projectPeerInfo(_ peer: EnginePeer?, cachedData: EngineCachedPeerData?, settings: EnginePeer.NotificationSettings, presence: EnginePeer.Presence?, isContact: Bool, storyStats: Value) -> Value {
+    guard let enginePeer = peer else { return .null }
+    let peerValue = project(enginePeer)
     guard peerValue != .null else { return .null }
     var bio: String?, memberCount: Int?, adminCount: Int?
     var isVerified = false, isPremium = false, isScam = false, isFake = false, isSupport = false, isBot = false, isForum = false, isCreator = false
     var isAdmin = false, canViewStats = false, canViewMembers = false, autoTranslateEnabled = false, translationHidden = false
     var commonGroupCount: Int?, pinnedMessageId: Value = .null, linkedDiscussionPeerId: Value = .null, personalChannelId: Value = .null, starGiftsCount: Int?
     var birthday: Value = .null
-    if let user = rawPeer as? TelegramUser {
+    if case let .user(user) = enginePeer {
         (isVerified, isPremium, isScam) = (user.flags.contains(.isVerified), user.flags.contains(.isPremium), user.flags.contains(.isScam))
         (isFake, isSupport, isBot) = (user.flags.contains(.isFake), user.flags.contains(.isSupport), user.botInfo != nil)
-        if let cached = view.cachedData as? CachedUserData {
+        if let cached = cachedData as? CachedUserData {
             (bio, translationHidden, commonGroupCount) = (cached.about, cached.flags.contains(.translationHidden), Int(cached.commonGroupCount))
             (pinnedMessageId, starGiftsCount) = (cached.pinnedMessageId.map(project) ?? .null, cached.starGiftsCount.map(Int.init))
             if case let .known(channel) = cached.personalChannel, let channel { personalChannelId = project(channel.peerId) }
             if let b = cached.birthday { birthday = .record(["day": project(b.day), "month": project(b.month), "year": projectOptional(b.year, project)]) }
         }
-    } else if let group = rawPeer as? TelegramGroup {
+    } else if case let .legacyGroup(group) = enginePeer {
         memberCount = Int(group.participantCount)
         switch group.role {
         case .creator: (isCreator, isAdmin) = (true, true)
@@ -385,15 +385,15 @@ func projectPeerInfo(_ view: PeerView) -> Value {
         case .member: break
         }
         canViewMembers = true
-        if let cached = view.cachedData as? CachedGroupData {
+        if let cached = cachedData as? CachedGroupData {
             (bio, translationHidden) = (cached.about, cached.flags.contains(.translationHidden))
             pinnedMessageId = cached.pinnedMessageId.map(project) ?? .null
         }
-    } else if let channel = rawPeer as? TelegramChannel {
+    } else if case let .channel(channel) = enginePeer {
         (isVerified, isScam, isFake) = (channel.flags.contains(.isVerified), channel.flags.contains(.isScam), channel.flags.contains(.isFake))
         (isForum, isCreator) = (channel.flags.contains(.isForum), channel.flags.contains(.isCreator))
         (isAdmin, autoTranslateEnabled) = (isCreator || channel.adminRights != nil, channel.flags.contains(.autoTranslateEnabled))
-        if let cached = view.cachedData as? CachedChannelData {
+        if let cached = cachedData as? CachedChannelData {
             (bio, memberCount) = (cached.about, cached.participantsSummary.memberCount.map(Int.init))
             (adminCount, canViewStats) = (cached.participantsSummary.adminCount.map(Int.init), cached.flags.contains(.canViewStats))
             canViewMembers = cached.flags.contains(.canDisplayParticipants) || isAdmin
@@ -402,12 +402,12 @@ func projectPeerInfo(_ view: PeerView) -> Value {
             if case let .known(linkedId) = cached.linkedDiscussionPeerId, let linkedId { linkedDiscussionPeerId = project(linkedId) }
         }
     }
-    let isMuted = PeerMuteRules.isMuted(view.notificationSettings, byDefault: false, serverNow: PeerMuteRules.serverNow())
-    let presence = view.peerPresences[view.peerId].map(projectRawPresence) ?? .null, storyStats = view.storyStats.map(projectStoryStats) ?? .null
+    let isMuted = PeerMuteRules.isMuted(settings._asNotificationSettings(), byDefault: false, serverNow: PeerMuteRules.serverNow())
+    let presence = presence.map { projectRawPresence($0._asPresence()) } ?? .null
     return [ "peer": peerValue, "bio": bio.map(project) ?? .null, "memberCount": memberCount.map(Value.int) ?? .null,
         "adminCount": adminCount.map(Value.int) ?? .null, "isVerified": .bool(isVerified), "isPremium": .bool(isPremium),
         "isScam": .bool(isScam), "isFake": .bool(isFake), "isSupport": .bool(isSupport), "isBot": .bool(isBot),
-        "isForum": .bool(isForum), "isCreator": .bool(isCreator), "isAdmin": .bool(isAdmin), "isContact": .bool(view.peerIsContact),
+        "isForum": .bool(isForum), "isCreator": .bool(isCreator), "isAdmin": .bool(isAdmin), "isContact": .bool(isContact),
         "canViewStats": .bool(canViewStats), "canViewMembers": .bool(canViewMembers), "isMuted": .bool(isMuted),
         "autoTranslateEnabled": .bool(autoTranslateEnabled), "translationHidden": .bool(translationHidden),
         "commonGroupCount": commonGroupCount.map(Value.int) ?? .null, "pinnedMessageId": pinnedMessageId,
@@ -494,7 +494,7 @@ func projectProfileGift(_ item: ProfileGiftsContext.State.StarGift) -> Value {
         isSavedToProfile: item.savedToProfile, isPinned: item.pinnedToTop, number: item.number.map(Int.init),
         canUpgrade: item.canUpgrade, convertStars: item.convertStars.map(Int.init))
 }
-func projectTranslationAvailability(config: AppConfiguration, peerView: PeerView?) -> Value {
+func projectTranslationAvailability(config: AppConfiguration, peer: EnginePeer?, cachedData: EngineCachedPeerData?) -> Value {
     var manualEnabled = true, autoEnabled = true, summaryEnabled = false
     if let data = config.data {
         if let value = data["translations_manual_enabled"] as? String { manualEnabled = value == "enabled" }
@@ -503,12 +503,10 @@ func projectTranslationAvailability(config: AppConfiguration, peerView: PeerView
         if let value = data["summarize_enabled"] as? Bool { summaryEnabled = value }
     }
     var peerAutoTranslate: Value = .null, peerTranslationHidden: Value = .null
-    if let peerView {
-        if let channel = peerView.peers[peerView.peerId] as? TelegramChannel { peerAutoTranslate = .bool(channel.flags.contains(.autoTranslateEnabled)) }
-        if let cached = peerView.cachedData as? CachedUserData { peerTranslationHidden = .bool(cached.flags.contains(.translationHidden)) } else if let cached = peerView.cachedData as? CachedChannelData {
-            peerTranslationHidden = .bool(cached.flags.contains(.translationHidden))
-        } else if let cached = peerView.cachedData as? CachedGroupData { peerTranslationHidden = .bool(cached.flags.contains(.translationHidden)) }
-    }
+    if case let .channel(channel)? = peer { peerAutoTranslate = .bool(channel.flags.contains(.autoTranslateEnabled)) }
+    if let cached = cachedData as? CachedUserData { peerTranslationHidden = .bool(cached.flags.contains(.translationHidden)) } else if let cached = cachedData as? CachedChannelData {
+        peerTranslationHidden = .bool(cached.flags.contains(.translationHidden))
+    } else if let cached = cachedData as? CachedGroupData { peerTranslationHidden = .bool(cached.flags.contains(.translationHidden)) }
     return TelegramReadRecords.translationAvailability(
         manualEnabled: manualEnabled, autoEnabled: autoEnabled, summaryEnabled: summaryEnabled, peerAutoTranslate: peerAutoTranslate,
         peerTranslationHidden: peerTranslationHidden)

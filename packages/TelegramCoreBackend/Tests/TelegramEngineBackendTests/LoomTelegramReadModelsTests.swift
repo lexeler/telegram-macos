@@ -691,6 +691,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         XCTAssertEqual(record(.recently(isHidden: true), activity: now - 10), fields("online", online: true, at: now + 20))
     }
 
+    func testPeerInfoTakesEngineValues() {
+        let user = EnginePeer(makeUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7)), "Ada", nil))
+        let settings = EnginePeer.NotificationSettings(TelegramPeerNotificationSettings.defaultSettings)
+        guard case let .record(info) = projectPeerInfo(user, cachedData: nil, settings: settings, presence: nil, isContact: true, storyStats: .null) else { return XCTFail() }
+        XCTAssertEqual([info["isContact"], info["isMuted"], info["presence"]], [.bool(true), .bool(false), .null])
+    }
+
     private func makeUser(_ id: PeerId, _ first: String?, _ last: String?, photo: [TelegramMediaImageRepresentation] = []) -> TelegramUser {
         PickerPeers.user(id.id._internalGetInt64Value(), first, last: last, photo: photo)
     }

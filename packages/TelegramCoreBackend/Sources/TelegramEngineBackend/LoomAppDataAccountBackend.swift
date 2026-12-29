@@ -493,7 +493,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             engine.data.subscribe(EngineItem.Peer.Peer(id: id)) |> map { LoomAppDataUpdate($0.map(LoomAppDataRecords.usernames) ?? .null) }
         }
         case .starRating(let inputId): return visiblePeer(inputId) { id in
-            engine.loomReadPeerView(id) |> map { LoomAppDataUpdate(LoomAppDataRecords.starRating($0.cachedData as? CachedUserData)) }
+            engine.loomContactCachedData(id)
+            |> map { LoomAppDataUpdate(LoomAppDataRecords.starRating($0 as? CachedUserData)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
         case .channelAdminInfo(let inputPeerId, let inputAdminId):

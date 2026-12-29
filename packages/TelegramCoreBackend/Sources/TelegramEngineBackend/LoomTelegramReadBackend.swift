@@ -352,10 +352,11 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     func translationAvailability(peerId: PeerId?) -> AppValueSignal {
         let appConfig = engine.data.subscribe(EngineItem.Configuration.App())
         if let peerId {
-            let view = engine.loomReadPeerView(peerId)
-            return combineLatest(appConfig, view) |> map { config, peerView in projectTranslationAvailability(config: config, peerView: peerView) }
+            return engine.loomRefreshingContact(peerId, { [engine] contactId in
+                engine.data.subscribe(EngineItem.Configuration.App(), EngineItem.Peer.Peer(id: peerId), EngineItem.Peer.CachedData(id: contactId))
+            }) |> map { config, peer, cachedData in projectTranslationAvailability(config: config, peer: peer, cachedData: cachedData) }
         }
-        return appConfig |> map { config in projectTranslationAvailability(config: config, peerView: nil) }
+        return appConfig |> map { config in projectTranslationAvailability(config: config, peer: nil, cachedData: nil) }
     }
     func messageSummary(_ messageId: MessageId) -> AppValueSignal {
         engine.data.subscribe(EngineItem.Messages.Message(id: messageId)) |> map { message in
@@ -433,7 +434,15 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             return projectGifSearchResults(collection)
         }
     }
-    func peerInfo(_ peerId: PeerId) -> AppValueSignal { engine.loomReadPeerView(peerId) |> map { view in projectPeerInfo(view) } }
+    func peerInfo(_ peerId: PeerId) -> AppValueSignal {
+        engine.loomRefreshingContact(peerId, { [engine] contactId in
+            engine.data.subscribe(EngineItem.Peer.Peer(id: peerId), EngineItem.Peer.CachedData(id: peerId), EngineItem.Peer.NotificationSettings(id: peerId),
+                EngineItem.Peer.Presence(id: peerId), EngineItem.Peer.IsContact(id: contactId), EngineItem.Peer.StoryStats(id: peerId))
+        }) |> map { peer, cachedData, settings, presence, isContact, storyStats in
+            let ownPresence: EnginePeer.Presence? = if case .secretChat? = peer { nil } else { presence }
+            return projectPeerInfo(peer, cachedData: cachedData, settings: settings, presence: ownPresence, isContact: isContact, storyStats: storyStats.map(projectStoryStats) ?? .null)
+        }
+    }
     func commonChats(peerId: PeerId, count: Int) -> AppValueSignal {
         return loomContextState(GroupsInCommonContext(account: engine.account, peerId: peerId), \.state) |> map { state in
             let isLoading: Bool, canLoadMore: Bool
@@ -550,9 +559,9 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     func peerGiftCount(_ peerId: PeerId) -> Signal<Int?, NoError> {
-        engine.loomReadPeerView(peerId) |> map { view in
-            if let userData = view.cachedData as? CachedUserData { return userData.starGiftsCount.map(Int.init) }
-            if let channelData = view.cachedData as? CachedChannelData { return channelData.starGiftsCount.map(Int.init) }
+        engine.loomContactCachedData(peerId) |> map { cachedData in
+            if let userData = cachedData as? CachedUserData { return userData.starGiftsCount.map(Int.init) }
+            if let channelData = cachedData as? CachedChannelData { return channelData.starGiftsCount.map(Int.init) }
             return nil
         } |> distinctUntilChanged
     }
@@ -569,8 +578,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     func canViewStats(_ peerId: PeerId) -> AppValueSignal {
-        engine.loomReadPeerView(peerId) |> map { view in
-            let peer = view.peers[peerId], channel = peer as? TelegramChannel, cached = view.cachedData as? CachedChannelData
+        engine.loomRefreshingPeer(peerId, engine.data.subscribe(EngineItem.Peer.Peer(id: peerId), EngineItem.Peer.CachedData(id: peerId))) |> map { peer, cachedData in
+            let channel: TelegramChannel? = if case let .channel(channel)? = peer { channel } else { nil }, cached = cachedData as? CachedChannelData
             let canView = cached?.flags.contains(.canViewStats) ?? false, isCreator = channel?.flags.contains(.isCreator) ?? false
             let isAdmin = isCreator || channel?.adminRights != nil
             let isBroadcast: Bool = if case .broadcast = channel?.info { true } else { false }
@@ -580,10 +589,10 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     private func stats(_ id: PeerId, broadcast: Bool? = nil, load: @escaping (TelegramEngine) -> AppValueSignal) -> AppValueSignal {
-        engine.loomReadPeerView(id) |> map { view -> Bool in
-            guard (view.cachedData as? CachedChannelData)?.flags.contains(.canViewStats) == true else { return false }
+        engine.loomRefreshingPeer(id, engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id))) |> map { peer, cachedData -> Bool in
+            guard (cachedData as? CachedChannelData)?.flags.contains(.canViewStats) == true else { return false }
             guard let broadcast else { return true }
-            guard let channel = view.peers[id] as? TelegramChannel else { return false }
+            guard case let .channel(channel)? = peer else { return false }
             if case .broadcast = channel.info { return broadcast }
             return !broadcast
         } |> distinctUntilChanged |> mapToSignal { [engine] in $0 ? load(engine) : .single(.null) }
@@ -1394,10 +1403,10 @@ extension LoomTelegramEngineReadBackend {
         }
     }
     func chatBoostsAndPremium(peerId: PeerId) -> AppValueSignal {
-        let peerView = engine.loomReadPeerView(peerId), boost = engine.peers.getChannelBoostStatus(peerId: peerId) |> take(1)
+        let peerValue = engine.loomRefreshingPeer(peerId, engine.data.subscribe(EngineItem.Peer.Peer(id: peerId))), boost = engine.peers.getChannelBoostStatus(peerId: peerId) |> take(1)
         let requiresPremium = engine.peers.subscribeIsPremiumRequiredForMessaging(id: peerId)
-        return combineLatest(peerView, boost, requiresPremium) |> map { view, boostStatus, reqPremium in
-            let rawPeer = view.peers[peerId], isPremium = (rawPeer as? TelegramUser)?.flags.contains(.isPremium) == true || (boostStatus?.level ?? 0) > 0
+        return combineLatest(peerValue, boost, requiresPremium) |> map { peer, boostStatus, reqPremium in
+            let user: TelegramUser? = if case let .user(user)? = peer { user } else { nil }, isPremium = user?.flags.contains(.isPremium) == true || (boostStatus?.level ?? 0) > 0
             let premiumPct: Double? = boostStatus?.premiumAudience.flatMap { $0.total > 0 ? $0.value / $0.total : nil }
             return TelegramPowerQueryRecords.chatBoostsAndPremium(peerId: telegramReadPeerKey(peerId), isPremium: isPremium, boostLevel: Int(boostStatus?.level ?? 0),
                 boosts: Int(boostStatus?.boosts ?? 0), currentLevelBoosts: Int(boostStatus?.currentLevelBoosts ?? 0),
