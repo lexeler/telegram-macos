@@ -55,6 +55,67 @@ final class LoomCommunityReadTests: XCTestCase {
         XCTAssertEqual(answers, Array(repeating: nil, count: 6) + [ids])
     }
 
+    func testEmojiPacksComeWithTheirFirstPictureAndTheListsAskedFor() throws {
+        let chats = try PrivateChats()
+        defer { chats.close() }
+        let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: 5), entry = OrderedItemListEntry(id: MemoryBuffer(data: Data([1])), contents: CodableEntry(data: Data([2])))
+        let info = StickerPackCollectionInfo(id: pack, flags: [], accessHash: 0, title: "Kites", shortName: "kites", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 1)
+        let item = StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 7), file: file(7), indexKeys: [])
+        _ = try chats.value(chats.engine.account.postbox.transaction { transaction in
+            transaction.replaceItemCollectionInfos(namespace: pack.namespace, itemCollectionInfos: [(pack, info)])
+            transaction.replaceItemCollectionItems(collectionId: pack, items: [item])
+            transaction.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [entry])
+        })
+        let answer = try chats.value(chats.engine.loomReadEmojiPacks(listIds: [Namespaces.OrderedItemList.CloudRecentGifs, Namespaces.OrderedItemList.CloudSavedStickers]))
+        XCTAssertEqual(answer.0.map(\.info.title), ["Kites"])
+        XCTAssertEqual(answer.0.map { $0.first?.file.fileId.id }, [7])
+        XCTAssertEqual(answer.0.map(\.count), [1])
+        XCTAssertEqual(answer.1.map(\.0), [Namespaces.OrderedItemList.CloudRecentGifs, Namespaces.OrderedItemList.CloudSavedStickers])
+        XCTAssertEqual(answer.1.map(\.1), [[entry.contents], []])
+    }
+
+    func testStoredGroupMembersComeWithTheirPresenceAndWithoutUnknownPeople() throws {
+        let chats = try PrivateChats(), friend = chats.open.id.peerId, other = chats.locked.id.peerId
+        defer { chats.close() }
+        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9)), stranger = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(99))
+        XCTAssertNil(try chats.value(chats.engine.loomReadStoredGroupParticipants(group)))
+        _ = try chats.value(chats.engine.account.postbox.transaction { transaction in
+            let members: [GroupParticipant] = [.creator(id: friend, rank: nil), .member(id: stranger, invitedBy: friend, invitedAt: 5, rank: nil), .member(id: other, invitedBy: friend, invitedAt: 6, rank: "guest")]
+            transaction.updatePeerCachedData(peerIds: [group]) { _, _ in CachedGroupData().withUpdatedParticipants(CachedGroupParticipants(participants: members, version: 1)) }
+            transaction.updatePeerPresencesInternal(presences: [friend: TelegramUserPresence(status: .present(until: 100), lastActivity: 0)]) { _, new in new }
+        })
+        let members = try XCTUnwrap(chats.value(chats.engine.loomReadStoredGroupParticipants(group)))
+        XCTAssertEqual(members.map(\.0.peerId), [friend, other])
+        XCTAssertEqual(members.map(\.1.id), [friend, other])
+        XCTAssertEqual(members.map { $0.2 != nil }, [true, false])
+    }
+
+    func testActiveStoriesNameTheirAuthorsAndSources() throws {
+        let chats = try PrivateChats(), friend = chats.open.id.peerId
+        defer { chats.close() }
+        let stranger = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(99))
+        let forwards: [Stories.Item.ForwardInfo] = [.known(peerId: friend, storyId: 3, isModified: false), .known(peerId: stranger, storyId: 4, isModified: false), .unknown(name: "Kite", isModified: true)]
+        let entries = try forwards.enumerated().map { index, forward -> StoryItemsTableEntry in
+            let id = Int32(index + 1)
+            let item = Stories.Item(id: id, timestamp: id, expirationTimestamp: .max, media: file(1), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil,
+                isPinned: false, isExpired: false, isPublic: true, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false,
+                myReaction: nil, forwardInfo: forward, music: nil, authorId: index == 0 ? friend : nil, folderIds: nil)
+            return StoryItemsTableEntry(value: try XCTUnwrap(CodableEntry(Stories.StoredItem.item(item))), id: id, expirationTimestamp: .max, isCloseFriends: false, isLiveStream: false)
+        }
+        _ = try chats.value(chats.engine.account.postbox.transaction { $0.setStoryItems(peerId: friend, items: entries) })
+        let items = try chats.value(chats.engine.loomReadActiveStories(friend)).0
+        XCTAssertEqual(items.map(\.id), [1, 2, 3])
+        XCTAssertEqual(items.map { $0.author?.id }, [friend, nil, nil])
+        guard case let .known(peer, 3, false)? = items.first?.forwardInfo else { return XCTFail() }
+        XCTAssertEqual(peer.id, friend)
+        XCTAssertNil(items.dropFirst().first?.forwardInfo)
+        XCTAssertEqual(items.last?.forwardInfo, .unknown(name: "Kite", isModified: true))
+    }
+
+    private func file(_ id: Int64) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
+    }
+
     func testLiveCommunitiesFollowStoredPeersInMembershipOrder() throws {
         let postbox = try OfflineAccount.database(at: root.path)
         let first = community(1, "One")
