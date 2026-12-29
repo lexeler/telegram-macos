@@ -437,6 +437,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                     }).start()
                 }
             }
+        case "retry":
+            reviseLoomInput(keepApproval: true)
         case "messageSource":
             guard let source = SearchControllerMessaagesSourceValue(id: detail) else { return }
             let changed = messagesSource != source

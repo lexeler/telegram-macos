@@ -82,7 +82,7 @@ private struct ActiveMessages {
     var result: SearchMessagesResult? = nil
     var state: SearchMessagesState? = nil
     var threadInfo: [MessageId: MessageHistoryThreadData] = [:]
-    var loading = false
+    var loading = false, failed = false
 }
 
 private func cleanHashtag(_ text: String) -> String {
@@ -235,7 +235,8 @@ struct ChatListSearchSources {
                 if let id = page?.pageRequest { signal = signal |> afterCompleted { completePage(id) } }
                 if let cached = page?.messages { signal = .single((cached.result, cached.state)) |> then(signal) }
                 return signal |> mapToSignal { result, state in
-                    forumThreadInfo(result) |> map { ActiveMessages(result: result, state: state, threadInfo: $0, loading: state == nil) }
+                    let failed = result.requestError != nil
+                    return forumThreadInfo(result) |> map { ActiveMessages(result: result, state: failed ? nil : state, threadInfo: $0, loading: state == nil, failed: failed) }
                 }
             }
             messages = .single(ActiveMessages(loading: true)) |> then(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in found })
@@ -295,7 +296,7 @@ struct ChatListSearchSources {
                 "adPeers": .list(ads), "topics": topics, "communityPeers": .list(community),
                 "savedPeers": .list(saved), "savedIsSelf": .bool(local.savedIsSelf), "messages": found,
                 "hashtagMessages": hashtagMessages, "hashtagTotalCount": .int(Int(hashtag.0?.totalCount ?? 0)),
-                "hasCachedHashtag": .bool(hashtag.1 != nil), "stories": stories, "loading": .bool(loading)
+                "hasCachedHashtag": .bool(hashtag.1 != nil), "stories": stories, "loading": .bool(loading), "failed": .bool(messages.failed)
             ]
             if let peer = local.accountPeer { fields["accountPeer"] = ChatListSearchRaw.peer(peer) }
             if let peer = local.inLinkPeer { fields["inLinkPeer"] = ChatListSearchRaw.peer(peer) }
@@ -375,7 +376,8 @@ struct ChatListSearchSources {
             let result: Signal<SearchRawOutput, NoError> = signal |> map { result, next in
                 var b = ChatListSearchPayload(raw: .null)
                 let messages = b.messages(result, target: target, accountPeerId: ownId, threadInfo: result.threadInfo)
-                return b.output(["target": .string(ChatListSearchRaw.targetName(target)), "query": .string(query), "approvedGlobalPosts": .bool(true), "messages": messages, "loading": .bool(false)], messageState: next, messageResult: result)
+                let failed = result.requestError != nil
+                return b.output(["target": .string(ChatListSearchRaw.targetName(target)), "query": .string(query), "approvedGlobalPosts": .bool(true), "messages": messages, "loading": .bool(false), "failed": .bool(failed)], messageState: failed ? nil : next, messageResult: result)
             }
             guard cached == nil else { return result }
             let loading = Value.record(LoomRecord(["query": .string(query), "approvedGlobalPosts": .bool(true), "loading": .bool(true)]))
