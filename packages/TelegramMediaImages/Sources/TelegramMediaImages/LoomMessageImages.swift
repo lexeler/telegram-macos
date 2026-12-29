@@ -115,10 +115,10 @@ public enum LoomMessageImages {
         })
     }
 
-    public static func photo(postbox: Postbox, reference: ImageMediaReference, scale: CGFloat) -> Source {
+    public static func photo(account: Account, reference: ImageMediaReference, scale: CGFloat) -> Source {
         let image = reference.media
         let dimensions = largestImageRepresentation(image.representations)?.dimensions.size ?? .zero
-        let datas = chatMessagePhotoDatas(postbox: postbox, imageReference: reference, autoFetchFullSize: true)
+        let datas = chatMessagePhotoDatas(account: account, imageReference: reference, autoFetchFullSize: true)
         let signal = datas |> map { data in
             ImageDataTransformation(data: data, prepare: { arguments, data, completion in
                 var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
@@ -193,10 +193,10 @@ public enum LoomMessageImages {
                 guard let message = message else { return nil }
                 for media in message.media {
                     if let image = media as? TelegramMediaImage {
-                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message), media: image), scale: scale)
+                        return photo(account: account, reference: .message(message: MessageReference(message), media: image), scale: scale)
                     }
                     if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let image = content.image {
-                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message), media: image), scale: scale)
+                        return photo(account: account, reference: .message(message: MessageReference(message), media: image), scale: scale)
                     }
                 }
                 return nil

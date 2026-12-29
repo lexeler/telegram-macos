@@ -125,8 +125,8 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     private func observeChatThemes() {
-        let postbox = account.postbox
-        let prepared = preparedChatThemes(presentation: themeSignal, themes: engine.themes.getChatThemes(accountManager: sharedContext.accountManager), cacheWallpaper: { moveWallpaperToCache(postbox: postbox, wallpaper: $0) })
+        let account = self.account
+        let prepared = preparedChatThemes(presentation: themeSignal, themes: engine.themes.getChatThemes(accountManager: sharedContext.accountManager), cacheWallpaper: { moveWallpaperToCache(account: account, wallpaper: $0) })
         subscriptions.add(((prepared |> then(.complete() |> suspendAwareDelay(20.0 * 60.0, queue: .concurrentDefaultQueue()))) |> restart).start(next: { [weak self] in
             _ = self?.emoticonThemesValue.swap($0)
             self?.chatThemesValue.set(.single($0))
