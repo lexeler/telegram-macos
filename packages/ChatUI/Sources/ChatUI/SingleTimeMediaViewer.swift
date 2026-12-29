@@ -88,7 +88,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 video?.stop()
                 resources.set(.complete())
                 playing.dispose()
-                _ = postbox.removeExpiredMedia().startStandalone()
+                _ = context.engine.resources.removeExpiredMedia().startStandalone()
             }
         })
         let page = SingleTimeMedia(message, file, player) { origin, id, excluded in

@@ -73,7 +73,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         if !isExternal {
             subscriptions.add(CacheStorageEnforcement.enforce(accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
             observeFreeSpace()
-            subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in postbox.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
+            subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in engine.resources.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let bundled = CountriesConfiguration(countries: loadCountryCodes())

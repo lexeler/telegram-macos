@@ -111,7 +111,7 @@ final class SavedMediaLimitTests: XCTestCase {
     }
 
     func testOnlyMediaWhoseMessagesHaveAllExpiredLeavesTheDisk() throws {
-        let postbox = try OfflineAccount.database(at: root.path), box = postbox.mediaBox, user = Namespaces.Peer.CloudUser, expired = TelegramMediaExpiredContent(data: .voiceMessage), kept = ["shared", "waiting", "failed", "playing", "secret-file-1-2"]
+        let account = try OfflineAccount.open(at: root.path).account, postbox = account.postbox, box = postbox.mediaBox, user = Namespaces.Peer.CloudUser, expired = TelegramMediaExpiredContent(data: .voiceMessage), kept = ["shared", "waiting", "failed", "playing", "secret-file-1-2"]
         let messages: [(String, PeerId.Namespace, Int32, Media)] = (0 ..< 250).map { ("once\($0)", user, 0, expired) } + [("shared", user, 0, expired), ("shared", user, 0, file(1)), ("waiting", user, 0, file(2)), ("failed", user, 1, file(3)),
             ("playing", user, 0, expired), ("secret-file-1-2", Namespaces.Peer.SecretChat, 1, file(4))]
         let stored = messages.enumerated().map { index, item in
@@ -126,14 +126,15 @@ final class SavedMediaLimitTests: XCTestCase {
         for name in Set(messages.map(\.0)).flatMap({ [$0, "cache/\($0):first-frame"] }) + ["cache/secret-file-3-2:first-frame"] { try Data([1]).write(to: URL(fileURLWithPath: box.basePath + "/" + name)) }
         XCTAssertTrue(FileManager.default.createFile(atPath: box.basePath + "/secret-file-3-2_partial", contents: nil))
         func left() throws -> [Set<String>] {
-            _ = try value(postbox.removeExpiredMedia() |> map { _ in } |> then(.single(())))
+            _ = try value(TelegramEngine(account: account).resources.removeExpiredMedia() |> map { _ in } |> then(.single(())))
             let names = messages.map(\.0) + ["secret-file-3-2"]
-            return [("", ""), ("cache/", ":first-frame")].map { folder, ending in Set(names.filter { FileManager.default.fileExists(atPath: box.basePath + "/" + folder + $0 + ending) }) }
+            let registered = try value(box.storageBox.get(ids: names.map { Data($0.utf8) })).map { String(decoding: $0.id, as: UTF8.self) }
+            return [("", ""), ("cache/", ":first-frame")].map { folder, ending in Set(names.filter { FileManager.default.fileExists(atPath: box.basePath + "/" + folder + $0 + ending) }) } + [Set(registered)]
         }
         let playing = box.keepResource(id: MediaResourceId("playing")).start()
-        XCTAssertEqual(try left(), [Set(kept), Set(kept)])
+        XCTAssertEqual(try left(), [Set(kept), Set(kept), Set(kept)])
         playing.dispose()
-        XCTAssertEqual(try left(), [Set(kept).subtracting(["playing"]), Set(kept).subtracting(["playing"])])
+        XCTAssertEqual(try left(), [Set](repeating: Set(kept).subtracting(["playing"]), count: 3))
     }
 
     private func file(_ id: Int64, pack: StickerPackReference? = nil) -> TelegramMediaFile {
