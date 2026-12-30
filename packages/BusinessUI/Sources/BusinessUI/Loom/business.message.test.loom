@@ -71,6 +71,8 @@ test "only the away message offers a schedule" {
     expect(element("recipient_all").exists)
     expect(!element("schedule_always").exists && !element("schedule_outside").exists && !element("schedule_custom").exists)
     set(kind: "away")
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": [], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
     expect(element("schedule_outside").exists)
 }
 
@@ -234,4 +236,70 @@ test "reverting edits after a refused save disables Done in doneState" {
     expect(!saving.loading && changed && saving.enabled == true)
     handle("toggle", args: ["enabled"])
     expect(!changed && saving.enabled == false)
+}
+
+test "an untouched greeting follows a save made on another device" {
+    set(kind: "greetings", draft: nil)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    set(data: ["saved": ["shortcutId": 30, "exclude": false, "ids": ["3"], "period": 28], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(draft.period == 28 && draft.recipientMode == "selected" && draft.include == ["3"] && draft.exclude == [])
+    expect(!changed)
+}
+
+test "a greeting turned off on another device shows so and lights no Done" {
+    set(kind: "greetings", draft: nil)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    set(data: ["saved": nil, "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(!draft.enabled && !changed)
+}
+
+test "what the person changed stays and the rest follows the other device" {
+    set(kind: "greetings", draft: nil)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    handle("select", args: ["period", 1])
+    set(data: ["saved": ["shortcutId": 30, "exclude": false, "ids": ["3"], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(draft.period == 14 && draft.recipientMode == "selected" && draft.include == ["3"])
+    expect(changed)
+    expect(saveDraft().ids == ["3"] && saveDraft().period == 14)
+}
+
+test "chosen chats stay whole when another device changes the kind of recipients" {
+    set(kind: "greetings", draft: nil)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    handle("recipientRemoved", args: [["all", "2"]])
+    set(data: ["saved": ["shortcutId": 30, "exclude": false, "ids": ["3"], "period": 28], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(draft.recipientMode == "all" && draft.exclude == ["1"] && draft.period == 28)
+    expect(changed && saveDraft().exclude && saveDraft().ids == ["1"])
+}
+
+test "a change that the other device made too is no change any more" {
+    set(kind: "greetings", draft: nil)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 7], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    handle("select", args: ["period", 1])
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 14], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(!changed)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": ["1", "2"], "period": 21], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(draft.period == 21 && !changed)
+}
+
+test "an untouched away schedule follows the other device" {
+    set(kind: "away", draft: nil)
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": [], "schedule": "always", "offline": true], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    handle("toggle", args: ["only_offline"])
+    set(data: ["saved": ["shortcutId": 30, "exclude": true, "ids": [], "schedule": "custom", "start": 1800000000, "end": 1800604800, "offline": true], "shortcut": ["id": 30, "avatar": "peer:1", "title": "Me", "preview": ["text": "Hi", "marks": []], "count": 1]])
+    handle("change", args: ["data"])
+    expect(draft.schedule == "custom" && draft.start == 1800000000 && draft.end == 1800604800 && !draft.offline)
+    expect(changed)
 }

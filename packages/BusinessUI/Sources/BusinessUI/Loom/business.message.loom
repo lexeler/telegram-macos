@@ -24,6 +24,7 @@ state barTitle = ""
 state data = nil from business.message(kind)
 state locale = nil from app.locale()
 state draft = nil
+state base = nil
 state recipientUpdate = nil from business.recipients(activeIds(draft))
 state recipients = []
 state contactLabel = ""
@@ -79,6 +80,22 @@ func needsSave() {
         : draft.recipientMode != saved.recipientMode || scheduleChanged(saved) ? true
         : sort(activeIds(draft)) != sort(activeIds(saved))
 }
+let followedTogether = [["enabled"], ["recipientMode", "include", "exclude"], ["schedule", "start", "end"], ["offline"], ["period"]]
+func follow(saved) {
+    if draft == nil {
+        draft = saved
+        base = saved
+    } else {
+        for group in followedTogether {
+            if (saved.enabled || group == ["enabled"]) && (all(group, key => draft[key] == base[key]) || all(group, key => draft[key] == saved[key])) {
+                for key in group {
+                    draft[key] = saved[key]
+                    base[key] = saved[key]
+                }
+            }
+        }
+    }
+}
 func syncChanged() {
     changed = needsSave()
     if saving != nil { saving = ["loading": saving.loading == true, "enabled": changed] }
@@ -87,7 +104,7 @@ func syncChanged() {
 on appear() { barTitle = kind == "away" ? "Business.AwayMessage.Title" : "Business.GreetingMessage.Title" }
 on change(name) {
     if name == "data" {
-        if draft == nil && data != nil { draft = savedState() }
+        if data != nil { follow(savedState()) }
         syncChanged()
     } else if name == "recipientUpdate" {
         recipients = recipientUpdate
