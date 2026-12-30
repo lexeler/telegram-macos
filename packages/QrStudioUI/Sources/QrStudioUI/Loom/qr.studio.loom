@@ -226,6 +226,7 @@ state sheetPull = 0
 state activeTab = "color"
 state kindTimer = nil
 state toast = nil
+state pendingToast = nil
 state toastSerial = 0
 state toastTimer = nil
 state pillBump = 0
@@ -330,7 +331,12 @@ on issue(timer, revoke, restore, generation) {
     if restore {
         revoking = false
         restored = result
-        if result == nil { emit("showToast", "somethingWentWrong") }
+        if result == nil {
+            pendingToast = nil
+            emit("showToast", "somethingWentWrong")
+        } else {
+            announce()
+        }
         if data.codeRemoveFee { requestLink(data.codeExpires, false) }
     } else if generation == tokenGeneration {
         requesting = false
@@ -338,7 +344,8 @@ on issue(timer, revoke, restore, generation) {
         if refused {
             let missing = (timer ? expiring : permanent) == nil
             if missing { app.animateCard("restore") }
-            if missing || revoke { emit("showToast", "somethingWentWrong") }
+            if missing || revoke || pendingToast != nil { emit("showToast", "somethingWentWrong") }
+            pendingToast = nil
         } else if timer {
             if expiring == nil || expiring.token != result.token || expiring.expires != result.expires {
                 expiring = result
@@ -348,6 +355,7 @@ on issue(timer, revoke, restore, generation) {
             permanent = result
             renderLink(nil)
         }
+        if !refused { announce() }
         if revoke && !refused { emit("showToast", "codeReset") }
     }
 }
@@ -530,6 +538,11 @@ on codeMenuPicked(action) {
     }
 }
 
+func announce() {
+    if pendingToast != nil { emit("showToast", pendingToast) }
+    pendingToast = nil
+}
+
 func codeActionToast(action) = action == "renew" ? "codeReset"
     : action == "restore" ? "feeRestored"
     : action == "permanent" && !data.temporary ? "codePermanent"
@@ -551,7 +564,8 @@ func runCodeAction(action) {
     if action != "restore" && !revoking {
         requestLink(timer, action == "renew")
     }
-    if action != "renew" { emit("showToast", toastKind) }
+    pendingToast = action == "renew" ? nil : toastKind
+    if !requesting && !revoking { announce() }
 }
 
 on showToast(kind) {

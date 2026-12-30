@@ -110,6 +110,8 @@
     }
   },
   "scenarios": {
+    "slow": {"libraries": {"account.exportMessageLink": {"delayMs": 1000, "value": {"token": "sample", "url": "https://t.me/contact/sample", "expires": null}}}},
+    "slowRefused": {"libraries": {"account.exportMessageLink": {"delayMs": 1000, "value": null}}},
     "refused": {"libraries": {"account.exportMessageLink": {"value": null}}},
     "closed": {},
     "light": {

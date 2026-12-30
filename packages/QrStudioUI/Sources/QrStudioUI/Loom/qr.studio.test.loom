@@ -349,3 +349,39 @@ test "a refused reset keeps the old code and says so" {
     expectCall("account.exportMessageLink", args: [false, true], count: 1)
     expect(permanent.token == "old" && toast.kind == "somethingWentWrong")
 }
+
+test "a refused code request is not announced as done" {
+    scenario("refused")
+    set(data: ["codeRemoveFee": true, "temporary": false])
+    handle("codeMenuPicked", args: ["restore"])
+    advance(100)
+    expect(toast.kind == "somethingWentWrong")
+    expect(toastSerial == 2)
+    advance(3000)
+    handle("codeMenuPicked", args: ["permanent"])
+    advance(100)
+    expect(toast.kind == "somethingWentWrong")
+    expect(toastSerial == 3)
+}
+
+test "a late answer is announced when it comes, not before" {
+    scenario("slow")
+    set(data: ["codeRemoveFee": true, "temporary": false])
+    handle("codeMenuPicked", args: ["permanent"])
+    advance(100)
+    expect(toast == nil)
+    handle("codeMenuPicked", args: ["permanent"])
+    advance(2000)
+    expect(toast.kind == "codePermanent" && toastSerial == 1)
+}
+
+test "a fee restore that waits is not called done by a second choice" {
+    scenario("slowRefused")
+    set(data: ["codeRemoveFee": true, "temporary": false])
+    handle("codeMenuPicked", args: ["restore"])
+    handle("codeMenuPicked", args: ["permanent"])
+    advance(100)
+    expect(toast == nil)
+    advance(2000)
+    expect(toast.kind == "somethingWentWrong")
+}
