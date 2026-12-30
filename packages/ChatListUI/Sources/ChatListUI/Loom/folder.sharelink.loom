@@ -12,7 +12,9 @@ requires account
 
 import "./chatlist.shared.loom"
 import folders
+import time
 import ui
+import "telegram:refusals"
 
 state folderName = ""
 state includedIds = [:]
@@ -147,9 +149,13 @@ on primary() {
             pending = true
             emit("refreshButton")
             try {
-                let status = await folders.editLink(draftTitle, selected)
-                ui.done(status)
-                ui.success(2)
+                let status = await race(folders.editLink(draftTitle, selected), time.sleep(saveReplyTimeout))
+                if status == true {
+                    emit("requestFailed", "timeout")
+                } else {
+                    ui.done(status)
+                    ui.success(2)
+                }
             } catch error {
                 emit("requestFailed", error)
             }
@@ -173,8 +179,12 @@ on deleteConfirmed() {
         pending = true
         emit("refreshButton")
         try {
-            let status = await folders.deleteLink()
-            ui.done(status)
+            let status = await race(folders.deleteLink(), time.sleep(saveReplyTimeout))
+            if status == true {
+                emit("requestFailed", "timeout")
+            } else {
+                ui.done(status)
+            }
         } catch error {
             emit("requestFailed", error)
         }
@@ -186,7 +196,7 @@ on requestFailed(error) {
         pending = false
         deleting = false
         emit("refreshButton")
-        ui.info(l10n(error == "unresolved" ? "ShareFolder.UnresolvedPeers" : "UnknownError"))
+        ui.info(error == "timeout" ? refusal(error) : l10n(error == "unresolved" ? "ShareFolder.UnresolvedPeers" : "UnknownError"))
     }
 }
 
