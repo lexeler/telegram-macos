@@ -38,7 +38,7 @@ state menuPack = ""
 state choosing = false
 state finishing = false
 
-func searching() = query != "" || category != ""
+func searching() = category != "" || trim(query) != ""
 func searchRequest() = category != "" ? "" : glyphs.searchQuery(query)
 func searchValues() = searchRules.searchValues(searchRequest(), category, catalog.categories, keywords)
 func foundRequest() = searchValues() == nil ? "" : searchRequest()
