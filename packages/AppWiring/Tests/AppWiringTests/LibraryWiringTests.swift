@@ -445,8 +445,7 @@ final class LibraryWiringTests: WiringTestCase {
         try act("navigate.giveaway", [.string("42"), .string("1")], from: context)
         waitUntil("A prize that can't be read is told") { notices == 1 }
         try act("navigate.boost", [.string("42")], from: context)
-        waitUntil("The boosts are asked for") { server.requestCount == 1 }
-        server.refuse("REFUSED")
+        refuse(server, "REFUSED", after: "The boosts are asked for")
         waitUntil("A level that can't be read is told") { notices == 2 }
     }
 

@@ -128,8 +128,7 @@ final class ContextWiringTests: WiringTestCase {
     func testLinksOfAFolderThatTelegramRefusesAreSaid() throws {
         let server = PendingPageServer("getExportedInvites"), context = try account(server: server)
         context.shareFolder(.allChats)
-        waitUntil("The server is asked") { server.requestCount == 1 }
-        server.refuse("FILTER_ID_INVALID")
+        refuse(server, "FILTER_ID_INVALID", after: "The server is asked")
         waitUntil("The refusal is said") { notices == 1 }
     }
 

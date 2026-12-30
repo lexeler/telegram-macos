@@ -25,6 +25,7 @@ import LoomTelegramAPI
 import LoomUI
 import LottiePlayer
 import NetworkPrimitives
+@testable import PeerInfoUI
 import PlatformServices
 import PollResultsUI
 @testable import SceneEffects
@@ -282,6 +283,16 @@ final class PageWiringTests: WiringTestCase {
         answerPrivacy(server, contacts)
         answerPrivacy(server, contacts, after: "The server is asked again after its answer")
         waitUntil("The later change is sent, also over an old answer") { server.pending.with { Set($0.map(\.payload)) } == sent(.inputPrivacyValueAllowContacts, 0b1100000) }
+    }
+
+    func testADeletionTelegramRefusesIsSaid() throws {
+        let server = PendingPageServer("messages.deleteMessages")
+        let context = try account(server: server)
+        context.follow(in: window) { true }
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([wiringUser(context.peerId, "Me", accessHash: .personal(1))]) { $1 } }.start()
+        _ = context.engine.messages.deleteMessagesInteractively(messageIds: [EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 5)], type: .forEveryone).start()
+        refuse(server, "INTERNAL", after: "The server is asked to delete", when: { $0 > 0 })
+        waitUntil("The refused deletion is told") { self.toasts.count == 1 }
     }
 
     private func channelAccount(_ id: EnginePeer.Id, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {

@@ -111,6 +111,14 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         subscriptions.add(askForLanguage(context))
         subscriptions.add(showLimitedAccountNotices(context, isAllowed: isActive))
         subscriptions.add(applyUpdateTextIfNeeded(engine).start())
+        var saidRefusal = Date.distantPast
+        subscriptions.add((engine.messages.messageRemovalRefusals() |> deliverOnMainQueue).start(next: { [weak window, weak context] refusal in
+            if case let .deleteMessages(ids) = refusal { _ = context?.engine.messages.getMessagesLoadIfNecessary(ids).start() }
+            if let window, context?.sharedContext.lockState.isLocked == false, isActive(), saidRefusal.timeIntervalSinceNow < -3 {
+                saidRefusal = Date()
+                LoomAppUI.toast(L.unscoped.unknownError, for: window)
+            }
+        }))
     }
 
     private func observeFreeSpace() {

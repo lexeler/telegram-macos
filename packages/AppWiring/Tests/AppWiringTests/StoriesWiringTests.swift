@@ -186,8 +186,7 @@ final class StoriesWiringTests: WiringTestCase {
         try press("everyone", ["1"], [.privacyValueAllowAll])
         sends(excluding(1))
         try press("everyone", ["1"])
-        waitUntil("The story is asked for") { server.requestCount == 1 }
-        server.refuse("PEER_ID_INVALID")
+        refuse(server, "PEER_ID_INVALID", after: "The story is asked for")
         waitUntil("The page hears that it failed") { answers.last == ["submitted", "failed"] }
         XCTAssertEqual(server.requestCount, 0)
     }
